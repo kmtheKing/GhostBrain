@@ -118,9 +118,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     percent: number;
     downloadedMB: number;
     totalMB: number;
+    speedMBps?: number;
     modelName: string;
   } | null>(null);
   const [modelInstallSuccess, setModelInstallSuccess] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<any[]>([]);
+  const [deletingModel, setDeletingModel] = useState<string | null>(null);
+
+  const loadCatalog = async () => {
+    if (window.ghostbrain?.getModelCatalog) {
+      try {
+        const items = await window.ghostbrain.getModelCatalog();
+        if (Array.isArray(items)) {
+          setCatalog(items);
+          const realInstalled = items.filter((m) => m.isInstalled).map((m) => m.name);
+          setInstalledModels(realInstalled);
+        }
+      } catch (err) {
+        console.error('Failed to load model catalog:', err);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && activeTab === 'llm') {
+      loadCatalog();
+    }
+  }, [isOpen, activeTab]);
+
+  useEffect(() => {
+    const handleOpenSettingsEvent = (e: any) => {
+      if (e.detail?.tab) {
+        setActiveTab(e.detail.tab);
+      }
+    };
+    window.addEventListener('ghostbrain:open-settings', handleOpenSettingsEvent);
+    return () => window.removeEventListener('ghostbrain:open-settings', handleOpenSettingsEvent);
+  }, []);
 
   useEffect(() => {
     if (window.ghostbrain?.onModelInstallProgress) {
@@ -140,36 +174,63 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         if (res?.success) {
           setModelInstallSuccess(res.modelName);
           setSelectedModel(res.modelName);
-          setInstalledModels((prev) => Array.from(new Set([...prev, res.modelName])));
-          try {
-            localStorage.setItem('ghostbrain_installed_models', JSON.stringify([res.modelName]));
-          } catch {}
+          await loadCatalog();
           onSave(selectedMode, res.modelName);
         }
-      } else {
-        const targetModel = detectedTier === 'GPU_HIGH' ? 'Qwen2.5-3B-Instruct-Q4_K_M.gguf' : 'Llama-3.2-1B-Instruct-Q4_K_M.gguf';
-        const totalMB = detectedTier === 'GPU_HIGH' ? 1980 : 750;
-        for (let p = 20; p <= 100; p += 20) {
-          setModelInstallProgress({
-            percent: p,
-            downloadedMB: Math.round((p / 100) * totalMB),
-            totalMB,
-            modelName: targetModel
-          });
-          await new Promise((r) => setTimeout(r, 120));
-        }
-        setModelInstallSuccess(targetModel);
-        setSelectedModel(targetModel);
-        setInstalledModels((prev) => Array.from(new Set([...prev, targetModel])));
-        try {
-          localStorage.setItem('ghostbrain_installed_models', JSON.stringify([targetModel]));
-        } catch {}
-        onSave(selectedMode, targetModel);
       }
     } catch (err) {
       console.error('Model install error:', err);
     } finally {
       setIsInstallingModel(false);
+      await loadCatalog();
+    }
+  };
+
+  const handleInstallSpecificModel = async (modelName: string) => {
+    setIsInstallingModel(true);
+    setModelInstallSuccess(null);
+    try {
+      if (window.ghostbrain?.installModel) {
+        const res = await window.ghostbrain.installModel(modelName);
+        if (res?.success) {
+          setModelInstallSuccess(res.modelName);
+          setSelectedModel(res.modelName);
+          await loadCatalog();
+          onSave(selectedMode, res.modelName);
+        }
+      }
+    } catch (err) {
+      console.error('Install model error:', err);
+    } finally {
+      setIsInstallingModel(false);
+      await loadCatalog();
+    }
+  };
+
+  const handleCancelDownload = async (modelName: string) => {
+    if (window.ghostbrain?.cancelInstallModel) {
+      await window.ghostbrain.cancelInstallModel(modelName);
+    }
+    setIsInstallingModel(false);
+    setModelInstallProgress(null);
+    await loadCatalog();
+  };
+
+  const handleDeleteModel = async (modelName: string) => {
+    setDeletingModel(modelName);
+    try {
+      if (window.ghostbrain?.deleteModel) {
+        await window.ghostbrain.deleteModel(modelName);
+      }
+      if (selectedModel === modelName) {
+        setSelectedModel('No Local Model Installed (Using Online Fallback)');
+        onSave(selectedMode, 'No Local Model Installed (Using Online Fallback)');
+      }
+      await loadCatalog();
+    } catch (err) {
+      console.error('Delete model error:', err);
+    } finally {
+      setDeletingModel(null);
     }
   };
 
@@ -193,13 +254,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [newModelDesc, setNewModelDesc] = useState('');
   const [modelFormError, setModelFormError] = useState('');
   const [installingModel, setInstallingModel] = useState<string | null>(null);
-  const [installedModels, setInstalledModels] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_installed_models');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return [];
-  });
+  const [installedModels, setInstalledModels] = useState<string[]>([]);
 
   const handleInstallAndConnectModel = async (modelName: string) => {
     setInstallingModel(modelName);
@@ -209,22 +264,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         if (res?.success) {
           const installedName = res.modelName || modelName;
           setSelectedModel(installedName);
-          setInstalledModels((prev) => Array.from(new Set([...prev, installedName])));
-          try {
-            localStorage.setItem('ghostbrain_installed_models', JSON.stringify([installedName]));
-          } catch {}
+          await loadCatalog();
           onSave(selectedMode, installedName);
         }
-      } else {
-        setSelectedModel(modelName);
-        if (!installedModels.includes(modelName)) {
-          const next = [...installedModels, modelName];
-          setInstalledModels(next);
-          try {
-            localStorage.setItem('ghostbrain_installed_models', JSON.stringify(next));
-          } catch {}
+      } else if (window.ghostbrain?.installModel) {
+        const res = await window.ghostbrain.installModel(modelName);
+        if (res?.success) {
+          setSelectedModel(modelName);
+          await loadCatalog();
+          onSave(selectedMode, modelName);
         }
-        onSave(selectedMode, modelName);
       }
     } catch (err) {
       console.error('Failed to install & connect model:', err);
@@ -662,68 +711,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-                    {/* Stylized QR Code Visual */}
-                    <div className="md:col-span-4 flex flex-col items-center justify-center p-5 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 space-y-3">
-                      <div className="p-3 bg-white rounded-xl shadow-xs border border-slate-200">
-                        {/* High-Contrast Stylized Vector QR Code Matrix */}
-                        <svg className="w-36 h-36" viewBox="0 0 100 100" fill="currentColor">
-                          {/* Corner Finder Top-Left */}
-                          <rect x="5" y="5" width="28" height="28" rx="4" fill="#0f172a" />
-                          <rect x="9" y="9" width="20" height="20" rx="2" fill="#ffffff" />
-                          <rect x="13" y="13" width="12" height="12" rx="2" fill="#0284c7" />
-
-                          {/* Corner Finder Top-Right */}
-                          <rect x="67" y="5" width="28" height="28" rx="4" fill="#0f172a" />
-                          <rect x="71" y="9" width="20" height="20" rx="2" fill="#ffffff" />
-                          <rect x="75" y="13" width="12" height="12" rx="2" fill="#0284c7" />
-
-                          {/* Corner Finder Bottom-Left */}
-                          <rect x="5" y="67" width="28" height="28" rx="4" fill="#0f172a" />
-                          <rect x="9" y="71" width="20" height="20" rx="2" fill="#ffffff" />
-                          <rect x="13" y="75" width="12" height="12" rx="2" fill="#0284c7" />
-
-                          {/* Timing Tracks */}
-                          <circle cx="39" cy="18" r="3" fill="#0f172a" />
-                          <circle cx="47" cy="18" r="3" fill="#0f172a" />
-                          <circle cx="55" cy="18" r="3" fill="#0f172a" />
-                          <circle cx="18" cy="39" r="3" fill="#0f172a" />
-                          <circle cx="18" cy="47" r="3" fill="#0f172a" />
-                          <circle cx="18" cy="55" r="3" fill="#0f172a" />
-
-                          {/* Data Matrix Dots */}
-                          <rect x="36" y="36" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="46" y="36" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="56" y="36" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="36" y="46" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="46" y="46" width="8" height="8" rx="2" fill="#0284c7" />
-                          <rect x="58" y="46" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="36" y="58" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="46" y="58" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="56" y="58" width="6" height="6" rx="1" fill="#0284c7" />
-
-                          {/* Outer Data Dots */}
-                          <rect x="68" y="38" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="78" y="38" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="88" y="38" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="68" y="48" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="88" y="48" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="78" y="58" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="88" y="58" width="6" height="6" rx="1" fill="#0f172a" />
-
-                          <rect x="38" y="68" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="48" y="68" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="58" y="68" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="38" y="78" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="48" y="78" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="38" y="88" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="48" y="88" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="58" y="88" width="6" height="6" rx="1" fill="#0284c7" />
-
-                          {/* Alignment Pattern */}
-                          <rect x="72" y="72" width="18" height="18" rx="3" fill="#0f172a" />
-                          <rect x="75" y="75" width="12" height="12" rx="2" fill="#ffffff" />
-                          <rect x="78" y="78" width="6" height="6" rx="1" fill="#0284c7" />
-                        </svg>
+                    {/* Live Cryptographic Pairing Card */}
+                    <div className="md:col-span-4 flex flex-col items-center justify-center p-5 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 space-y-3 text-center">
+                      <div className="p-4 bg-white dark:bg-zinc-900 rounded-2xl shadow-xs border border-slate-200 dark:border-zinc-800 flex flex-col items-center justify-center w-36 h-36">
+                        <QrCode className="w-10 h-10 text-cyan-600 dark:text-cyan-400 mb-2" />
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider font-mono">One-Time OTP</span>
+                        <span className="text-xs font-mono font-bold text-slate-800 dark:text-zinc-200 mt-0.5 tracking-wider">
+                          {otpCode || 'GB-PAIR'}
+                        </span>
                       </div>
 
                       <div className="flex items-center space-x-1.5 text-[11px] text-slate-500 font-mono">
@@ -940,7 +935,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {activeTab === 'llm' && (() => {
               const usedRamGB = ((telemetry?.hostUsedRamMB || 6144) / 1024).toFixed(1);
               const freeRamGB = Math.max(0, Number(totalRamGB) - Number(usedRamGB)).toFixed(1);
-              const modelName = telemetry?.installedModels?.[0] || 'node-llama-cpp + 256-dim BLOB';
+              const hasLocalModel = Boolean(telemetry?.isModelOnline && telemetry?.installedModels?.[0]);
+              const modelName = hasLocalModel ? telemetry!.installedModels![0] : 'No Local Model Installed (Using Online Fallback)';
 
               return (
                 <section className="space-y-6 animate-in fade-in pb-12 select-none">
@@ -963,23 +959,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           Active Compute Tier
                         </div>
                         <div className="text-xl font-bold text-slate-900 dark:text-zinc-100 font-mono mt-0.5 flex items-center space-x-2">
-                          <span>{telemetry?.isModelOnline ? detectedTier : 'SEARCH ONLY'}</span>
-                          {telemetry?.isModelOnline ? (
+                          <span>{hasLocalModel ? detectedTier : 'SEARCH ONLY (ONLINE FALLBACK)'}</span>
+                          {hasLocalModel ? (
                             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                           ) : (
-                            <span className="w-2 h-2 rounded-full bg-slate-400" />
+                            <span className="w-2 h-2 rounded-full bg-amber-400" />
                           )}
                         </div>
                         <div className="text-xs text-cyan-600 dark:text-cyan-400 font-mono mt-1">
-                          {telemetry?.isModelOnline
+                          {hasLocalModel
                             ? (detectedTier === 'GPU_HIGH' ? 'Discrete GPU Acceleration (CUDA / Vulkan / Metal)' : 'Multi-Threaded CPU Engine (Host RAM >= 8GB)')
-                            : 'Fast Keyword & Vector Search (<50ms RRF) · No local LLM weights installed'}
+                            : 'Fast Keyword & Vector Search (<50ms RRF) · Online OpenRouter Free Fallback'}
                         </div>
                       </div>
 
                       <div className="flex items-center space-x-2 bg-slate-50 dark:bg-zinc-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-zinc-700/60 font-mono text-xs">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                        <span className="text-slate-700 dark:text-zinc-300 font-bold">{telemetry?.isModelOnline ? '100% Offline Worker' : 'Offline Search Engine'}</span>
+                        {hasLocalModel ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <AlertCircle className="w-4 h-4 text-amber-500" />}
+                        <span className="text-slate-700 dark:text-zinc-300 font-bold">
+                          {hasLocalModel ? '100% Local GGUF Ready' : 'Online Fallback Active'}
+                        </span>
                       </div>
                     </div>
 
@@ -1017,7 +1015,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <span>Recommended Local GGUF Model</span>
                           </div>
                           <p className="text-[11px] text-slate-400 mt-0.5">
-                            Optimal architecture: <strong className="text-zinc-200">{detectedTier === 'GPU_HIGH' ? 'Qwen2.5-3B-Instruct-Q4_K_M.gguf (1.98 GB)' : 'Llama-3.2-1B-Instruct-Q4_K_M.gguf (750 MB)'}</strong>
+                            Optimal architecture: <strong className="text-zinc-200">{detectedTier === 'GPU_HIGH' ? 'Qwen2.5-3B-Instruct-Q4_K_M.gguf (~1.93 GB)' : 'Llama-3.2-1B-Instruct-Q4_K_M.gguf (~0.81 GB)'}</strong>
                           </p>
                         </div>
 
@@ -1030,7 +1028,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           {isInstallingModel ? (
                             <>
                               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                              <span>Installing Model...</span>
+                              <span>Downloading Model...</span>
                             </>
                           ) : (
                             <>
@@ -1043,14 +1041,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                       {/* Live Download Progress Bar */}
                       {modelInstallProgress && (
-                        <div className="space-y-1.5 pt-2 border-t border-cyan-500/30">
-                          <div className="flex justify-between text-[11px] text-cyan-300 font-bold">
-                            <span>Downloading {modelInstallProgress.modelName}...</span>
-                            <span>{modelInstallProgress.percent}% ({modelInstallProgress.downloadedMB} / {modelInstallProgress.totalMB} MB)</span>
+                        <div className="space-y-1.5 pt-3 border-t border-cyan-500/30">
+                          <div className="flex items-center justify-between text-[11px] text-cyan-300 font-bold">
+                            <div className="flex items-center space-x-2">
+                              <RefreshCw className="w-3 h-3 text-cyan-400 animate-spin" />
+                              <span>Downloading {modelInstallProgress.modelName}...</span>
+                            </div>
+                            <div className="flex items-center space-x-3">
+                              {modelInstallProgress.speedMBps !== undefined && (
+                                <span className="text-emerald-400 font-semibold">{modelInstallProgress.speedMBps} MB/s</span>
+                              )}
+                              <span>
+                                {modelInstallProgress.percent}% ({modelInstallProgress.downloadedMB} / {modelInstallProgress.totalMB} MB)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleCancelDownload(modelInstallProgress.modelName)}
+                                className="text-red-400 hover:text-red-300 underline font-normal text-[10px] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
                           </div>
                           <div className="w-full bg-zinc-800 h-2 rounded-full overflow-hidden">
                             <div
-                              className="bg-cyan-400 h-full rounded-full transition-all duration-300"
+                              className="bg-gradient-to-r from-cyan-500 to-emerald-400 h-full rounded-full transition-all duration-300"
                               style={{ width: `${modelInstallProgress.percent}%` }}
                             />
                           </div>
@@ -1063,6 +1078,125 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <span>Model {modelInstallSuccess} installed in userData/models/ &amp; active for offline inference!</span>
                         </div>
                       )}
+                    </div>
+
+                    {/* Official HuggingFace GGUF Model Catalog */}
+                    <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-4 shadow-xs font-mono">
+                      <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-zinc-800/80">
+                        <div>
+                          <h3 className="text-xs font-bold text-slate-800 dark:text-zinc-200 flex items-center space-x-2">
+                            <Server className="w-3.5 h-3.5 text-cyan-500" />
+                            <span>Official GhostBrain GGUF Model Catalog</span>
+                          </h3>
+                          <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                            HuggingFace GGUF models stored on-demand in <code className="text-zinc-300">userData/models/</code>.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {(catalog.length > 0 ? catalog : [
+                          {
+                            id: 'qwen2.5-3b-instruct-q4_k_m',
+                            name: 'Qwen2.5-3B-Instruct-Q4_K_M.gguf',
+                            tier: 'GPU_HIGH',
+                            recommendedFor: 'dGPU >= 4GB VRAM / Vulkan / Metal',
+                            sizeFormatted: '1.93 GB',
+                            quant: 'Q4_K_M',
+                            description: 'High-speed reasoning, coding, and instruction following with full GPU acceleration.',
+                            isInstalled: false,
+                            isRecommended: detectedTier === 'GPU_HIGH'
+                          },
+                          {
+                            id: 'llama-3.2-1b-instruct-q4_k_m',
+                            name: 'Llama-3.2-1B-Instruct-Q4_K_M.gguf',
+                            tier: 'CPU_LITE',
+                            recommendedFor: 'No dGPU, >= 8GB Host RAM',
+                            sizeFormatted: '0.81 GB',
+                            quant: 'Q4_K_M',
+                            description: 'Ultra-lightweight multi-threaded CPU inference with minimal memory footprint.',
+                            isInstalled: false,
+                            isRecommended: detectedTier === 'CPU_LITE' || detectedTier === 'SEARCH_ONLY'
+                          }
+                        ]).map((item: any) => {
+                          const isCurrentlyInstalled = Boolean(item.isInstalled);
+                          const isRecommended = item.isRecommended ?? ((detectedTier === 'GPU_HIGH' && item.name.includes('Qwen')) || (detectedTier !== 'GPU_HIGH' && item.name.includes('Llama')));
+
+                          return (
+                            <div
+                              key={item.id || item.name}
+                              className={`p-4 rounded-xl border transition-all space-y-3 ${
+                                isRecommended
+                                  ? 'border-cyan-500/80 bg-cyan-950/20 shadow-xs'
+                                  : 'border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-800/30'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <div className="flex items-center space-x-2">
+                                    <span className="text-xs font-bold text-slate-900 dark:text-zinc-100 truncate max-w-[200px]" title={item.name}>
+                                      {item.name}
+                                    </span>
+                                    {isRecommended && (
+                                      <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 shrink-0">
+                                        RECOMMENDED
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                                    {item.quant} · {item.sizeFormatted} · {item.recommendedFor}
+                                  </div>
+                                </div>
+
+                                {isCurrentlyInstalled ? (
+                                  <span className="flex items-center space-x-1 text-[10px] text-emerald-400 font-bold bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-500/30 shrink-0">
+                                    <Check className="w-3 h-3" />
+                                    <span>Installed</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-slate-400 dark:text-zinc-500 bg-slate-100 dark:bg-zinc-800 px-2 py-0.5 rounded shrink-0">
+                                    Not Installed
+                                  </span>
+                                )}
+                              </div>
+
+                              <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-relaxed">
+                                {item.description}
+                              </p>
+
+                              <div className="pt-2 border-t border-slate-200/60 dark:border-zinc-800/60 flex items-center justify-between">
+                                {isCurrentlyInstalled ? (
+                                  <div className="flex items-center justify-between w-full">
+                                    <span className="text-[10px] text-emerald-400 font-semibold flex items-center space-x-1">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                      <span>100% Local GGUF Ready</span>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={deletingModel === item.name}
+                                      onClick={() => handleDeleteModel(item.name)}
+                                      className="px-2.5 py-1 rounded-lg border border-red-400/40 hover:border-red-500 hover:bg-red-950/40 text-red-400 text-[10px] font-bold transition flex items-center space-x-1 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                      <span>{deletingModel === item.name ? 'Deleting...' : 'Delete / Free Disk Space'}</span>
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={isInstallingModel}
+                                    onClick={() => handleInstallSpecificModel(item.name)}
+                                    className="w-full py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center space-x-1.5 disabled:opacity-50"
+                                  >
+                                    <HardDrive className="w-3 h-3" />
+                                    <span>Install Model ({item.sizeFormatted})</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     {/* Host Memory Overview */}

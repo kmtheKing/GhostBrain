@@ -1,21 +1,98 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { fileURLToPath } from 'url';
 import { parentPort } from 'worker_threads';
 import { profileHardware } from './hardware-profiler.js';
 import { translateFileToMarkdown } from './file-translator.js';
 import { safeWriteFile, safeReadFile, createFolderOrFile, assertSafePath } from './safe-write.js';
 import { VectorStore } from '../db/vector-store.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 let activeProfile = null;
 let vectorStore = null;
+let activeLlamaSession = null;
+let activeLoadedModelPath = null;
+
+export function getModelsDirectory() {
+  try {
+    const electron = require('electron');
+    if (electron?.app?.getPath) {
+      return path.join(electron.app.getPath('userData'), 'models');
+    }
+  } catch {}
+  return path.join(os.homedir(), '.ghostbrain', 'models');
+}
+
+export function findLocalGgufModel(modelsDir = getModelsDirectory()) {
+  if (fs.existsSync(modelsDir)) {
+    try {
+      const files = fs.readdirSync(modelsDir).filter((f) => f.endsWith('.gguf') && !f.endsWith('.part'));
+      if (files.length > 0) {
+        return path.join(modelsDir, files[0]);
+      }
+    } catch {}
+  }
+  return null;
+}
+
+export async function hotLoadModel(modelPath) {
+  if (!modelPath || !fs.existsSync(modelPath)) return false;
+  try {
+    const llamaModule = await import('node-llama-cpp');
+    if (!llamaModule || typeof llamaModule.getLlama !== 'function') return false;
+
+    const gpuType = activeProfile?.gpu?.backend === 'cuda' ? 'cuda' : activeProfile?.gpu?.backend === 'vulkan' ? 'vulkan' : 'auto';
+    let llama;
+    try {
+      llama = await llamaModule.getLlama({ gpu: gpuType });
+    } catch {
+      llama = await llamaModule.getLlama();
+    }
+
+    const model = await llama.loadModel({ modelPath });
+    const context = await model.createContext({
+      contextSize: activeProfile?.modelConfig?.ctxSize || 2048,
+      threads: activeProfile?.modelConfig?.threads || 4
+    });
+    activeLlamaSession = new llamaModule.LlamaChatSession({
+      contextSequence: context.getSequence()
+    });
+    activeLoadedModelPath = modelPath;
+
+    if (activeProfile) {
+      activeProfile.modelConfig.llmEnabled = true;
+      activeProfile.modelConfig.model = path.basename(modelPath);
+    }
+    return true;
+  } catch (err) {
+    console.warn('[RAG Worker] hotLoadModel failed:', err.message);
+    return false;
+  }
+}
 
 export function loadDesktopEnv() {
+  let userDataEnv = null;
+  try {
+    const electron = require('electron');
+    if (electron?.app?.getPath) {
+      userDataEnv = path.join(electron.app.getPath('userData'), '.env');
+    }
+  } catch {}
+
   const envCandidates = [
+    userDataEnv,
     path.join(process.cwd(), 'apps', 'desktop', '.env'),
     path.join(process.cwd(), '.env'),
+    path.resolve(process.cwd(), '..', '.env'),
+    path.resolve(__dirname, '..', '..', '..', '.env'),
+    path.resolve(__dirname, '..', '..', '.env'),
+    path.resolve(__dirname, '..', '.env'),
     path.join(os.homedir(), '.ghostbrain', '.env')
-  ];
+  ].filter(Boolean);
+
   for (const envFile of envCandidates) {
     if (fs.existsSync(envFile)) {
       try {
@@ -40,23 +117,27 @@ loadDesktopEnv();
 /**
  * Stream OpenRouter Free Models fallback when local GGUF is missing or offline
  */
-export async function streamOpenRouterFallback(apiKey, query, contextChunks, onToken, streamId, emitThought) {
-  if (emitThought) emitThought('🌐 Checking OpenRouter Free model fallback (meta-llama/llama-3.3-70b-instruct:free)...');
-
-  const contextText = contextChunks.map((h, i) => `[S${i + 1}] Document: ${h.docPath}\n${h.text}`).join('\n\n');
-  const systemPrompt = 'You are GhostBrain, a private offline second brain personal assistant. If local document excerpts are provided, answer citing [S1], [S2] etc. If no excerpts are provided, answer politely and thoroughly as GhostBrain Personal Assistant.';
-  const userContent = contextText ? `Context Excerpts:\n${contextText}\n\nUser Question: ${query}` : query;
+export async function streamOpenRouterFallback(apiKey, query, contextChunks, onToken, streamId, emitThought, systemPromptOverride = null) {
+  if (emitThought) emitThought('🌐 Checking OpenRouter Free model fallback (openrouter/free)...');
 
   const models = [
-    'meta-llama/llama-3.3-70b-instruct:free',
-    'google/gemma-3-27b-it:free',
-    'openrouter/free'
+    'openrouter/free',
+    'google/gemma-4-31b-it:free',
+    'liquid/lfm-2.5-2.6b:free'
   ];
 
+  const defaultContextText = contextChunks.map((h, i) => `[S${i + 1}] Document: ${h.docPath}\n${h.text}`).join('\n\n');
+  const defaultSystemPrompt = 'You are GhostBrain, a private offline second brain personal assistant. If local document excerpts are provided, answer citing [S1], [S2] etc. If no excerpts are provided, answer politely and thoroughly as GhostBrain Personal Assistant.';
+  const systemPrompt = systemPromptOverride || defaultSystemPrompt;
+  const userContent = systemPromptOverride ? query : (defaultContextText ? `Context Excerpts:\n${defaultContextText}\n\nUser Question: ${query}` : query);
+
+  let lastErrorDetail = null;
+
   for (const model of models) {
+    if (emitThought) emitThought(`🌐 Connecting to OpenRouter (${model})...`);
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      const timeoutId = setTimeout(() => controller.abort(), 18000);
 
       const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
@@ -79,9 +160,19 @@ export async function streamOpenRouterFallback(apiKey, query, contextChunks, onT
 
       clearTimeout(timeoutId);
 
-      if (!resp.ok || !resp.body) continue;
+      if (!resp.ok) {
+        let errBody = '';
+        try {
+          errBody = await resp.text();
+        } catch {}
+        lastErrorDetail = `HTTP ${resp.status} ${resp.statusText}${errBody ? `: ${errBody.slice(0, 300)}` : ''}`;
+        if (emitThought) emitThought(`⚠️ ${model} response: ${lastErrorDetail}. Trying alternative model...`);
+        continue;
+      }
 
-      if (emitThought) emitThought(`🌐 Connected to OpenRouter (${model}), streaming synthesis...`);
+      if (!resp.body) continue;
+
+      if (emitThought) emitThought(`🌐 Connected to OpenRouter (${model}), streaming real-time synthesis...`);
 
       const reader = resp.body.getReader();
       const decoder = new TextDecoder();
@@ -113,8 +204,16 @@ export async function streamOpenRouterFallback(apiKey, query, contextChunks, onT
       if (receivedAny) {
         return true;
       }
-    } catch {
-      // try next model
+    } catch (fetchErr) {
+      lastErrorDetail = fetchErr.message;
+      if (emitThought) emitThought(`⚠️ Network note for ${model}: ${fetchErr.message}`);
+    }
+  }
+
+  if (lastErrorDetail) {
+    const errorMsg = `\n\n⚠️ **OpenRouter API Error:** ${lastErrorDetail}`;
+    for (const w of errorMsg.split(/(\s+)/)) {
+      if (w) onToken({ streamId, delta: w });
     }
   }
 
@@ -134,7 +233,13 @@ export function setVectorStore(store) {
 
 export function getVectorStore() {
   if (!vectorStore) {
-    const dbPath = path.join(process.cwd(), 'brain.sqlite');
+    let dbPath = path.join(process.cwd(), 'brain.sqlite');
+    try {
+      const electron = require('electron');
+      if (electron?.app?.getPath) {
+        dbPath = path.join(electron.app.getPath('userData'), 'data', 'brain.sqlite');
+      }
+    } catch {}
     vectorStore = new VectorStore(dbPath);
   }
   return vectorStore;
@@ -145,8 +250,9 @@ export function getVectorStore() {
  */
 export function getWatchedFolders(dbOrStore) {
   try {
-    if (dbOrStore && typeof dbOrStore.prepare === 'function') {
-      const rows = dbOrStore.prepare('SELECT abs_path FROM watched_folders WHERE is_enabled = 1').all();
+    const rawDb = dbOrStore?.db || dbOrStore || getVectorStore()?.db;
+    if (rawDb && typeof rawDb.prepare === 'function') {
+      const rows = rawDb.prepare('SELECT abs_path FROM watched_folders WHERE is_enabled = 1').all();
       return rows.map((r) => r.abs_path);
     }
   } catch {}
@@ -434,33 +540,7 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     }
   }
 
-  // 4. Conversational Greetings & Identity Check (Immediate Personal Assistant Response)
-  const isGreeting = /^(?:hello|hi|hey|greetings|good\s+(?:morning|afternoon|evening))\b/i.test(rawQuery);
-  const isIdentity = /^(?:who\s+are\s+you|what\s+can\s+you\s+do|what\s+are\s+you|help)\b/i.test(rawQuery) || rawQuery === '?';
-
-  if (isGreeting || isIdentity) {
-    emitThought('🧠 Formulating response as continuous personal assistant...');
-    let responseText = '';
-    if (isGreeting) {
-      responseText = `Hello! I am **GhostBrain**, your private, 100% offline Personal Assistant & Second Brain.\n\nI have access to your indexed folders, hybrid SQLite vector search, and workspace tools. You can ask me questions about your documents, ask me to summarize or list files, or write code. How can I help you today?`;
-    } else {
-      responseText = `I am **GhostBrain**, your offline-first personal assistant.\n\nHere is what I can do:\n1. **Hybrid Vector & Keyword Search:** Search across your Markdown, code, PDF, and Office files in <50ms with reciprocal rank fusion.\n2. **Jailed Workspace Tools:** List files (\`list files\`), read files, summarize documents (\`summarize <file>\`), or write updates safely with \`.bak\` and \`.ghost.md\` backups.\n3. **Private Intelligence:** Everything runs locally on your host with 0% cloud data leaks.`;
-    }
-
-    for (const word of responseText.split(/(\s+)/)) {
-      if (word) onToken({ streamId, delta: word });
-    }
-
-    onDone({
-      streamId,
-      citations: [],
-      latencyMs: Date.now() - startTime,
-      tier: currentProfile.tier
-    });
-    return { streamId, totalLatency: Date.now() - startTime };
-  }
-
-  // 5. Hybrid RRF Search across FTS5 and BLOB vectors
+  // 4. Hybrid RRF Search across FTS5 and BLOB vectors
   let hits = [];
   let searchLatency = 0;
   if (dbOrStore && typeof dbOrStore.search === 'function') {
@@ -495,32 +575,128 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     emitThought('🧠 Formulating response as continuous personal assistant...');
   }
 
-  // Conversational response synthesis
-  let responseText = '';
+  // 5. Build dynamic workspace context prompt (watched folders, file inventory, search citations)
+  const fileInventory = listWatchedFiles(watchedFolders);
+  const inventoryList = fileInventory
+    .slice(0, 100)
+    .map((f) => `- ${f.relPath} (${f.ext || 'file'}, ${Math.round(f.size / 1024)} KB)`)
+    .join('\n');
 
-  if (currentProfile.tier === 'SEARCH_ONLY' || !currentProfile.modelConfig?.llmEnabled) {
-    if (hits.length > 0) {
-      responseText = `[Fast Search Results (Optimized Low-Memory Tier)]\nFound ${hits.length} relevant document excerpt(s) in ${searchLatency}ms:\n\n`;
-      hits.forEach((hit, idx) => {
-        const citationTag = `[S${idx + 1}]`;
-        const heading = hit.headingPath ? ` (${hit.headingPath})` : '';
-        const preview = hit.text.length > 240 ? hit.text.slice(0, 240) + '...' : hit.text;
-        responseText += `${citationTag} **${hit.docPath}**${heading}:\n"${preview}"\n\n`;
-      });
-    } else {
-      responseText = `As your personal assistant, I searched your local vault for **"${rawQuery}"**, but no indexed document chunks directly matched this query.\n\nYou can add directories in the left sidebar to index your files, or ask me any general technical, architectural, or programming questions directly!`;
-    }
-  } else {
-    if (hits.length > 0) {
-      responseText = `[${currentProfile.tier} Mode - Local Synthesis]\nFound ${hits.length} relevant document excerpt(s) in ${searchLatency}ms:\n\n`;
-      hits.forEach((hit, idx) => {
-        responseText += `[S${idx + 1}] **${hit.docPath}**:\n"${hit.text.slice(0, 150)}..."\n\n`;
-      });
-    } else {
-      responseText = `As your personal assistant, I searched your local vault for **"${rawQuery}"**, but no indexed document chunks directly matched this query.\n\nYou can add directories in the left sidebar to index your files, or ask me any general technical, architectural, or programming questions directly!`;
+  let dynamicSystemPrompt = `You are GhostBrain, a private offline personal assistant and second brain.
+You have direct read access to the user's watched local directories and hybrid SQLite index.
+
+Watched Directories:
+${watchedFolders.length > 0 ? watchedFolders.map((w) => `- ${w}`).join('\n') : 'No directories watched yet.'}
+
+Current Indexed Files in Watched Vault (${fileInventory.length} total files):
+${inventoryList || '(No files indexed in watched directories yet)'}
+`;
+
+  if (hits.length > 0) {
+    const contextText = hits.map((h, i) => `[S${i + 1}] File: ${h.docPath}${h.headingPath ? ' (' + h.headingPath + ')' : ''}\n${h.text}`).join('\n\n');
+    dynamicSystemPrompt += `\nRelevant Vault Excerpts:\n${contextText}\n\nAnswer the user's question accurately. When citing information from the excerpts, cite them using [S1], [S2] tags.`;
+  }
+
+  // 6. Try Local Installed GGUF via node-llama-cpp
+  let localModelWorked = false;
+  if (!activeLlamaSession) {
+    const foundModel = findLocalGgufModel();
+    if (foundModel) {
+      await hotLoadModel(foundModel);
     }
   }
 
+  if (activeLlamaSession) {
+    try {
+      emitThought(`🧠 Running local GGUF synthesis (${path.basename(activeLoadedModelPath || 'model')})...`);
+      const prompt = `${dynamicSystemPrompt}\n\nUser Question: ${rawQuery}\n\nAnswer:`;
+
+      let receivedAny = false;
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Local inference timed out (15s)')), 15000)
+      );
+      const promptPromise = activeLlamaSession.prompt(prompt, {
+        onTextChunk(chunk) {
+          if (chunk) {
+            receivedAny = true;
+            onToken({ streamId, delta: chunk });
+          }
+        }
+      });
+
+      await Promise.race([promptPromise, timeoutPromise]);
+      if (receivedAny) {
+        localModelWorked = true;
+      }
+    } catch (err) {
+      emitThought(`⚠️ Local GGUF note: ${err.message}. Checking online fallback...`);
+    }
+  }
+
+  if (localModelWorked) {
+    const citations = hits.map((hit, idx) => ({
+      chunkId: hit.chunkId,
+      documentId: hit.chunkId,
+      relPath: hit.docPath,
+      score: hit.rrfScore,
+      tag: `[S${idx + 1}]`,
+      headingPath: hit.headingPath || null
+    }));
+
+    onDone({
+      streamId,
+      citations,
+      latencyMs: Date.now() - startTime,
+      tier: currentProfile.tier
+    });
+    return { streamId, totalLatency: Date.now() - startTime };
+  }
+
+  // 7. OpenRouter Free Fallback (isolated from vitest runs unless allowOnlineFallback is explicitly true)
+  loadDesktopEnv();
+  const openRouterKey = process.env.OPENROUTER_API_KEY;
+  let onlineSuccess = false;
+
+  if (openRouterKey && (!process.env.VITEST || payload.allowOnlineFallback)) {
+    try {
+      onlineSuccess = await streamOpenRouterFallback(openRouterKey, rawQuery, hits, onToken, streamId, emitThought, dynamicSystemPrompt);
+    } catch {}
+  }
+
+  if (onlineSuccess) {
+    const citations = hits.map((hit, idx) => ({
+      chunkId: hit.chunkId,
+      documentId: hit.chunkId,
+      relPath: hit.docPath,
+      score: hit.rrfScore,
+      tag: `[S${idx + 1}]`,
+      headingPath: hit.headingPath || null
+    }));
+
+    onDone({
+      streamId,
+      citations,
+      latencyMs: Date.now() - startTime,
+      tier: 'ONLINE_FREE_FALLBACK'
+    });
+    return { streamId, totalLatency: Date.now() - startTime };
+  }
+
+  // 8. Offline without local model installed and no online fallback available
+  emitThought('⚡ Offline / No local model: Generating RRF file citations and setup guide...');
+  let responseText = '';
+
+  if (hits.length > 0) {
+    responseText = `[GhostBrain Fast Search Results - Vault Search]\nFound ${hits.length} relevant document excerpt(s) in ${searchLatency}ms:\n\n`;
+    hits.forEach((hit, idx) => {
+      const heading = hit.headingPath ? ` (${hit.headingPath})` : '';
+      const preview = hit.text.length > 240 ? hit.text.slice(0, 240) + '...' : hit.text;
+      responseText += `[S${idx + 1}] **${hit.docPath}**${heading}:\n"${preview}"\n\n`;
+    });
+    responseText += `💡 **Note:** No local AI model weights (>100MB) are installed on disk, and no active OPENROUTER_API_KEY was found in .env. Open **Settings -> Local LLM & Hardware** to install the recommended offline model, or configure an OPENROUTER_API_KEY for free cloud fallback.`;
+  } else {
+    responseText = `As your personal assistant, GhostBrain Personal Assistant searched your local vault for **"${rawQuery}"**, but no indexed document chunks directly matched this query.\n\n⚠️ **Notice:** No local AI model weights are installed on this device, and no OPENROUTER_API_KEY is configured in .env.\n\nTo enable conversational generative answers:\n1. Add directories in the left sidebar to index your files.\n2. Open **Settings -> Local LLM & Hardware** to download the recommended offline model.\n3. Or add \`OPENROUTER_API_KEY=...\` to your \`.env\` file.`;
+  }
 
   for (const word of responseText.split(/(\s+)/)) {
     if (word) onToken({ streamId, delta: word });
@@ -553,6 +729,11 @@ if (parentPort) {
         case 'INIT': {
           const res = await initWorker(msg.payload?.options);
           parentPort.postMessage({ type: 'READY', payload: res });
+          break;
+        }
+        case 'HOT_LOAD_MODEL': {
+          const ok = await hotLoadModel(msg.payload.modelPath);
+          parentPort.postMessage({ type: 'HOT_LOAD_DONE', id: msg.id, payload: { success: ok } });
           break;
         }
         case 'INDEX_FOLDER': {

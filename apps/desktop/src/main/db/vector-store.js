@@ -61,16 +61,26 @@ export class VectorStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_vec_doc_path ON vector_embeddings(doc_path);
+
+      CREATE TABLE IF NOT EXISTS watched_folders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        abs_path TEXT UNIQUE NOT NULL,
+        label TEXT,
+        is_enabled INTEGER DEFAULT 1,
+        created_at INTEGER
+      );
     `);
 
     try {
       const cols = this.db.pragma('table_info(documents)').map((c) => c.name);
+      if (!cols.includes('folder_id')) this.db.exec('ALTER TABLE documents ADD COLUMN folder_id INTEGER;');
       if (!cols.includes('path')) this.db.exec('ALTER TABLE documents ADD COLUMN path TEXT;');
       if (!cols.includes('mtime')) this.db.exec('ALTER TABLE documents ADD COLUMN mtime INTEGER;');
       if (!cols.includes('hash')) this.db.exec('ALTER TABLE documents ADD COLUMN hash TEXT;');
       if (!cols.includes('title')) this.db.exec('ALTER TABLE documents ADD COLUMN title TEXT;');
       if (!cols.includes('type')) this.db.exec('ALTER TABLE documents ADD COLUMN type TEXT;');
       if (!cols.includes('raw_markdown')) this.db.exec('ALTER TABLE documents ADD COLUMN raw_markdown TEXT;');
+      if (!cols.includes('status')) this.db.exec("ALTER TABLE documents ADD COLUMN status TEXT DEFAULT 'indexed';");
       if (!cols.includes('indexed_at')) this.db.exec('ALTER TABLE documents ADD COLUMN indexed_at INTEGER;');
     } catch {}
   }
@@ -196,6 +206,19 @@ export class VectorStore {
       return { skipped: true, path: filePath, reason: 'content-identical' };
     }
 
+    let folderId = null;
+    try {
+      const normFile = path.resolve(filePath).toLowerCase().replace(/\\/g, '/');
+      const folders = this.db.prepare('SELECT id, abs_path FROM watched_folders').all();
+      for (const f of folders) {
+        const normFolder = path.resolve(f.abs_path).toLowerCase().replace(/\\/g, '/');
+        if (normFile.startsWith(normFolder)) {
+          folderId = f.id;
+          break;
+        }
+      }
+    } catch {}
+
     // Renamed or duplicate content check across documents: reuse existing vectors without re-embedding
     const hashMatch = this.db.prepare('SELECT id, path FROM documents WHERE hash = ? AND path != ? LIMIT 1').get(hash, filePath);
     if (hashMatch) {
@@ -205,9 +228,9 @@ export class VectorStore {
         this.db.prepare('DELETE FROM fts_chunks WHERE doc_path = ?').run(filePath);
 
         this.db.prepare(`
-          INSERT INTO documents (path, mtime, hash, title, type, raw_markdown, indexed_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).run(filePath, mtime, hash, title || path.basename(filePath), type, markdown, Date.now());
+          INSERT INTO documents (folder_id, path, mtime, hash, title, type, raw_markdown, status, indexed_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'indexed', ?)
+        `).run(folderId, filePath, mtime, hash, title || path.basename(filePath), type, markdown, Date.now());
 
         const existingVectors = this.db.prepare('SELECT heading_path, text, embedding FROM vector_embeddings WHERE doc_path = ?').all(hashMatch.path);
         const insertVec = this.db.prepare(`
@@ -236,10 +259,11 @@ export class VectorStore {
       this.db.prepare('DELETE FROM fts_chunks WHERE doc_path = ?').run(filePath);
 
       // Insert document
-      this.db.prepare(`
-        INSERT INTO documents (path, mtime, hash, title, type, raw_markdown, indexed_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(filePath, mtime, hash, title || path.basename(filePath), type, markdown, Date.now());
+      const docInfo = this.db.prepare(`
+        INSERT INTO documents (folder_id, path, mtime, hash, title, type, raw_markdown, status, indexed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'indexed', ?)
+      `).run(folderId, filePath, mtime, hash, title || path.basename(filePath), type, markdown, Date.now());
+      const docId = Number(docInfo.lastInsertRowid);
 
       // Chunk and embed
       const chunks = this.chunkMarkdown(markdown);
@@ -257,6 +281,25 @@ export class VectorStore {
         const info = insertVec.run(filePath, chunk.heading, chunk.text, embeddingBlob, Date.now());
         const chunkId = Number(info.lastInsertRowid);
         insertFts.run(chunkId, filePath, chunk.heading, chunk.text);
+      }
+
+      // Populate chunks table if schema includes it
+      let hasChunksTable = false;
+      try {
+        hasChunksTable = Boolean(this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='chunks'").get());
+      } catch {}
+
+      if (hasChunksTable && folderId) {
+        try {
+          const insertChunk = this.db.prepare(`
+            INSERT OR REPLACE INTO chunks (document_id, folder_id, ordinal, chunk_hash, heading_path, text, token_count, char_start, char_end)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `);
+          chunks.forEach((chunk, ordinal) => {
+            const chunkHash = crypto.createHash('sha256').update(chunk.text).digest();
+            insertChunk.run(docId, folderId, ordinal, chunkHash, chunk.heading, chunk.text, Math.round(chunk.text.length / 4), 0, chunk.text.length);
+          });
+        } catch {}
       }
     });
 

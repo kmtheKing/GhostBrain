@@ -104,9 +104,23 @@ export function App() {
 
   // Poll real system telemetry and check local LLM sidecar health
   const refreshTelemetry = useCallback(async () => {
+    let catalogModels: string[] = [];
+    if (window.ghostbrain?.getModelCatalog) {
+      try {
+        const catalog = await window.ghostbrain.getModelCatalog();
+        if (Array.isArray(catalog)) {
+          catalogModels = catalog.filter((m) => m.isInstalled).map((m) => m.name);
+        }
+      } catch (err) {
+        console.error('Failed to query model catalog:', err);
+      }
+    }
+
     if (window.ghostbrain?.getSystemTelemetry) {
       try {
         const sys = await window.ghostbrain.getSystemTelemetry();
+        const combinedModels = Array.from(new Set([...(sys.installedModels || []), ...catalogModels]));
+        const isOnline = combinedModels.length > 0 || sys.isModelOnline;
         setTelemetry((prev) => ({
           ...prev,
           cpuLoad: sys.cpuLoad,
@@ -115,8 +129,11 @@ export function App() {
           hostRamMB: sys.processRssMB,
           hostTotalRamMB: sys.totalRamMB,
           hostUsedRamMB: sys.usedRamMB,
-          isModelOnline: sys.isModelOnline,
-          installedModels: sys.installedModels
+          isModelOnline: isOnline,
+          installedModels: combinedModels,
+          activeModel: combinedModels.length > 0
+            ? (prev.activeModel.includes('None') || prev.activeModel.includes('Search Only') ? combinedModels[0] : prev.activeModel)
+            : 'None (Search Only)'
         }));
       } catch (err) {
         console.error('Failed to query system telemetry:', err);
@@ -198,49 +215,51 @@ export function App() {
         console.error('Failed to add folder via IPC:', err);
       }
     }
+    await reloadFolders();
+  };
 
-    const dir: WatchedDirectory = {
-      ...newDir,
-      id: `dir-${Date.now()}`
-    };
-    setDirectories((prev) => [...prev, dir]);
-    showToast(`Started watching ${dir.path}`);
+  const handleRemoveFolder = async (id: string, folderPath: string) => {
+    const numericId = parseInt(id.replace(/^folder-|^dir-/, ''), 10);
+    if (!isNaN(numericId) && window.ghostbrain?.removeFolder) {
+      try {
+        await window.ghostbrain.removeFolder(numericId);
+        await reloadFolders();
+        showToast(`Removed folder: ${folderPath.split(/[\\/]/).pop()}`);
+        return;
+      } catch (err) {
+        console.error('Failed to remove folder via IPC:', err);
+      }
+    }
+    await reloadFolders();
+  };
+
+  const handleReindexFolder = async (folderPath: string) => {
+    showToast(`Re-indexing ${folderPath.split(/[\\/]/).pop()}...`);
+    if (window.ghostbrain?.reindexFolder) {
+      try {
+        await window.ghostbrain.reindexFolder(folderPath);
+        await reloadFolders();
+        showToast(`Finished re-indexing ${folderPath.split(/[\\/]/).pop()}`);
+      } catch (err) {
+        console.error('Failed to reindex folder:', err);
+      }
+    } else if (window.ghostbrain?.indexRagFolder) {
+      try {
+        await window.ghostbrain.indexRagFolder(folderPath);
+        await reloadFolders();
+        showToast(`Finished re-indexing ${folderPath.split(/[\\/]/).pop()}`);
+      } catch (err) {
+        console.error('Failed to index folder:', err);
+      }
+    }
   };
 
   const [settingsTab, setSettingsTab] = useState<'network' | 'llm' | 'search' | 'security' | 'indexing'>('llm');
 
-  const handleInstallModelFromSidebar = async () => {
-    showToast('Analyzing hardware & installing recommended local model...');
-    try {
-      if (window.ghostbrain?.installRecommendedModel) {
-        const res = await window.ghostbrain.installRecommendedModel();
-        if (res?.success) {
-          setTelemetry((prev) => ({
-            ...prev,
-            isModelOnline: true,
-            activeModel: res.modelName,
-            installedModels: [res.modelName]
-          }));
-          await refreshTelemetry();
-          showToast(`Model ${res.modelName} installed & active for offline inference!`);
-          return;
-        }
-      }
-      // Browser preview fallback simulation
-      setTimeout(() => {
-        const fallbackModel = 'Llama-3.2-1B-Instruct-Q4_K_M.gguf';
-        setTelemetry((prev) => ({
-          ...prev,
-          isModelOnline: true,
-          activeModel: fallbackModel,
-          installedModels: [fallbackModel]
-        }));
-        showToast(`Model ${fallbackModel} installed & active for offline inference!`);
-      }, 700);
-    } catch (err) {
-      console.error('Install failed:', err);
-      showToast('Model installation encountered an error.');
-    }
+  const handleInstallModelFromSidebar = () => {
+    setSettingsTab('llm');
+    setIsSettingsOpen(true);
+    window.dispatchEvent(new CustomEvent('ghostbrain:open-settings', { detail: { tab: 'llm' } }));
   };
 
   const handleSaveSettings = (newMode: NetworkMode, newModel: string) => {
@@ -249,8 +268,7 @@ export function App() {
     setTelemetry((prev) => ({
       ...prev,
       activeModel: newModel,
-      isModelOnline: hasModel,
-      installedModels: hasModel ? [newModel] : []
+      isModelOnline: hasModel
     }));
     refreshTelemetry();
     showToast(
@@ -319,6 +337,8 @@ export function App() {
           pairedClients={pairedClients}
           onAddDirectoryClick={() => setIsAddDirOpen(true)}
           onDirectoryClick={(dir) => showToast(`Active scope: ${dir.path}`)}
+          onRemoveFolder={handleRemoveFolder}
+          onReindexFolder={handleReindexFolder}
           onOpenSettings={() => {
             setSettingsTab('llm');
             setIsSettingsOpen(true);

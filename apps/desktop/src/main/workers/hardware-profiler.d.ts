@@ -2,6 +2,7 @@ export interface GpuCapabilities {
   hasGpu: boolean;
   backend: string;
   devices: string[];
+  vramMB?: number;
 }
 
 export interface ModelConfig {

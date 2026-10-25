@@ -18,6 +18,7 @@ const api: GhostBrainApi = {
   listFolders: () => ipcRenderer.invoke('folders:list'),
   addFolder: (absPath?: string) => ipcRenderer.invoke('folders:add', absPath),
   removeFolder: (folderId: number) => ipcRenderer.invoke('folders:remove', folderId),
+  reindexFolder: (folderPath: string) => ipcRenderer.invoke('rag:reindex-folder', folderPath),
 
   // Indexing
   getIndexStatus: () => ipcRenderer.invoke('index:status'),
@@ -63,14 +64,18 @@ const api: GhostBrainApi = {
   listPairedDevices: (): Promise<PairedDeviceRecord[]> => ipcRenderer.invoke('devices:list'),
   revokePairedDevice: (deviceId: string): Promise<boolean> => ipcRenderer.invoke('devices:revoke', deviceId),
 
-  // Tier-based LLM Setup
+  // Tier-based LLM Setup & Model Catalog Installer
   setupTier: (tier: 'low' | 'balanced' | 'high') => ipcRenderer.invoke('llm:setupTier', tier),
   onPullProgress: (callback: (progress: any) => void) => {
     const handler = (_: IpcRendererEvent, p: any) => callback(p);
     ipcRenderer.on('llm:pull-progress', handler);
     return () => ipcRenderer.removeListener('llm:pull-progress', handler);
   },
-  installRecommendedModel: () => ipcRenderer.invoke('llm:install-recommended-model'),
+  getModelCatalog: () => ipcRenderer.invoke('llm:get-catalog'),
+  installRecommendedModel: () => ipcRenderer.invoke('llm:install-recommended'),
+  installModel: (modelName: string) => ipcRenderer.invoke('llm:install-model', modelName),
+  cancelInstallModel: (modelName: string) => ipcRenderer.invoke('llm:cancel-install', modelName),
+  deleteModel: (modelName: string) => ipcRenderer.invoke('llm:delete-model', modelName),
   onModelInstallProgress: (callback: (progress: any) => void) => {
     const handler = (_: IpcRendererEvent, p: any) => callback(p);
     ipcRenderer.on('llm:download-progress', handler);

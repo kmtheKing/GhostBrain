@@ -25,6 +25,7 @@ interface ChatMessage {
 
 interface MainSearchAreaProps {
   onCitationClick?: (citation: string) => void;
+  onOpenSettings?: () => void;
 }
 
 const ThinkingAccordion: React.FC<{ thoughts: string[] }> = ({ thoughts }) => {
@@ -66,11 +67,40 @@ const ThinkingAccordion: React.FC<{ thoughts: string[] }> = ({ thoughts }) => {
   );
 };
 
-export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick }) => {
+export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick, onOpenSettings }) => {
   const [promptInput, setPromptInput] = useState('');
   const [isRunning, setIsRunning] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [hasLocalModel, setHasLocalModel] = useState<boolean>(true);
+  const [isBannerDismissed, setIsBannerDismissed] = useState<boolean>(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const checkModel = async () => {
+      if (window.ghostbrain?.getSystemTelemetry) {
+        try {
+          const sys = await window.ghostbrain.getSystemTelemetry();
+          const online = Boolean(sys.isModelOnline && sys.installedModels?.length > 0);
+          setHasLocalModel(online);
+        } catch {}
+      }
+    };
+    checkModel();
+    const interval = setInterval(checkModel, 3000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const handleOpenSettingsTab = () => {
+    if (onOpenSettings) {
+      onOpenSettings();
+    } else {
+      const btn = document.querySelector('[data-purpose="settings-trigger"]') as HTMLButtonElement | null;
+      if (btn) {
+        btn.click();
+      }
+    }
+    window.dispatchEvent(new CustomEvent('ghostbrain:open-settings', { detail: { tab: 'llm' } }));
+  };
 
   // Full continuous conversation stream loaded from SQLite
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -530,6 +560,47 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick 
         )}
         <div ref={messagesEndRef} />
       </div>
+
+      {/* Onboarding Guide Banner: Prompts to connect local GGUF model when no local model is installed */}
+      {!hasLocalModel && !isBannerDismissed && (
+        <div className="mx-3.5 mb-2 p-3 rounded-xl bg-gradient-to-r from-amber-500/10 via-cyan-500/10 to-indigo-500/10 border border-amber-500/30 dark:border-amber-400/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-in fade-in select-none">
+          <div className="flex items-center space-x-3 text-xs font-mono">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-500 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <Cpu className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="font-bold text-slate-800 dark:text-zinc-200 flex items-center space-x-2">
+                <span>Connect a Local GGUF Model for 100% Offline AI</span>
+                <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300/40">
+                  Online Fallback Active
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                No local GGUF weights detected in <code className="text-cyan-600 dark:text-cyan-400 font-bold">userData/models/</code>. Install your recommended model for instant private inference.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center space-x-2 shrink-0 self-end sm:self-center font-mono text-xs">
+            <button
+              type="button"
+              onClick={handleOpenSettingsTab}
+              className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white font-bold text-xs transition flex items-center space-x-1.5 shadow-xs cursor-pointer"
+            >
+              <span>Connect Local AI Model in Settings</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsBannerDismissed(true)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+              title="Dismiss onboarding banner"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Bottom Query Bar */}
       <div className="p-3.5 border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 shrink-0">

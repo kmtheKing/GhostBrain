@@ -1,3 +1,6 @@
+export function getModelsDirectory(): string;
+export function findLocalGgufModel(modelsDir?: string): string | null;
+export function hotLoadModel(modelPath: string): Promise<boolean>;
 export function loadDesktopEnv(): void;
 export function streamOpenRouterFallback(
   apiKey: string,

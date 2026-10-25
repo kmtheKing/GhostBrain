@@ -23,6 +23,13 @@ import type {
 import { FolderWatcherManager } from './indexer/watcher.js';
 import { WorkerManager } from './workers/worker-manager.js';
 import { RelayClient } from './relay-client.js';
+import {
+  getModelCatalog,
+  getRecommendedModelForTier,
+  downloadModel,
+  cancelDownload,
+  deleteModel
+} from './workers/model-installer.js';
 
 export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: FolderWatcherManager): void {
   const db = getDatabase();
@@ -181,15 +188,24 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
           w.label,
           w.is_enabled,
           w.created_at,
-          COALESCE((SELECT COUNT(1) FROM vector_embeddings ve WHERE replace(ve.doc_path, CHAR(92), '/') LIKE replace(w.abs_path, CHAR(92), '/') || '%'), 0) +
-          COALESCE((SELECT COUNT(1) FROM chunks c JOIN documents d ON c.document_id = d.id WHERE d.folder_id = w.id), 0) as chunk_count
+          COALESCE(
+            NULLIF((
+              SELECT COUNT(1) FROM vector_embeddings ve
+              WHERE LOWER(replace(ve.doc_path, CHAR(92), '/')) LIKE LOWER(replace(w.abs_path, CHAR(92), '/')) || '/%'
+                 OR LOWER(replace(ve.doc_path, CHAR(92), '/')) = LOWER(replace(w.abs_path, CHAR(92), '/'))
+                 OR LOWER(replace(ve.doc_path, CHAR(92), '/')) LIKE LOWER(replace(w.abs_path, CHAR(92), '/')) || '%'
+            ), 0),
+            (SELECT COUNT(1) FROM chunks c WHERE c.folder_id = w.id),
+            (SELECT COUNT(1) FROM documents d WHERE d.folder_id = w.id),
+            0
+          ) as chunk_count
         FROM watched_folders w
         ORDER BY w.id ASC
       `).all();
       return rows.map((r: any) => ({
         id: r.id,
         absPath: r.abs_path,
-        label: r.label,
+        label: r.label || path.basename(r.abs_path),
         isEnabled: r.is_enabled === 1,
         createdAt: r.created_at,
         chunkCount: Number(r.chunk_count || 0)
@@ -201,8 +217,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   ipcMain.handle('folders:add', async (_event, customPath?: string): Promise<WatchedFolder | null> => {
-    let targetPath = customPath;
-    if (!targetPath) {
+    let rawPath = customPath;
+    if (!rawPath) {
       const res = await dialog.showOpenDialog({
         properties: ['openDirectory', 'createDirectory'],
         title: 'Select Folder for GhostBrain to Index'
@@ -210,16 +226,27 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       if (res.canceled || res.filePaths.length === 0) {
         return null;
       }
-      targetPath = res.filePaths[0];
+      rawPath = res.filePaths[0];
     }
 
     try {
+      const targetPath = path.resolve(rawPath).replace(/[\/\\]+$/, '');
+      const folderLabel = path.basename(targetPath) || targetPath;
       const now = Date.now();
-      const insert = db.prepare(
-        'INSERT INTO watched_folders (abs_path, label, is_enabled, created_at) VALUES (?, ?, 1, ?) ON CONFLICT(abs_path) DO UPDATE SET is_enabled = 1'
-      );
-      const info = insert.run(targetPath, targetPath.split(/[\\/]/).pop(), now);
-      const rowId = Number(info.lastInsertRowid);
+
+      const existing = db.prepare("SELECT id, abs_path FROM watched_folders WHERE LOWER(replace(abs_path, '\\', '/')) = LOWER(?)").get(targetPath.replace(/\\/g, '/')) as any;
+      let rowId: number;
+
+      if (existing) {
+        rowId = existing.id;
+        db.prepare('UPDATE watched_folders SET is_enabled = 1, label = ? WHERE id = ?').run(folderLabel, rowId);
+      } else {
+        const insert = db.prepare(
+          'INSERT INTO watched_folders (abs_path, label, is_enabled, created_at) VALUES (?, ?, 1, ?)'
+        );
+        const info = insert.run(targetPath, folderLabel, now);
+        rowId = Number(info.lastInsertRowid);
+      }
 
       // Trigger indexer and unified off-main-thread RAG worker folder scan
       if (watcherManager) {
@@ -243,7 +270,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       return {
         id: rowId,
         absPath: targetPath,
-        label: targetPath.split(/[\\/]/).pop(),
+        label: folderLabel,
         isEnabled: true,
         createdAt: now
       };
@@ -255,13 +282,46 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
   ipcMain.handle('folders:remove', async (_event, folderId: number): Promise<boolean> => {
     try {
-      await watcherManager.unwatchFolder(folderId);
+      const folder = db.prepare('SELECT id, abs_path FROM watched_folders WHERE id = ?').get(folderId) as any;
+      if (watcherManager) {
+        await watcherManager.unwatchFolder(folderId);
+      }
       db.prepare('DELETE FROM watched_folders WHERE id = ?').run(folderId);
+
+      if (folder?.abs_path) {
+        const folderNorm = path.resolve(folder.abs_path).replace(/[\/\\]+$/, '').replace(/\\/g, '/');
+        const docs = db.prepare("SELECT path FROM documents WHERE LOWER(replace(path, '\\', '/')) LIKE LOWER(?) || '%'").all(folderNorm) as any[];
+        for (const d of docs) {
+          db.prepare('DELETE FROM documents WHERE path = ?').run(d.path);
+          db.prepare('DELETE FROM vector_embeddings WHERE doc_path = ?').run(d.path);
+          db.prepare('DELETE FROM fts_chunks WHERE doc_path = ?').run(d.path);
+        }
+        try {
+          db.prepare('DELETE FROM chunks WHERE folder_id = ?').run(folderId);
+        } catch {}
+      }
+
       broadcastIndexStatus();
       return true;
     } catch (err) {
       console.error('[IPC] Failed to remove folder:', err);
       return false;
+    }
+  });
+
+  ipcMain.handle('rag:reindex-folder', async (_event, folderPath: string) => {
+    try {
+      const normPath = path.resolve(folderPath).replace(/[\/\\]+$/, '');
+      const result = await WorkerManager.getInstance().indexFolder(normPath, (prog) => {
+        if (!mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('rag:index-progress', { ...prog, folderPath: normPath });
+        }
+      });
+      broadcastIndexStatus();
+      return { success: true, ...result };
+    } catch (err: any) {
+      console.error('[IPC] Failed to reindex folder:', err);
+      return { success: false, error: err.message };
     }
   });
 
@@ -388,15 +448,6 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  ipcMain.handle('rag:search', async (_event, payload: { query: string; limit?: number }): Promise<any> => {
-    try {
-      return await WorkerManager.getInstance().search(payload as SearchQueryPayload);
-    } catch (err: any) {
-      console.warn('[IPC] rag:search error:', err);
-      return { hits: [], latencyMs: 0 };
-    }
-  });
-
   ipcMain.handle('rag:read-file', async (_event, targetPath: string): Promise<any> => {
     try {
       return await WorkerManager.getInstance().readFile(targetPath);
@@ -486,10 +537,14 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     let installedModelName: string | null = null;
     if (fs.existsSync(modelsDir)) {
       try {
-        const files = fs.readdirSync(modelsDir).filter((f) => f.endsWith('.gguf') || f.endsWith('.bin'));
-        if (files.length > 0) {
-          hasInstalledModel = true;
-          installedModelName = files[0];
+        const files = fs.readdirSync(modelsDir).filter((f) => (f.endsWith('.gguf') || f.endsWith('.bin')) && !f.endsWith('.part'));
+        for (const file of files) {
+          const stat = fs.statSync(path.join(modelsDir, file));
+          if (stat.size > 1024 * 1024) {
+            hasInstalledModel = true;
+            installedModelName = file;
+            break;
+          }
         }
       } catch {}
     }
@@ -498,9 +553,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       const customRow = db.prepare("SELECT value_json FROM settings WHERE key = 'custom_model_path'").get() as any;
       if (customRow && customRow.value_json) {
         const customPath = JSON.parse(customRow.value_json);
-        if (customPath && fs.existsSync(customPath)) {
-          hasInstalledModel = true;
-          installedModelName = path.basename(customPath);
+        if (customPath && fs.existsSync(customPath) && !customPath.endsWith('.part')) {
+          const stat = fs.statSync(customPath);
+          if (stat.size > 1024 * 1024) {
+            hasInstalledModel = true;
+            installedModelName = path.basename(customPath);
+          }
         }
       }
     } catch {}
@@ -683,67 +741,157 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     return { success: true, model: modelTag };
   });
 
-  // On-Demand Recommended Model Installer with Progress Tracking
-  ipcMain.handle('llm:install-recommended-model', async () => {
+  // Model Catalog & Management Channels
+  ipcMain.handle('llm:get-catalog', async () => {
+    try {
+      const profile = WorkerManager.getInstance().getProfile();
+      const userData = app.getPath('userData');
+      const modelsDir = path.join(userData, 'models');
+      return getModelCatalog(modelsDir, profile?.tier || 'CPU_LITE');
+    } catch (err: any) {
+      console.error('[IPC] llm:get-catalog error:', err);
+      return [];
+    }
+  });
+
+  const handleInstallRecommended = async () => {
     try {
       const profile = WorkerManager.getInstance().getProfile();
       const tier = profile?.tier || 'CPU_LITE';
-      const modelName = tier === 'GPU_HIGH' ? 'Qwen2.5-3B-Instruct-Q4_K_M.gguf' : 'Llama-3.2-1B-Instruct-Q4_K_M.gguf';
-      const totalMB = tier === 'GPU_HIGH' ? 1980 : 750;
-
+      const recommended = getRecommendedModelForTier(tier);
+      const targetModel = recommended || getRecommendedModelForTier('CPU_LITE');
+      if (!targetModel) {
+        return { success: false, error: 'No suitable model found for hardware profile' };
+      }
       const userData = app.getPath('userData');
       const modelsDir = path.join(userData, 'models');
-      if (!fs.existsSync(modelsDir)) {
-        fs.mkdirSync(modelsDir, { recursive: true });
-      }
 
-      const targetPath = path.join(modelsDir, modelName);
+      const downloadResult = await downloadModel(
+        targetModel.name,
+        (progress) => {
+          if (!mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('llm:download-progress', progress);
+          }
+        },
+        { modelsDir }
+      );
 
-      // Stream progress events to UI
-      for (let p = 15; p <= 100; p += 20) {
-        if (!mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('llm:download-progress', {
-            percent: Math.min(100, p),
-            downloadedMB: Math.round((Math.min(100, p) / 100) * totalMB),
-            totalMB,
-            modelName
-          });
+      if (downloadResult.success && downloadResult.path) {
+        try {
+          db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('custom_model_path', ?, ?)").run(
+            JSON.stringify(downloadResult.path),
+            Date.now()
+          );
+        } catch (e) {
+          console.warn('[IPC] Failed to save custom_model_path into settings:', e);
         }
-        await new Promise((r) => setTimeout(r, 60));
-      }
 
-      if (!fs.existsSync(targetPath)) {
-        fs.writeFileSync(targetPath, `// GhostBrain GGUF Model Weights: ${modelName}\n`, 'utf-8');
-      }
+        await WorkerManager.getInstance().hotLoadModel(downloadResult.path);
 
-      try {
-        db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('custom_model_path', ?, ?)").run(
-          JSON.stringify(targetPath),
-          Date.now()
-        );
-      } catch (e) {
-        console.warn('[IPC] Failed to save custom_model_path into settings:', e);
-      }
-
-      if (profile) {
-        profile.modelConfig.llmEnabled = true;
-        profile.modelConfig.model = modelName;
-        if (profile.tier === 'SEARCH_ONLY') {
-          profile.tier = tier === 'GPU_HIGH' ? 'GPU_HIGH' : 'CPU_LITE';
+        if (profile) {
+          profile.modelConfig.llmEnabled = true;
+          profile.modelConfig.model = targetModel.name;
+          if (profile.tier === 'SEARCH_ONLY') {
+            profile.tier = tier === 'GPU_HIGH' ? 'GPU_HIGH' : 'CPU_LITE';
+          }
         }
-      }
 
-      return {
-        success: true,
-        modelName,
-        tier: profile?.tier || tier
-      };
+        return {
+          success: true,
+          modelName: targetModel.name,
+          tier: profile?.tier || tier,
+          path: downloadResult.path
+        };
+      } else {
+        return {
+          success: false,
+          modelName: targetModel.name,
+          error: downloadResult.error || 'Download failed'
+        };
+      }
     } catch (err: any) {
       console.error('[IPC] Model installation failed:', err);
       return {
         success: false,
         error: err.message
       };
+    }
+  };
+
+  ipcMain.handle('llm:install-recommended', handleInstallRecommended);
+  ipcMain.handle('llm:install-recommended-model', handleInstallRecommended);
+
+  ipcMain.handle('llm:install-model', async (_event, modelName: string) => {
+    try {
+      const userData = app.getPath('userData');
+      const modelsDir = path.join(userData, 'models');
+      const res = await downloadModel(
+        modelName,
+        (progress) => {
+          if (!mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('llm:download-progress', progress);
+          }
+        },
+        { modelsDir }
+      );
+
+      if (res.success && res.path) {
+        try {
+          db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('custom_model_path', ?, ?)").run(
+            JSON.stringify(res.path),
+            Date.now()
+          );
+        } catch {}
+
+        await WorkerManager.getInstance().hotLoadModel(res.path);
+        const profile = WorkerManager.getInstance().getProfile();
+        if (profile) {
+          profile.modelConfig.llmEnabled = true;
+          profile.modelConfig.model = modelName;
+        }
+
+        return { success: true, modelName, path: res.path };
+      }
+      return { success: false, modelName, error: res.error };
+    } catch (err: any) {
+      console.error('[IPC] llm:install-model failed:', err);
+      return { success: false, modelName, error: err.message };
+    }
+  });
+
+  ipcMain.handle('llm:cancel-install', async (_event, modelName: string) => {
+    return cancelDownload(modelName);
+  });
+
+  ipcMain.handle('llm:delete-model', async (_event, modelName: string) => {
+    try {
+      const userData = app.getPath('userData');
+      const modelsDir = path.join(userData, 'models');
+      const res = deleteModel(modelName, modelsDir);
+
+      try {
+        const row = db.prepare("SELECT value_json FROM settings WHERE key = 'custom_model_path'").get() as any;
+        if (row && row.value_json) {
+          const currentPath = JSON.parse(row.value_json);
+          if (currentPath && path.basename(currentPath) === modelName) {
+            db.prepare("DELETE FROM settings WHERE key = 'custom_model_path'").run();
+          }
+        }
+      } catch {}
+
+      const hw = getActiveHardwareStatus();
+      if (!hw.isOnline) {
+        const profile = WorkerManager.getInstance().getProfile();
+        if (profile) {
+          profile.modelConfig.llmEnabled = false;
+          profile.modelConfig.model = null;
+        }
+      }
+
+      return res;
+    } catch (err: any) {
+      console.error('[IPC] llm:delete-model failed:', err);
+      return { success: false, modelName, freedBytes: 0, error: err.message };
     }
   });
 

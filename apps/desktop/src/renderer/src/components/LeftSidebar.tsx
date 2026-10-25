@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Folder, Activity, Link2, Plus, AlertCircle, CheckCircle2, RefreshCw, HardDrive } from 'lucide-react';
+import { Folder, Activity, Link2, Plus, AlertCircle, CheckCircle2, RefreshCw, HardDrive, Trash2 } from 'lucide-react';
 import type { WatchedDirectory, TelemetryState, PairedClient } from '../types';
 
 interface LeftSidebarProps {
@@ -8,6 +8,8 @@ interface LeftSidebarProps {
   pairedClients: PairedClient[];
   onAddDirectoryClick: () => void;
   onDirectoryClick?: (directory: WatchedDirectory) => void;
+  onRemoveFolder?: (id: string, path: string) => void;
+  onReindexFolder?: (path: string) => void;
   onOpenSettings?: () => void;
   onInstallModel?: () => void;
 }
@@ -18,6 +20,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   pairedClients,
   onAddDirectoryClick,
   onDirectoryClick,
+  onRemoveFolder,
+  onReindexFolder,
   onOpenSettings,
   onInstallModel,
 }) => {
@@ -106,33 +110,78 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </p>
             </div>
           ) : (
-            directories.map((dir) => (
-              <div
-                key={dir.id}
-                onClick={() => onDirectoryClick?.(dir)}
-                className="group p-2.5 rounded-lg border border-slate-200/90 dark:border-zinc-800 hover:border-cyan-500/60 bg-white dark:bg-zinc-900/60 shadow-xs hover:shadow-sm transition cursor-pointer relative"
-                data-purpose={`vault-card-${dir.id}`}
-                title={`Click to filter search to ${dir.path}`}
-              >
-                <div className="flex items-center justify-between font-mono font-semibold text-xs text-slate-800 dark:text-zinc-200">
-                  <span className="truncate pr-2">{dir.path}</span>
-                  {dir.status === 'Live' ? (
-                    <span className="flex items-center space-x-1 text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 px-1.5 py-0.5 rounded font-medium shrink-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                      <span>Live</span>
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-slate-600 dark:text-zinc-400 font-mono bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 px-1.5 py-0.5 rounded font-medium shrink-0">
-                      {dir.status}
-                    </span>
-                  )}
+            directories.map((dir) => {
+              const basename = dir.path.split(/[\\/]/).pop() || dir.path;
+              const isCurrentlyIndexing = Boolean(
+                indexProgress &&
+                (indexProgress.folderPath === dir.path ||
+                  (indexProgress.current && indexProgress.current.toLowerCase().startsWith(dir.path.toLowerCase())))
+              );
+              return (
+                <div
+                  key={dir.id}
+                  onClick={() => onDirectoryClick?.(dir)}
+                  className="group p-2.5 rounded-lg border border-slate-200/90 dark:border-zinc-800 hover:border-cyan-500/60 bg-white dark:bg-zinc-900/60 shadow-xs hover:shadow-sm transition cursor-pointer relative"
+                  data-purpose={`vault-card-${dir.id}`}
+                  title={`Click to filter search to ${dir.path}`}
+                >
+                  <div className="flex items-center justify-between font-mono font-semibold text-xs text-slate-800 dark:text-zinc-200">
+                    <span className="truncate pr-2 font-bold text-slate-900 dark:text-zinc-100">{basename}</span>
+                    <div className="flex items-center space-x-1 shrink-0">
+                      {isCurrentlyIndexing ? (
+                        <span className="flex items-center space-x-1 text-[10px] text-cyan-700 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800/50 px-1.5 py-0.5 rounded font-medium">
+                          <RefreshCw className="w-2.5 h-2.5 text-cyan-500 animate-spin" />
+                          <span>Indexing</span>
+                        </span>
+                      ) : dir.status === 'Live' ? (
+                        <span className="flex items-center space-x-1 text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 px-1.5 py-0.5 rounded font-medium">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                          <span>Live</span>
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-600 dark:text-zinc-400 font-mono bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 px-1.5 py-0.5 rounded font-medium">
+                          {dir.status}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-[10px] text-slate-400 dark:text-zinc-500 truncate mt-0.5 font-mono" title={dir.path}>
+                    {dir.path}
+                  </div>
+
+                  <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-zinc-800/60 text-[11px] text-slate-500 dark:text-zinc-400 font-mono flex items-center justify-between">
+                    <span className="text-cyan-700 dark:text-cyan-400 font-semibold">{dir.chunks.toLocaleString()} chunks indexed</span>
+                    <div className="flex items-center space-x-1 opacity-80 group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onReindexFolder?.(dir.path);
+                        }}
+                        className={`p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-800 transition cursor-pointer ${
+                          isCurrentlyIndexing ? 'text-cyan-500 animate-spin' : 'text-slate-400 hover:text-cyan-500'
+                        }`}
+                        title={isCurrentlyIndexing ? 'Indexing in progress...' : 'Re-index this folder'}
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRemoveFolder?.(dir.id, dir.path);
+                        }}
+                        className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/40 text-slate-400 hover:text-red-500 transition cursor-pointer"
+                        title="Remove folder from index"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400 font-mono flex items-center justify-between">
-                  <span>{dir.chunks.toLocaleString()} chunks indexed</span>
-                  <span className="text-[10px] text-slate-400">{dir.engine}</span>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -215,8 +264,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
             <div className="mt-1.5 space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 font-mono truncate max-w-[190px]" title={telemetry.isModelOnline ? (telemetry.installedModels?.[0] || 'Active Model') : 'Fast Hybrid Search'}>
-                  {telemetry.isModelOnline ? (telemetry.installedModels?.[0] || 'Local Model') : 'Fast Search Only (<50ms RRF)'}
+                <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 font-mono truncate max-w-[190px]" title={telemetry.isModelOnline && telemetry.installedModels?.[0] ? telemetry.installedModels[0] : 'No Local Model Installed (Using Online Fallback)'}>
+                  {telemetry.isModelOnline && telemetry.installedModels?.[0] ? telemetry.installedModels[0] : 'No Local Model Installed (Using Online Fallback)'}
                 </span>
                 <span className={`text-[10px] px-1.5 py-0.2 rounded border font-mono ${
                   telemetry.isModelOnline

@@ -16,7 +16,7 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
   if (!isOpen) return null;
 
   const handleBrowse = async () => {
-    // 1. Electron IPC: selectRagFolder
+    // 1. Electron IPC: selectRagFolder (pure directory selection dialog)
     if (window.ghostbrain?.selectRagFolder) {
       try {
         const selected = await window.ghostbrain.selectRagFolder();
@@ -29,20 +29,7 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
       }
     }
 
-    // 2. Electron IPC fallback: addFolder
-    if (window.ghostbrain?.addFolder) {
-      try {
-        const added = await window.ghostbrain.addFolder();
-        if (added?.absPath) {
-          setPath(added.absPath);
-          return;
-        }
-      } catch (err) {
-        console.error('Failed to select folder via addFolder:', err);
-      }
-    }
-
-    // 3. Web File System Access API
+    // 2. Web File System Access API
     if (typeof window !== 'undefined' && 'showDirectoryPicker' in window) {
       try {
         const handle = await (window as any).showDirectoryPicker();
@@ -55,7 +42,7 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
       }
     }
 
-    // 4. Fallback: Hidden file input
+    // 3. Fallback: Hidden file input
     fileInputRef.current?.click();
   };
 
@@ -63,7 +50,7 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
     const files = e.target.files;
     if (files && files.length > 0) {
       const firstFile = files[0];
-      const dirName = firstFile.webkitRelativePath?.split('/')[0] || (firstFile as any).path;
+      const dirName = (firstFile as any).path || firstFile.webkitRelativePath?.split('/')[0];
       if (dirName) {
         setPath(dirName);
       }
@@ -73,10 +60,6 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!path.trim()) return;
-
-    if (window.ghostbrain?.indexRagFolder) {
-      window.ghostbrain.indexRagFolder(path.trim()).catch(console.error);
-    }
 
     onAdd({
       path: path.trim(),

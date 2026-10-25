@@ -114,12 +114,45 @@ export interface SystemTelemetry {
   installedModels: string[];
 }
 
+export interface ModelCatalogItem {
+  id: string;
+  name: string;
+  tier: 'GPU_HIGH' | 'CPU_LITE' | 'UNIVERSAL_EMBEDDER';
+  recommendedFor: string;
+  sizeBytes: number;
+  sizeFormatted: string;
+  hfRepo: string;
+  hfFile?: string;
+  downloadUrl?: string;
+  contextLength?: number;
+  quant: string;
+  description: string;
+  isInstalled?: boolean;
+  installedPath?: string;
+  installedSizeBytes?: number;
+  hasPartial?: boolean;
+  partialSizeBytes?: number;
+  isRecommended?: boolean;
+  isDownloading?: boolean;
+}
+
+export interface ModelDownloadProgressPayload {
+  modelName: string;
+  percent: number;
+  downloadedMB: number;
+  totalMB: number;
+  speedMBps: number;
+  downloadedBytes: number;
+  totalBytes: number;
+}
+
 // IPC Channels Typed Interface
 export interface GhostBrainApi {
   // Folders
   listFolders: () => Promise<WatchedFolder[]>;
   addFolder: (absPath?: string) => Promise<WatchedFolder | null>;
   removeFolder: (folderId: number) => Promise<boolean>;
+  reindexFolder?: (folderPath: string) => Promise<any>;
 
   // Indexing
   getIndexStatus: () => Promise<IndexStatus>;
@@ -152,8 +185,12 @@ export interface GhostBrainApi {
   // Tier-based LLM Setup & On-Demand Catalog Installer
   setupTier?: (tier: 'low' | 'balanced' | 'high') => Promise<{ success: boolean; model: string }>;
   onPullProgress?: (callback: (progress: any) => void) => () => void;
-  installRecommendedModel?: () => Promise<{ success: boolean; modelName: string; tier: string }>;
-  onModelInstallProgress?: (callback: (progress: { percent: number; downloadedMB: number; totalMB: number; modelName: string }) => void) => () => void;
+  getModelCatalog?: () => Promise<ModelCatalogItem[]>;
+  installRecommendedModel?: () => Promise<{ success: boolean; modelName: string; tier: string; path?: string }>;
+  installModel?: (modelName: string) => Promise<{ success: boolean; modelName: string; path?: string }>;
+  cancelInstallModel?: (modelName: string) => Promise<boolean>;
+  deleteModel?: (modelName: string) => Promise<{ success: boolean; modelName: string; freedBytes: number }>;
+  onModelInstallProgress?: (callback: (progress: ModelDownloadProgressPayload) => void) => () => void;
   // System Telemetry & Native Dialogs
   getSystemTelemetry: () => Promise<SystemTelemetry>;
   selectModelFile: () => Promise<string | null>;

@@ -1,5 +1,6 @@
+import path from 'path';
 import { profileHardware } from './hardware-profiler.js';
-import { executeSearch, processChatStream, indexFolder, setVectorStore } from './rag-worker.js';
+import { executeSearch, processChatStream, indexFolder, setVectorStore, hotLoadModel } from './rag-worker.js';
 import { safeWriteFile, safeReadFile } from './safe-write.js';
 import { VectorStore } from '../db/vector-store.js';
 import type { Database } from 'better-sqlite3-multiple-ciphers';
@@ -77,6 +78,18 @@ export class WorkerManager {
 
   public async writeFile(targetPath: string, content: string): Promise<any> {
     return await safeWriteFile(targetPath, content);
+  }
+
+  public async hotLoadModel(modelPath: string): Promise<boolean> {
+    const ok = await hotLoadModel(modelPath);
+    if (this.profile) {
+      this.profile.modelConfig.llmEnabled = true;
+      this.profile.modelConfig.model = path.basename(modelPath);
+      if (this.profile.tier === 'SEARCH_ONLY') {
+        this.profile.tier = 'CPU_LITE';
+      }
+    }
+    return ok;
   }
 
   public async streamChat(

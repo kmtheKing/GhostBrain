@@ -21,33 +21,95 @@ export async function detectGpuCapabilities(options = {}) {
     };
   }
 
-  // 1. Try node-llama-cpp if present
+  // 1. Fast system-level discrete GPU probing (Windows & Linux nvidia-smi / CIM / wmic)
+  if (process.platform === 'win32') {
+    try {
+      const { execSync } = await import('child_process');
+      const out = execSync('nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits', {
+        encoding: 'utf-8',
+        timeout: 1500,
+        stdio: ['pipe', 'pipe', 'ignore']
+      }).trim();
+      if (out) {
+        const [gpuName, memStr] = out.split(',').map((s) => s.trim());
+        const vramMB = parseInt(memStr, 10);
+        return {
+          hasGpu: true,
+          backend: 'cuda',
+          vramMB: !isNaN(vramMB) ? vramMB : 4096,
+          devices: [gpuName || 'NVIDIA GeForce RTX GPU']
+        };
+      }
+    } catch {}
+
+    // Fallback: Query Windows VideoControllers via CIM / WMIC for AMD/Intel Arc/NVIDIA
+    try {
+      const { execSync } = await import('child_process');
+      const out = execSync('powershell -NoProfile -Command "Get-CimInstance Win32_VideoController | Select-Object -Property Name, AdapterRAM | ConvertTo-Json"', {
+        encoding: 'utf-8',
+        timeout: 2000,
+        stdio: ['pipe', 'pipe', 'ignore']
+      }).trim();
+      if (out) {
+        const parsed = JSON.parse(out);
+        const controllers = Array.isArray(parsed) ? parsed : [parsed];
+        for (const ctrl of controllers) {
+          const name = ctrl?.Name || '';
+          if (/nvidia|geforce|rtx|gtx|radeon|arc/i.test(name)) {
+            const vramBytes = Number(ctrl.AdapterRAM) || 0;
+            const vramMB = Math.round(vramBytes / (1024 * 1024));
+            return {
+              hasGpu: true,
+              backend: /nvidia|geforce/i.test(name) ? 'cuda' : 'vulkan',
+              vramMB: vramMB > 0 ? vramMB : 4096,
+              devices: [name]
+            };
+          }
+        }
+      }
+    } catch {}
+  } else if (process.platform === 'linux') {
+    try {
+      const { execSync } = await import('child_process');
+      const out = execSync('nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits', {
+        encoding: 'utf-8',
+        timeout: 1500,
+        stdio: ['pipe', 'pipe', 'ignore']
+      }).trim();
+      if (out) {
+        const [gpuName, memStr] = out.split(',').map((s) => s.trim());
+        return {
+          hasGpu: true,
+          backend: 'cuda',
+          devices: [gpuName || 'NVIDIA GPU']
+        };
+      }
+    } catch {}
+  }
+
+  // 2. Try node-llama-cpp runtime getLlama() & getGpuDeviceNames()
   try {
     const llamaModule = await import('node-llama-cpp');
     if (llamaModule && typeof llamaModule.getLlama === 'function') {
-      for (const gpuType of ['cuda', 'vulkan', 'metal']) {
-        try {
-          const llama = await llamaModule.getLlama({ gpu: gpuType });
-          if (llama && llama.gpu && llama.gpu !== false && llama.gpu !== 'cpu') {
-            const devices = typeof llamaModule.getGpuDeviceNames === 'function'
-              ? await llamaModule.getGpuDeviceNames()
-              : [gpuType.toUpperCase() + ' Accelerator'];
-            return {
-              hasGpu: true,
-              backend: gpuType,
-              devices
-            };
-          }
-        } catch {
-          // Probe next candidate
-        }
+      const llama = await llamaModule.getLlama();
+      if (llama && llama.gpu && llama.gpu !== false && llama.gpu !== 'cpu') {
+        const devices = typeof llama.getGpuDeviceNames === 'function'
+          ? await llama.getGpuDeviceNames()
+          : typeof llamaModule.getGpuDeviceNames === 'function'
+          ? await llamaModule.getGpuDeviceNames()
+          : [String(llama.gpu).toUpperCase() + ' Accelerator'];
+        return {
+          hasGpu: true,
+          backend: String(llama.gpu),
+          devices
+        };
       }
     }
   } catch {
-    // node-llama-cpp not present or cannot link runtime
+    // node-llama-cpp runtime unavailable
   }
 
-  // 2. Check environment overrides or CUDA variables
+  // 3. Check environment overrides or CUDA variables
   if (process.env.CUDA_VISIBLE_DEVICES && process.env.CUDA_VISIBLE_DEVICES !== '-1') {
     return {
       hasGpu: true,
