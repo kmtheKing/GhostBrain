@@ -50,18 +50,6 @@ interface SettingsModalProps {
 
 type SettingsSection = 'network' | 'llm' | 'search' | 'security' | 'indexing';
 
-interface CustomModel {
-  id: string;
-  name: string;
-  backend: string;
-  quant: string;
-  context: string;
-  desc: string;
-  pathOrEndpoint: string;
-  ramEstimate: string;
-  isCustom: true;
-}
-
 interface ConnectedDevice {
   id: string;
   name: string;
@@ -86,13 +74,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [activeTab, setActiveTab] = useState<SettingsSection>(initialTab || 'llm');
   const [selectedMode, setSelectedMode] = useState<NetworkMode>(currentMode);
   const [selectedModel, setSelectedModel] = useState(currentModel);
-  const [vectorWeight, setVectorWeight] = useState(60);
-  const [sqlCipherActive, setSqlCipherActive] = useState(true);
-  const [debounceMs, setDebounceMs] = useState(500);
-  const [lowPowerGamingMode, setLowPowerGamingMode] = useState(false);
-  const [isSavedToast, setIsSavedToast] = useState(false);
 
-  const totalRamGB = ((telemetry?.hostTotalRamMB || 16384) / 1024).toFixed(0);
+  const totalRamGB = ((telemetry?.hostTotalRamMB || 0) / 1024).toFixed(0);
   const detectedTier = (telemetry?.installedModels?.[0]?.includes('Qwen') || telemetry?.installedModels?.[0]?.includes('GPU'))
     ? 'GPU_HIGH'
     : (telemetry?.installedModels?.[0]?.includes('Llama') || Number(totalRamGB) >= 8)
@@ -104,13 +87,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setActiveTab(initialTab);
     }
   }, [isOpen, initialTab]);
-
-  // User-Centric Local LLM Performance Tier State
-  const [selectedTier, setSelectedTier] = useState<'low' | 'balanced' | 'high'>(() => {
-    return (localStorage.getItem('ghostbrain_active_tier') as any) || 'balanced';
-  });
-  const [isSettingUpTier, setIsSettingUpTier] = useState(false);
-  const [tierProgress, setTierProgress] = useState(0);
 
   // On-Demand Recommended Model Installer State
   const [isInstallingModel, setIsInstallingModel] = useState(false);
@@ -132,8 +108,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         const items = await window.ghostbrain.getModelCatalog();
         if (Array.isArray(items)) {
           setCatalog(items);
-          const realInstalled = items.filter((m) => m.isInstalled).map((m) => m.name);
-          setInstalledModels(realInstalled);
         }
       } catch (err) {
         console.error('Failed to load model catalog:', err);
@@ -167,6 +141,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, []);
 
   const handleInstallRecommended = async () => {
+    if (!window.ghostbrain?.installRecommendedModel) { setModelInstallError('Desktop engine connection unavailable.'); return; }
     setIsInstallingModel(true);
     setModelInstallSuccess(null);
     setModelInstallError(null);
@@ -235,8 +210,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         await window.ghostbrain.deleteModel(modelName);
       }
       if (selectedModel === modelName) {
-        setSelectedModel('No Local Model Installed (Using Online Fallback)');
-        onSave(selectedMode, 'No Local Model Installed (Using Online Fallback)');
+        setSelectedModel('No local model loaded');
+        onSave(selectedMode, 'No local model loaded');
       }
       await loadCatalog();
     } catch (err) {
@@ -246,123 +221,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
-  // Local LLM Model Management State
-  const [modelFilter, setModelFilter] = useState<'all' | 'default' | 'custom'>('all');
-  const [isAddingModel, setIsAddingModel] = useState(false);
-  const [customModels, setCustomModels] = useState<CustomModel[]>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_custom_models');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return [];
-  });
-
-  // Custom Model Form Inputs
-  const [newModelName, setNewModelName] = useState('');
-  const [newModelPath, setNewModelPath] = useState('');
-  const [newModelBackend, setNewModelBackend] = useState('llama.cpp');
-  const [newModelQuant, setNewModelQuant] = useState('Q4_K_M');
-  const [newModelContext, setNewModelContext] = useState('16,384 tokens');
-  const [newModelDesc, setNewModelDesc] = useState('');
-  const [modelFormError, setModelFormError] = useState('');
-  const [installingModel, setInstallingModel] = useState<string | null>(null);
-  const [installedModels, setInstalledModels] = useState<string[]>([]);
-
-  const handleInstallAndConnectModel = async (modelName: string) => {
-    setInstallingModel(modelName);
-    try {
-      if (window.ghostbrain?.installRecommendedModel) {
-        const res = await window.ghostbrain.installRecommendedModel();
-        if (res?.success) {
-          const installedName = res.modelName || modelName;
-          setSelectedModel(installedName);
-          await loadCatalog();
-          onSave(selectedMode, installedName);
-        }
-      } else if (window.ghostbrain?.installModel) {
-        const res = await window.ghostbrain.installModel(modelName);
-        if (res?.success) {
-          setSelectedModel(modelName);
-          await loadCatalog();
-          onSave(selectedMode, modelName);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to install & connect model:', err);
-    } finally {
-      setInstallingModel(null);
-    }
-  };
-
-  // Live System RAM Allocation State
-  const hostTotalRamGB = 16.0;
-  const osReservedRamGB = 4.0;
-  const [ramBudgetGB, setRamBudgetGB] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_ram_budget_gb');
-      if (saved) return Number(saved);
-    } catch {}
-    return 6.0;
-  });
-
-  // Hardware Specifications State
-  const [gpuOffloadLayers, setGpuOffloadLayers] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_gpu_layers');
-      if (saved) return Number(saved);
-    } catch {}
-    return 28;
-  });
-  const [gpuBackend, setGpuBackend] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_gpu_backend');
-      if (saved) return saved;
-    } catch {}
-    return 'auto';
-  });
-  const [cpuThreads, setCpuThreads] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_cpu_threads');
-      if (saved) return Number(saved);
-    } catch {}
-    return 6;
-  });
-  const [kvCacheSizeMB, setKvCacheSizeMB] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_kv_cache_size');
-      if (saved) return Number(saved);
-    } catch {}
-    return 1024;
-  });
-  const [kvCacheType, setKvCacheType] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_kv_cache_type');
-      if (saved) return saved;
-    } catch {}
-    return 'q8_0';
-  });
-  const [flashAttention, setFlashAttention] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_flash_attention');
-      if (saved !== null) return saved === 'true';
-    } catch {}
-    return true;
-  });
-  const [mmapEnabled, setMmapEnabled] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_mmap');
-      if (saved !== null) return saved === 'true';
-    } catch {}
-    return true;
-  });
-
   // Mobile Pairing State
   const [otpCode, setOtpCode] = useState('');
-  const [countdownSec, setCountdownSec] = useState(300);
+  const [countdownSec, setCountdownSec] = useState(0);
+  const [pairingExpiresAt, setPairingExpiresAt] = useState(0);
+  const [pairingError, setPairingError] = useState('');
   const [copiedOtp, setCopiedOtp] = useState(false);
-  const [enableMdns, setEnableMdns] = useState(true);
-  const [allowMobileClipper, setAllowMobileClipper] = useState(true);
-  const [restrictFolderScope, setRestrictFolderScope] = useState(false);
 
   // Connected Devices List (strictly real data from SQLite keychain)
   const [connectedDevices, setConnectedDevices] = useState<ConnectedDevice[]>([]);
@@ -378,10 +242,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         const session = await window.ghostbrain.generatePairingSession();
         if (session) {
           setOtpCode(session.userCode);
-          setCountdownSec(session.expiresInSec || 300);
+          setPairingExpiresAt(Date.now() + session.expiresInSec * 1000);
+          setCountdownSec(session.expiresInSec);
         }
       } catch (err) {
         console.error('Failed to generate pairing session:', err);
+        setPairingError(err instanceof Error ? err.message : String(err));
+        setOtpCode('');
       }
     }
     if (window.ghostbrain?.listPairedDevices) {
@@ -407,16 +274,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  useEffect(() => { if (isOpen && activeTab === 'network') loadPairingAndDevices(); }, [isOpen, activeTab]);
+
   // Countdown timer and live pairing session load
   useEffect(() => {
     if (!isOpen || activeTab !== 'network') return;
-    loadPairingAndDevices();
-
     const interval = setInterval(() => {
-      setCountdownSec((prev) => (prev > 1 ? prev - 1 : 300));
+      setCountdownSec(Math.max(0, Math.ceil((pairingExpiresAt - Date.now()) / 1000)));
     }, 1000);
     return () => clearInterval(interval);
-  }, [isOpen, activeTab]);
+  }, [isOpen, activeTab, pairingExpiresAt]);
 
   // Handle ESC key to close full-screen settings
   useEffect(() => {
@@ -431,111 +298,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleApply = (e?: React.FormEvent) => {
-    e?.preventDefault();
-    onSave(selectedMode, selectedModel);
-    if (window.ghostbrain?.setPowerMode) {
-      window.ghostbrain.setPowerMode(lowPowerGamingMode ? 'low-power' : 'performance');
-    }
-    try {
-      localStorage.setItem('ghostbrain_ram_budget_gb', String(ramBudgetGB));
-      localStorage.setItem('ghostbrain_gpu_layers', String(gpuOffloadLayers));
-      localStorage.setItem('ghostbrain_gpu_backend', gpuBackend);
-      localStorage.setItem('ghostbrain_cpu_threads', String(cpuThreads));
-      localStorage.setItem('ghostbrain_kv_cache_size', String(kvCacheSizeMB));
-      localStorage.setItem('ghostbrain_kv_cache_type', kvCacheType);
-      localStorage.setItem('ghostbrain_flash_attention', String(flashAttention));
-      localStorage.setItem('ghostbrain_mmap', String(mmapEnabled));
-      localStorage.setItem('ghostbrain_custom_models', JSON.stringify(customModels));
-    } catch {}
-    setIsSavedToast(true);
-    setTimeout(() => {
-      setIsSavedToast(false);
-      onClose();
-    }, 600);
-  };
-
-  const handleAddCustomModel = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newModelName.trim()) {
-      setModelFormError('Please provide a descriptive model name.');
-      return;
-    }
-    if (!newModelPath.trim()) {
-      setModelFormError('Please specify the local .gguf file path or server endpoint URL.');
-      return;
-    }
-    const modelId = `custom-${Date.now()}`;
-    const newModel: CustomModel = {
-      id: modelId,
-      name: newModelName.trim(),
-      pathOrEndpoint: newModelPath.trim(),
-      backend: newModelBackend,
-      quant: newModelQuant,
-      context: newModelContext,
-      desc: newModelDesc.trim() || 'User-registered custom local inference model.',
-      ramEstimate: `${(ramBudgetGB * 0.75).toFixed(1)} GB`,
-      isCustom: true
-    };
-    const updated = [newModel, ...customModels];
-    setCustomModels(updated);
-    setSelectedModel(newModel.name);
-    try {
-      localStorage.setItem('ghostbrain_custom_models', JSON.stringify(updated));
-    } catch {}
-    setNewModelName('');
-    setNewModelPath('');
-    setNewModelDesc('');
-    setModelFormError('');
-    setIsAddingModel(false);
-  };
-
-  const handleDeleteCustomModel = (id: string, name: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const updated = customModels.filter((m) => m.id !== id);
-    setCustomModels(updated);
-    try {
-      localStorage.setItem('ghostbrain_custom_models', JSON.stringify(updated));
-    } catch {}
-    if (selectedModel === name) {
-      setSelectedModel('Gemma-2-2B');
-    }
-  };
-
   const handleRegenerateOtp = async () => {
-    if (window.ghostbrain?.generatePairingSession) {
-      try {
-        const session = await window.ghostbrain.generatePairingSession();
-        if (session) {
-          setOtpCode(session.userCode);
-          setCountdownSec(300);
-          return;
-        }
-      } catch {}
+    setPairingError('');
+    if (!window.ghostbrain?.generatePairingSession) {
+      setPairingError('Desktop engine connection unavailable.'); setOtpCode(''); return;
     }
-    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-    const nums = '23456789';
-    const randPart1 = Array.from({ length: 4 }, () => nums[Math.floor(Math.random() * nums.length)]).join('');
-    const randPart2 = Array.from({ length: 4 }, () => letters[Math.floor(Math.random() * letters.length)]).join('');
-    setOtpCode(`GB-${randPart1}-${randPart2}`);
-    setCountdownSec(300);
+    await loadPairingAndDevices();
   };
 
   const handleCopyOtp = () => {
+    if (!otpCode || countdownSec <= 0) return;
     navigator.clipboard?.writeText(otpCode);
     setCopiedOtp(true);
     setTimeout(() => setCopiedOtp(false), 2000);
   };
 
   const handleDisconnectDevice = async (id: string) => {
-    if (window.ghostbrain?.revokePairedDevice) {
-      try {
-        await window.ghostbrain.revokePairedDevice(id);
-      } catch (err) {
-        console.error('Failed to revoke device via IPC:', err);
-      }
-    }
-    setConnectedDevices((prev) => prev.filter((d) => d.id !== id));
+    try {
+      if (!window.ghostbrain?.revokePairedDevice) throw new Error('Desktop engine connection unavailable.');
+      const revoked = await window.ghostbrain.revokePairedDevice(id);
+      if (!revoked) throw new Error('The engine could not revoke this device.');
+      const devices = await window.ghostbrain.listPairedDevices();
+      setConnectedDevices(previous => previous.filter(device => devices.some(record => record.id === device.id && record.status !== 'revoked')));
+    } catch (err) { setPairingError(err instanceof Error ? err.message : String(err)); }
   };
 
   const formatCountdown = (sec: number) => {
@@ -551,8 +336,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       aria-modal="true"
     >
       {/* Top Navigation & Action Header */}
-      <header className="h-14 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between px-6 shrink-0 shadow-xs">
-        <div className="flex items-center space-x-4">
+      <header className="min-h-14 py-2 gap-2 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between px-6 shrink-0 shadow-xs">
+        <div className="min-w-0 flex items-center gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -578,12 +363,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="flex items-center space-x-3">
-          {isSavedToast && (
-            <span className="flex items-center space-x-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-bold animate-in fade-in">
-              <Check className="w-4 h-4" />
-              <span>Changes Saved!</span>
-            </span>
-          )}
+
 
           <button
             type="button"
@@ -595,11 +375,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <button
             type="button"
-            onClick={handleApply}
+            onClick={onClose}
             className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white font-bold text-xs shadow-md shadow-cyan-600/20 transition cursor-pointer flex items-center space-x-1.5"
           >
             <Check className="w-3.5 h-3.5" />
-            <span>Save &amp; Apply Changes</span>
+            <span>Done</span>
           </button>
         </div>
       </header>
@@ -657,7 +437,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="space-y-1 text-[10px] text-slate-500 dark:text-zinc-400 font-mono">
                 <div className="flex justify-between items-center">
                   <span>Package Tier:</span>
-                  <strong className="text-slate-700 dark:text-zinc-200 font-semibold">Personal Edition ($49/yr)</strong>
+                  <strong className="text-slate-700 dark:text-zinc-200 font-semibold">Not verified</strong>
                 </div>
                 <div className="flex justify-between items-center">
                   <span>Core Library:</span>
@@ -665,13 +445,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 <div className="flex justify-between items-center">
                   <span>Channel:</span>
-                  <span className="text-slate-600 dark:text-zinc-400">Stable Release</span>
+                  <span className="text-slate-600 dark:text-zinc-400">Development</span>
                 </div>
                 <div className="flex justify-between items-center pt-1 border-t border-slate-200/60 dark:border-zinc-800/60">
                   <span>License:</span>
                   <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center space-x-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    <span>Perpetual Fallback Active</span>
+                    <span>Not verified</span>
                   </span>
                 </div>
               </div>
@@ -680,8 +460,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </aside>
 
         {/* Right Settings Detail Workspace */}
-        <main className="flex-1 p-6 md:p-10 overflow-y-auto bg-slate-50 dark:bg-zinc-950">
-          <div className="max-w-4xl space-y-8">
+        <main className="min-w-0 flex-1 p-4 md:p-6 overflow-x-hidden overflow-y-auto bg-slate-50 dark:bg-zinc-950">
+          <div className="max-w-4xl min-w-0 space-y-8">
+            {pairingError && <p role="alert" className="text-red-500 break-words">{pairingError}</p>}
+            {!window.ghostbrain && <p role="alert" className="text-red-500">Desktop engine connection unavailable. Restart GhostBrain.</p>}
             {/* 1. CONNECTIONS & NETWORK (PRIMARY TAB) */}
             {activeTab === 'network' && (
               <section className="space-y-6 animate-in fade-in">
@@ -715,6 +497,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onClick={handleRegenerateOtp}
                         className="flex items-center space-x-1.5 text-xs text-slate-600 dark:text-zinc-400 hover:text-cyan-600 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 transition cursor-pointer"
                         title="Generate Fresh Code"
+                        disabled={!window.ghostbrain?.generatePairingSession}
                       >
                         <RefreshCw className="w-3 h-3" />
                         <span>Regenerate Code</span>
@@ -729,7 +512,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <QrCode className="w-10 h-10 text-cyan-600 dark:text-cyan-400 mb-2" />
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider font-mono">One-Time OTP</span>
                         <span className="text-xs font-mono font-bold text-slate-800 dark:text-zinc-200 mt-0.5 tracking-wider">
-                          {otpCode || 'GB-PAIR'}
+                          {otpCode && countdownSec > 0 ? otpCode : 'No active session'}
                         </span>
                       </div>
 
@@ -748,7 +531,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </label>
                         <div className="flex items-center space-x-2">
                           <div className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-lg md:text-xl font-bold font-mono tracking-widest text-cyan-700 dark:text-cyan-300 shadow-inner flex-1 select-text">
-                            {otpCode}
+                            {countdownSec > 0 ? otpCode : 'Session expired'}
                           </div>
                           <button
                             type="button"
@@ -772,7 +555,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               1
                             </span>
                             <span>
-                              Open your mobile phone camera or visit <strong className="text-slate-800 dark:text-zinc-200">https://192.168.1.40:8443</strong> on Mobile Safari or Chrome.
+                              Open your configured GhostBrain remote client and enter the active pairing code.
                             </span>
                           </div>
 
@@ -813,7 +596,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
 
                     <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold font-mono bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800">
-                      P2P Zero-Knowledge Active
+                      Paired device records
                     </span>
                   </div>
 
@@ -878,77 +661,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   )}
                 </div>
 
-                {/* ADVANCED NETWORK & MOBILE OPTIONS */}
-                <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-zinc-100 pb-2 border-b border-slate-100 dark:border-zinc-800/80">
-                    Network Discovery &amp; Clipper Policies
-                  </h3>
-
-                  <div className="space-y-4 text-xs">
-                    {/* mDNS / Bonjour Discovery */}
-                    <div className="flex items-center justify-between">
-                      <div className="space-y-0.5">
-                        <div className="font-bold text-slate-900 dark:text-zinc-100">
-                          Local Wi-Fi Discovery (mDNS / Bonjour Broadcast)
-                        </div>
-                        <div className="text-slate-500 dark:text-zinc-400 text-[11px]">
-                          Allows mobile apps on your local network to auto-discover this desktop without typing an IP.
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={enableMdns}
-                        onChange={(e) => setEnableMdns(e.target.checked)}
-                        className="w-4 h-4 rounded text-cyan-600 accent-cyan-600 cursor-pointer"
-                      />
-                    </div>
-
-                    {/* Mobile Clipper Buffer */}
-                    <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-zinc-800/60">
-                      <div className="space-y-0.5">
-                        <div className="font-bold text-slate-900 dark:text-zinc-100">
-                          Accept Mobile Web Clippings (Sealed Buffer)
-                        </div>
-                        <div className="text-slate-500 dark:text-zinc-400 text-[11px]">
-                          Permit paired mobile devices to send web articles and screenshots into your inbox vault.
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={allowMobileClipper}
-                        onChange={(e) => setAllowMobileClipper(e.target.checked)}
-                        className="w-4 h-4 rounded text-cyan-600 accent-cyan-600 cursor-pointer"
-                      />
-                    </div>
-
-                    {/* Restrict Folder Scope */}
-                    <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-zinc-800/60">
-                      <div className="space-y-0.5">
-                        <div className="font-bold text-slate-900 dark:text-zinc-100">
-                          Restrict Mobile Search Scope
-                        </div>
-                        <div className="text-slate-500 dark:text-zinc-400 text-[11px]">
-                          Limit mobile query responses strictly to designated shared folders (e.g. ~/Projects/Docs only).
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={restrictFolderScope}
-                        onChange={(e) => setRestrictFolderScope(e.target.checked)}
-                        className="w-4 h-4 rounded text-cyan-600 accent-cyan-600 cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                </div>
+                <p className="text-xs text-slate-500">Network discovery and clipper policy controls are unavailable in this build.</p>
               </section>
             )}
 
             {/* 2. SILENT HARDWARE PROFILE & WORKER TELEMETRY (READ-ONLY) */}
             {activeTab === 'llm' && (() => {
-              const usedRamGB = ((telemetry?.hostUsedRamMB || 6144) / 1024).toFixed(1);
+              const usedRamGB = ((telemetry?.hostUsedRamMB || 0) / 1024).toFixed(1);
               const freeRamGB = Math.max(0, Number(totalRamGB) - Number(usedRamGB)).toFixed(1);
               const hasLocalModel = Boolean(telemetry?.isModelOnline && telemetry?.installedModels?.[0]);
-              const modelName = hasLocalModel ? telemetry!.installedModels![0] : 'No Local Model Installed (Using Online Fallback)';
+              const modelName = hasLocalModel ? telemetry!.installedModels![0] : 'No local model loaded';
 
               return (
                 <section className="space-y-6 animate-in fade-in pb-12 select-none">
@@ -971,7 +693,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           Active Compute Tier
                         </div>
                         <div className="text-xl font-bold text-slate-900 dark:text-zinc-100 font-mono mt-0.5 flex items-center space-x-2">
-                          <span>{hasLocalModel ? detectedTier : 'SEARCH ONLY (ONLINE FALLBACK)'}</span>
+                          <span>{hasLocalModel ? 'LOCAL MODEL' : 'SEARCH ONLY'}</span>
                           {hasLocalModel ? (
                             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                           ) : (
@@ -980,33 +702,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                         <div className="text-xs text-cyan-600 dark:text-cyan-400 font-mono mt-1">
                           {hasLocalModel
-                            ? (detectedTier === 'GPU_HIGH' ? 'Discrete GPU Acceleration (CUDA / Vulkan / Metal)' : 'Multi-Threaded CPU Engine (Host RAM >= 8GB)')
-                            : 'Fast Keyword & Vector Search (<50ms RRF) · Online OpenRouter Free Fallback'}
+                            ? 'On-device inference'
+                            : 'Local index search · Cloud inference disabled'}
                         </div>
                       </div>
 
                       <div className="flex items-center space-x-2 bg-slate-50 dark:bg-zinc-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-zinc-700/60 font-mono text-xs">
                         {hasLocalModel ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <AlertCircle className="w-4 h-4 text-amber-500" />}
                         <span className="text-slate-700 dark:text-zinc-300 font-bold">
-                          {hasLocalModel ? '100% Local GGUF Ready' : 'Online Fallback Active'}
+                          {hasLocalModel ? 'Local model loaded' : 'Local search only'}
                         </span>
                       </div>
                     </div>
 
                     {/* Specification Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono text-xs">
+                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 font-mono text-xs">
                       <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-800">
                         <div className="text-[10px] text-slate-400 dark:text-zinc-500 uppercase font-bold">Assigned Model</div>
                         <div className="text-sm font-bold text-slate-800 dark:text-zinc-200 mt-1 truncate" title={modelName}>
                           {modelName}
                         </div>
-                        <div className="text-[10px] text-slate-400 mt-0.5">Quant: Q4_K_M GGUF</div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">On-device model storage</div>
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-800">
                         <div className="text-[10px] text-slate-400 dark:text-zinc-500 uppercase font-bold">Context &amp; Chunks</div>
                         <div className="text-sm font-bold text-slate-800 dark:text-zinc-200 mt-1">
-                          {detectedTier === 'GPU_HIGH' ? '4096 ctx / Top-5' : detectedTier === 'CPU_LITE' ? '2048 ctx / Top-2' : 'Top-3 (<50ms)'}
+                          {telemetry?.contextTokens ? `${telemetry.contextTokens} tokens` : 'Not reported'}
                         </div>
                         <div className="text-[10px] text-slate-400 mt-0.5">RRF Rank Fusion: k=60</div>
                       </div>
@@ -1014,26 +736,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-800">
                         <div className="text-[10px] text-slate-400 dark:text-zinc-500 uppercase font-bold">Embedding Math</div>
                         <div className="text-sm font-bold text-slate-800 dark:text-zinc-200 mt-1">256-dim BLOB</div>
-                        <div className="text-[10px] text-slate-400 mt-0.5">Matryoshka Truncation</div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">Local vector index</div>
                       </div>
                     </div>
 
                     {/* On-Demand Recommended Model Installer */}
                     <div className="p-4 rounded-xl border border-cyan-500/50 bg-cyan-950/20 space-y-3 font-mono">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                         <div>
                           <div className="text-xs font-bold text-cyan-400 flex items-center space-x-1.5">
                             <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
                             <span>Recommended Local GGUF Model</span>
                           </div>
                           <p className="text-[11px] text-slate-400 mt-0.5">
-                            Optimal architecture: <strong className="text-zinc-200">{detectedTier === 'GPU_HIGH' ? 'Qwen2.5-3B-Instruct-Q4_K_M.gguf (~1.93 GB)' : 'Llama-3.2-1B-Instruct-Q4_K_M.gguf (~0.81 GB)'}</strong>
+                            Optimal architecture: <strong className="text-zinc-200">{catalog.find(item => item.isRecommended)?.name || 'Determined by the desktop engine'}</strong>
                           </p>
                         </div>
 
                         <button
                           type="button"
-                          disabled={isInstallingModel}
+                          disabled={isInstallingModel || !window.ghostbrain?.installRecommendedModel}
                           onClick={handleInstallRecommended}
                           className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white font-bold text-xs shadow-sm transition cursor-pointer flex items-center space-x-2 shrink-0 disabled:opacity-50"
                         >
@@ -1113,44 +835,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {(catalog.length > 0 ? catalog : [
-                          {
-                            id: 'qwen2.5-3b-instruct-q4_k_m',
-                            name: 'Qwen2.5-3B-Instruct-Q4_K_M.gguf',
-                            tier: 'GPU_HIGH',
-                            recommendedFor: 'dGPU >= 4GB VRAM / Vulkan / Metal',
-                            sizeFormatted: '1.93 GB',
-                            quant: 'Q4_K_M',
-                            description: 'High-speed reasoning, coding, and instruction following with full GPU acceleration.',
-                            isInstalled: false,
-                            isRecommended: detectedTier === 'GPU_HIGH'
-                          },
-                          {
-                            id: 'llama-3.2-1b-instruct-q4_k_m',
-                            name: 'Llama-3.2-1B-Instruct-Q4_K_M.gguf',
-                            tier: 'CPU_LITE',
-                            recommendedFor: 'No dGPU, >= 8GB Host RAM',
-                            sizeFormatted: '0.81 GB',
-                            quant: 'Q4_K_M',
-                            description: 'Ultra-lightweight multi-threaded CPU inference with minimal memory footprint.',
-                            isInstalled: false,
-                            isRecommended: detectedTier === 'CPU_LITE' || detectedTier === 'SEARCH_ONLY'
-                          }
-                        ]).map((item: any) => {
+                      {catalog.length === 0 && <p role="status" className="text-xs text-slate-500">Model catalog unavailable.</p>}
+                      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                        {catalog.map((item: any) => {
                           const isCurrentlyInstalled = Boolean(item.isInstalled);
-                          const isRecommended = item.isRecommended ?? ((detectedTier === 'GPU_HIGH' && item.name.includes('Qwen')) || (detectedTier !== 'GPU_HIGH' && item.name.includes('Llama')));
+                          const isRecommended = Boolean(item.isRecommended);
 
                           return (
                             <div
                               key={item.id || item.name}
-                              className={`p-4 rounded-xl border transition-all space-y-3 ${
+                              className={`min-w-0 p-4 rounded-xl border transition-all space-y-3 ${
                                 isRecommended
                                   ? 'border-cyan-500/80 bg-cyan-950/20 shadow-xs'
                                   : 'border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-800/30'
                               }`}
                             >
-                              <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex flex-wrap items-start justify-between gap-2">
                                 <div>
                                   <div className="flex items-center space-x-2">
                                     <span className="text-xs font-bold text-slate-900 dark:text-zinc-100 truncate max-w-[200px]" title={item.name}>
@@ -1188,7 +888,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                   <div className="flex items-center justify-between w-full">
                                     <span className="text-[10px] text-emerald-400 font-semibold flex items-center space-x-1">
                                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                      <span>100% Local GGUF Ready</span>
+                                      <span>Local model loaded</span>
                                     </span>
                                     <button
                                       type="button"
@@ -1203,12 +903,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 ) : (
                                   <button
                                     type="button"
-                                    disabled={isInstallingModel}
+                                    disabled={isInstallingModel || !window.ghostbrain?.installRecommendedModel || !item.downloadUrl}
                                     onClick={() => handleInstallSpecificModel(item.name)}
                                     className="w-full py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white font-bold text-xs transition cursor-pointer flex items-center justify-center space-x-1.5 disabled:opacity-50"
                                   >
                                     <HardDrive className="w-3 h-3" />
-                                    <span>Install Model ({item.sizeFormatted})</span>
+                                    <span>{item.downloadUrl ? `Install Model (${item.sizeFormatted})` : 'Embedding engine not configured'}</span>
                                   </button>
                                 )}
                               </div>
@@ -1236,7 +936,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                       <div className="flex justify-between text-[10px] text-slate-400 dark:text-zinc-500">
                         <span>CPU: {telemetry?.cpuModel || 'Host System'}</span>
-                        <span>Daemon RSS: {telemetry?.hostRamMB || 180} MB</span>
+                        <span>Daemon RSS: {telemetry?.hostRamMB || '—'} MB</span>
                       </div>
                     </div>
                   </div>
@@ -1255,6 +955,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                       <button
                         type="button"
+                        disabled={!window.ghostbrain?.selectModelFile}
                         onClick={async () => {
                           if (window.ghostbrain?.selectModelFile) {
                             try {
@@ -1262,17 +963,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               if (selected) {
                                 const base = selected.split(/[/\\]/).pop()?.replace(/\.[^/.]+$/, '') || 'Custom Model';
                                 setSelectedModel(`Custom: ${base}`);
+                                onSave(selectedMode, `Custom: ${base}`);
+                                await loadCatalog();
                                 localStorage.setItem('ghostbrain_custom_path', selected);
                               }
                             } catch (err) {
                               console.error('File select error:', err);
+                              setModelInstallError(err instanceof Error ? err.message : String(err));
                             }
                           }
                         }}
                         className="px-3.5 py-1.5 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-mono font-semibold hover:border-cyan-500 transition flex items-center space-x-1.5 cursor-pointer shrink-0"
                       >
                         <FolderOpen className="w-3.5 h-3.5 text-cyan-500" />
-                        <span>Browse .gguf File...</span>
+                        <span>Browse & load .gguf...</span>
                       </button>
                     </div>
                   </div>
@@ -1280,136 +984,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               );
             })()}
 
-            {/* 3. HYBRID RRF SEARCH TUNING */}
-            {activeTab === 'search' && (
-              <section className="space-y-6 animate-in fade-in">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100">
-                    Reciprocal Rank Fusion (RRF) Hybrid Search Weights
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-                    Balance semantic dense vector cosine distance with keyword-exact SQLite FTS5 BM25 scoring.
-                  </p>
-                </div>
-
-                <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-6">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700 dark:text-zinc-300">
-                      RRF Blending Balance:
-                    </span>
-                    <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400 font-mono bg-cyan-50 dark:bg-cyan-950/60 px-3 py-1 rounded-lg border border-cyan-200 dark:border-cyan-800">
-                      {vectorWeight}% Dense Vector (sqlite-vec) / {100 - vectorWeight}% BM25 (FTS5)
-                    </span>
-                  </div>
-
-                  <input
-                    type="range"
-                    min="10"
-                    max="90"
-                    value={vectorWeight}
-                    onChange={(e) => setVectorWeight(Number(e.target.value))}
-                    className="w-full accent-cyan-600 cursor-pointer h-2 bg-slate-100 dark:bg-zinc-800 rounded-lg"
-                  />
-
-                  <div className="grid grid-cols-2 gap-4 text-xs pt-2">
-                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-zinc-800">
-                      <div className="font-bold text-slate-800 dark:text-zinc-200 mb-1">SQLite FTS5 (BM25)</div>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-normal">
-                        Dominates for precise serial numbers, SQL table names, code identifiers, and exact file names.
-                      </p>
-                    </div>
-
-                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-zinc-800">
-                      <div className="font-bold text-slate-800 dark:text-zinc-200 mb-1">sqlite-vec (Cosine)</div>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-normal">
-                        Dominates for conceptual meaning, semantic paraphrasing, and cross-lingual thematic queries.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {/* 4. SECURITY & SQLCIPHER */}
-            {activeTab === 'security' && (
-              <section className="space-y-6 animate-in fade-in">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100">
-                    Security, Encryption &amp; Cryptographic Keys
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-                    Manage hardware-backed key derivation and local database encryption.
-                  </p>
-                </div>
-
-                <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="font-bold text-xs text-slate-900 dark:text-zinc-100">
-                        SQLCipher AES-256-CBC Database Encryption
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                        Encrypts local vector tables, chunk payloads, and document manifests using Argon2id key derivation.
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={sqlCipherActive}
-                      onChange={(e) => setSqlCipherActive(e.target.checked)}
-                      className="w-5 h-5 rounded text-cyan-600 accent-cyan-600 cursor-pointer"
-                    />
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between text-xs font-mono">
-                    <span className="text-slate-500">Device Identity Key:</span>
-                    <span className="text-cyan-600 dark:text-cyan-400 font-bold flex items-center space-x-1">
-                      <Key className="w-3.5 h-3.5" />
-                      <span>ed25519:7f84...2e91</span>
-                    </span>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {/* 5. INGESTION & WATCHER */}
-            {activeTab === 'indexing' && (
-              <section className="space-y-6 animate-in fade-in">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100">
-                    File Ingestion Pipeline &amp; Debounce Engine
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-                    Control file watcher sensitivity and BLAKE3 incremental hashing parameters.
-                  </p>
-                </div>
-
-                <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="font-bold text-xs text-slate-900 dark:text-zinc-100">
-                        File Write Stability Debounce Timer
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                        Prevents indexing partial writes during active editor saving.
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400 bg-slate-100 dark:bg-zinc-800 px-2 py-1 rounded">
-                      {debounceMs} ms
-                    </span>
-                  </div>
-
-                  <input
-                    type="range"
-                    min="200"
-                    max="2000"
-                    step="100"
-                    value={debounceMs}
-                    onChange={(e) => setDebounceMs(Number(e.target.value))}
-                    className="w-full accent-cyan-600 cursor-pointer"
-                  />
-                </div>
-              </section>
-            )}
+            {activeTab === 'search' && <section className="space-y-4"><h2 className="font-bold">Local Search</h2><p>Search uses the current local index. Search-weight customization is unavailable in this build.</p></section>}
+            {activeTab === 'security' && <section className="space-y-4"><h2 className="font-bold">Security &amp; Storage</h2><p>Database encryption and device-key management are unavailable in this build. No encryption status is asserted by this screen.</p></section>}
+            {activeTab === 'indexing' && <section className="space-y-4"><h2 className="font-bold">File Ingestion &amp; Watcher</h2><p>Watched folders are managed from the sidebar. Watcher timing customization is unavailable in this build.</p></section>}
           </div>
         </main>
       </div>

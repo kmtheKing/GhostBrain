@@ -20,6 +20,7 @@ export default defineConfig({
     }
   },
   preload: {
+    build: { rollupOptions: { output: { format: 'cjs', entryFileNames: 'index.cjs' } } },
     plugins: [
       externalizeDepsPlugin({
         exclude: ['@ghostbrain/shared-types']

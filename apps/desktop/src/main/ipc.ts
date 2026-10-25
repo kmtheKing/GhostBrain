@@ -25,6 +25,7 @@ import { WorkerManager } from './workers/worker-manager.js';
 import { RelayClient } from './relay-client.js';
 import {
   MODEL_CATALOG,
+  getDefaultModelsDir,
   getModelCatalog,
   getRecommendedModelForTier,
   downloadModel,
@@ -54,7 +55,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         kind: r.kind || 'mobile',
         fingerprint: r.fingerprint,
         connectionType: r.connectionType || 'Zero-Knowledge Relay',
-        ip: r.ip || '192.168.1.42',
+        ip: r.ip || '-',
         permissions: r.permissions || 'Full Query + Clip',
         status: r.status || 'active',
         lastPingAt: r.lastPingAt,
@@ -197,7 +198,6 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
               SELECT COUNT(1) FROM vector_embeddings ve
               WHERE LOWER(replace(ve.doc_path, CHAR(92), '/')) LIKE LOWER(replace(w.abs_path, CHAR(92), '/')) || '/%'
                  OR LOWER(replace(ve.doc_path, CHAR(92), '/')) = LOWER(replace(w.abs_path, CHAR(92), '/'))
-                 OR LOWER(replace(ve.doc_path, CHAR(92), '/')) LIKE LOWER(replace(w.abs_path, CHAR(92), '/')) || '%'
             ), 0),
             (SELECT COUNT(1) FROM chunks c WHERE c.folder_id = w.id),
             (SELECT COUNT(1) FROM documents d WHERE d.folder_id = w.id),
@@ -216,7 +216,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       }));
     } catch (err) {
       console.error('[IPC] Failed to list folders:', err);
-      return [];
+      throw err;
     }
   });
 
@@ -234,7 +234,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
 
     try {
-      const targetPath = path.resolve(rawPath).replace(/[\/\\]+$/, '');
+      const targetPath = fs.realpathSync.native(rawPath);
+      if (!fs.statSync(targetPath).isDirectory()) throw new Error(`Not a directory: ${targetPath}`);
       const folderLabel = path.basename(targetPath) || targetPath;
       const now = Date.now();
 
@@ -252,25 +253,16 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         rowId = Number(info.lastInsertRowid);
       }
 
-      // Trigger indexer and unified off-main-thread RAG worker folder scan
-      if (watcherManager) {
-        watcherManager.watchFolder(rowId, targetPath).catch((err) => {
-          console.error('[IPC] Failed to start watching added folder:', err);
-        });
-      }
-
-      await WorkerManager.getInstance().indexFolder(targetPath, (prog) => {
-        if (!mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('rag:index-progress', { ...prog, folderPath: targetPath });
-        }
+      const result = await watcherManager.watchFolder(rowId, targetPath, (prog) => {
+        if (!mainWindow.isDestroyed()) mainWindow.webContents.send('rag:index-progress', { ...prog, folderPath: targetPath });
       });
 
       if (!mainWindow.isDestroyed()) {
         mainWindow.webContents.send('rag:index-progress', {
           current: targetPath,
-          total: 1,
-          indexed: 1,
-          skipped: 0,
+          total: result.totalFiles,
+          indexed: result.filesIndexed,
+          skipped: result.filesSkipped,
           folderPath: targetPath,
           done: true
         });
@@ -285,13 +277,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
             SELECT COUNT(1) FROM vector_embeddings ve
             WHERE LOWER(replace(ve.doc_path, CHAR(92), '/')) LIKE LOWER(replace(?, CHAR(92), '/')) || '/%'
                OR LOWER(replace(ve.doc_path, CHAR(92), '/')) = LOWER(replace(?, CHAR(92), '/'))
-               OR LOWER(replace(ve.doc_path, CHAR(92), '/')) LIKE LOWER(replace(?, CHAR(92), '/')) || '%'
           ), 0),
           (SELECT COUNT(1) FROM chunks c WHERE c.folder_id = ?),
           (SELECT COUNT(1) FROM documents d WHERE d.folder_id = ?),
           0
         ) as chunk_count
-      `).get(targetPath, targetPath, targetPath, rowId, rowId) as any;
+      `).get(targetPath, targetPath, rowId, rowId) as any;
 
       return {
         id: rowId,
@@ -303,42 +294,38 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       };
     } catch (err) {
       console.error('[IPC] Failed to add folder:', err);
-      return null;
+      throw err;
     }
   });
 
   ipcMain.handle('folders:remove', async (_event, folderId: number): Promise<boolean> => {
-    try {
-      const folder = db.prepare('SELECT id, abs_path FROM watched_folders WHERE id = ?').get(folderId) as any;
-      if (watcherManager) {
-        await watcherManager.unwatchFolder(folderId);
+    const folder = db.prepare('SELECT id, abs_path FROM watched_folders WHERE id = ?').get(folderId) as { id: number; abs_path: string } | undefined;
+    if (!folder) return false;
+    await watcherManager.unwatchFolder(folderId);
+    db.transaction(() => {
+      // Capture all paths before the watched-folder foreign-key cascade removes documents.
+      const rows = db.prepare('SELECT path AS doc_path FROM documents WHERE path IS NOT NULL UNION SELECT doc_path FROM vector_embeddings UNION SELECT doc_path FROM fts_chunks').all() as { doc_path: string }[];
+      for (const row of rows) {
+        const rel = path.relative(path.resolve(folder.abs_path), path.resolve(row.doc_path));
+        if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) continue;
+        db.prepare('DELETE FROM vector_embeddings WHERE doc_path = ?').run(row.doc_path);
+        db.prepare('DELETE FROM fts_chunks WHERE doc_path = ?').run(row.doc_path);
+        db.prepare('DELETE FROM chunks WHERE document_id IN (SELECT id FROM documents WHERE path = ?)').run(row.doc_path);
+        db.prepare('DELETE FROM documents WHERE path = ?').run(row.doc_path);
       }
+      db.prepare('DELETE FROM chunks WHERE folder_id = ?').run(folderId);
       db.prepare('DELETE FROM watched_folders WHERE id = ?').run(folderId);
-
-      if (folder?.abs_path) {
-        const folderNorm = path.resolve(folder.abs_path).replace(/[\/\\]+$/, '').replace(/\\/g, '/');
-        const docs = db.prepare("SELECT path FROM documents WHERE LOWER(replace(path, '\\', '/')) LIKE LOWER(?) || '%'").all(folderNorm) as any[];
-        for (const d of docs) {
-          db.prepare('DELETE FROM documents WHERE path = ?').run(d.path);
-          db.prepare('DELETE FROM vector_embeddings WHERE doc_path = ?').run(d.path);
-          db.prepare('DELETE FROM fts_chunks WHERE doc_path = ?').run(d.path);
-        }
-        try {
-          db.prepare('DELETE FROM chunks WHERE folder_id = ?').run(folderId);
-        } catch {}
-      }
-
-      broadcastIndexStatus();
-      return true;
-    } catch (err) {
-      console.error('[IPC] Failed to remove folder:', err);
-      return false;
-    }
+    })();
+    broadcastIndexStatus();
+    if (!mainWindow.isDestroyed()) mainWindow.webContents.send('folders:updated');
+    return true;
   });
 
   ipcMain.handle('rag:reindex-folder', async (_event, folderPath: string) => {
     try {
-      const normPath = path.resolve(folderPath).replace(/[\/\\]+$/, '');
+      const normPath = fs.realpathSync.native(folderPath);
+      const watched = db.prepare('SELECT id FROM watched_folders WHERE abs_path = ? AND is_enabled = 1').get(normPath);
+      if (!watched) throw new Error('Access denied: directory is not currently watched.');
       const result = await WorkerManager.getInstance().indexFolder(normPath, (prog) => {
         if (!mainWindow.isDestroyed()) {
           mainWindow.webContents.send('rag:index-progress', { ...prog, folderPath: normPath });
@@ -367,7 +354,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         pending: totalPending?.count || 0,
         errors: totalErrors?.count || 0,
         etaSec: 0,
-        isPaused: isIndexingCurrentlyPaused()
+        isPaused: watcherManager.getPaused()
       };
     } catch {
       return { indexed: 0, pending: 0, errors: 0, etaSec: 0, isPaused: false };
@@ -387,8 +374,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     try {
       return await WorkerManager.getInstance().search(payload);
     } catch (err) {
-      console.warn('[IPC] Search query warning:', err);
-      return [];
+      console.error('[IPC] Search query failed:', err);
+      throw err;
     }
   });
 
@@ -396,8 +383,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     try {
       return await WorkerManager.getInstance().search({ query: payload.query, limit: payload.limit || 5 });
     } catch (err) {
-      console.warn('[IPC] rag:search query warning:', err);
-      return [];
+      console.error('[IPC] rag:search failed:', err);
+      throw err;
     }
   });
 
@@ -423,12 +410,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       );
     } catch (err: any) {
       console.error('[IPC] chat:ask error:', err);
-      const streamId = 'stream_err_' + Date.now();
-      if (!mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('chat:token', { streamId, delta: '\n[Processing Notice: ' + (err.message || 'Worker unavailable') + ']' });
-        mainWindow.webContents.send('chat:done', { streamId, citations: [], latencyMs: 0 });
-      }
-      return { streamId };
+      throw err;
     }
   });
 
@@ -457,26 +439,17 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       );
       insert.run(targetPath, folderLabel, now);
 
-      if (watcherManager) {
-        const row = db.prepare('SELECT id FROM watched_folders WHERE abs_path = ?').get(targetPath) as any;
-        if (row?.id) {
-          watcherManager.watchFolder(row.id, targetPath).catch((err) => {
-            console.error('[IPC] Failed to watch folder in rag:index-folder:', err);
-          });
-        }
-      }
-
-      const result = await WorkerManager.getInstance().indexFolder(targetPath, (prog) => {
-        if (!mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('rag:index-progress', { ...prog, folderPath: targetPath });
-        }
+      const row = db.prepare('SELECT id FROM watched_folders WHERE abs_path = ?').get(targetPath) as { id: number };
+      const result = await watcherManager.watchFolder(row.id, targetPath, (prog) => {
+        if (!mainWindow.isDestroyed()) mainWindow.webContents.send('rag:index-progress', { ...prog, folderPath: targetPath });
       });
+
       if (!mainWindow.isDestroyed()) {
         mainWindow.webContents.send('rag:index-progress', {
           current: targetPath,
-          total: result?.totalFiles || 1,
-          indexed: result?.filesIndexed || 1,
-          skipped: result?.filesSkipped || 0,
+          total: result.totalFiles,
+          indexed: result.filesIndexed,
+          skipped: result.filesSkipped,
           folderPath: targetPath,
           done: true
         });
@@ -486,7 +459,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       return result;
     } catch (err: any) {
       console.error('[IPC] rag:index-folder failed:', err);
-      return { error: err.message };
+      throw err;
     }
   });
 
@@ -561,112 +534,30 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
     if (lastCpuMeasure.total === 0) {
       lastCpuMeasure = { idle, total };
-      return 6;
+      return Math.round(100 - 100 * idle / Math.max(1, total));
     }
     const idleDiff = idle - lastCpuMeasure.idle;
     const totalDiff = total - lastCpuMeasure.total;
     lastCpuMeasure = { idle, total };
-    if (totalDiff <= 0) return 6;
+    if (totalDiff <= 0) return 0;
     const usage = Math.round(100 - (100 * idleDiff) / totalDiff);
-    return Math.max(1, Math.min(100, usage));
+    return Math.max(0, Math.min(100, usage));
   }
 
-  function getActiveHardwareStatus(): { isOnline: boolean; tier: string; model: string | null } {
-    const profile = WorkerManager.getInstance().getProfile();
-    const userData = app.getPath('userData');
-    const modelsDir = path.join(userData, 'models');
-    let hasInstalledModel = false;
-    let installedModelName: string | null = null;
-    if (fs.existsSync(modelsDir)) {
-      try {
-        const files = fs.readdirSync(modelsDir).filter((f) => (f.endsWith('.gguf') || f.endsWith('.bin')) && !f.endsWith('.part'));
-        for (const file of files) {
-          const stat = fs.statSync(path.join(modelsDir, file));
-          if (stat.size > 1024 * 1024) {
-            hasInstalledModel = true;
-            installedModelName = file;
-            break;
-          }
-        }
-      } catch {}
-    }
-
-    try {
-      const customRow = db.prepare("SELECT value_json FROM settings WHERE key = 'custom_model_path'").get() as any;
-      if (customRow && customRow.value_json) {
-        const customPath = JSON.parse(customRow.value_json);
-        if (customPath && fs.existsSync(customPath) && !customPath.endsWith('.part')) {
-          const stat = fs.statSync(customPath);
-          if (stat.size > 1024 * 1024) {
-            hasInstalledModel = true;
-            installedModelName = path.basename(customPath);
-          }
-        }
-      }
-    } catch {}
-
-    const isOnline = hasInstalledModel;
-    if (isOnline && profile) {
-      profile.modelConfig.llmEnabled = true;
-      if (installedModelName) {
-        profile.modelConfig.model = installedModelName;
-      }
-      if (profile.tier === 'SEARCH_ONLY') {
-        profile.tier = 'CPU_LITE';
-      }
-    }
-
-    return {
-      isOnline,
-      tier: isOnline ? (profile?.tier === 'SEARCH_ONLY' ? 'CPU_LITE' : (profile?.tier || 'CPU_LITE')) : 'SEARCH_ONLY',
-      model: isOnline ? (installedModelName || profile?.modelConfig?.model || null) : null
-    };
-  }
-
-
-
-  // Memoized desktop device identity
-  let desktopIdentity: any = null;
-  function getDesktopIdentity() {
-    if (!desktopIdentity) {
-      try {
-        const row = db.prepare("SELECT value_json FROM settings WHERE key = 'desktop_identity'").get() as any;
-        if (row && row.value_json) {
-          desktopIdentity = JSON.parse(row.value_json);
-        } else {
-          const generated = generateDeviceIdentity();
-          desktopIdentity = {
-            fingerprint: generated.fingerprint,
-            ed25519PublicKeyHex: Buffer.from(generated.ed25519PublicKey).toString('hex'),
-            x25519PublicKeyHex: Buffer.from(generated.x25519PublicKey).toString('hex')
-          };
-          db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('desktop_identity', ?, ?)").run(
-            JSON.stringify(desktopIdentity),
-            Date.now()
-          );
-        }
-      } catch {
-        desktopIdentity = { fingerprint: 'GB-LOCAL-NODE-1049' };
-      }
-    }
-    return desktopIdentity;
+  async function getActiveHardwareStatus(): Promise<{ isOnline: boolean; tier: string; model: string | null }> {
+    const status = await WorkerManager.getInstance().getRuntimeStatus();
+    return { isOnline: status.modelLoaded, tier: status.tier, model: status.modelLoaded && status.modelPath ? path.basename(status.modelPath) : null };
   }
 
   // Device Pairing & RFC 8628 Sessions
   ipcMain.handle('devices:generatePairing', (): PairingSessionInfo => {
     const session = generatePairingCode(300);
-    const identity = getDesktopIdentity();
-
-    try {
-      db.prepare(`
-        INSERT OR REPLACE INTO pairing_sessions (user_code, device_code_hash, fingerprint, expires_at, created_at)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(session.userCode, session.deviceCodeHash, identity.fingerprint, session.expiresAt, Date.now());
-    } catch (err) {
-      console.warn('[IPC] Failed to persist pairing session:', err);
-    }
-
-    const qrPayload = `ghostbrain://pair?code=${session.userCode}&fp=${identity.fingerprint}&host=https://192.168.1.40:8443`;
+    const identity = relay.getIdentity();
+    db.prepare(`
+      INSERT INTO pairing_sessions (user_code, device_code_hash, fingerprint, expires_at, created_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(session.userCode, session.deviceCodeHash, identity.fingerprint, session.expiresAt, Date.now());
+    const qrPayload = `ghostbrain://pair?code=${encodeURIComponent(session.userCode)}&fp=${encodeURIComponent(identity.fingerprint)}`;
 
     return {
       userCode: session.userCode,
@@ -699,26 +590,24 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       }));
     } catch (err) {
       console.error('[IPC] Failed to query paired devices:', err);
-      return [];
+      throw err;
     }
   });
 
   ipcMain.handle('devices:revoke', (_event, deviceId: string): boolean => {
-    try {
-      db.prepare("UPDATE paired_devices SET status = 'revoked' WHERE id = ?").run(deviceId);
-      broadcastDevices();
-      return true;
-    } catch (err) {
-      console.error('[IPC] Failed to revoke device:', err);
-      return false;
-    }
+    const device = db.prepare('SELECT fingerprint FROM paired_devices WHERE id = ?').get(deviceId) as { fingerprint: string } | undefined;
+    if (!device) return false;
+    db.prepare("UPDATE paired_devices SET status = 'revoked' WHERE id = ?").run(deviceId);
+    relay.revokePairedDevice(device.fingerprint);
+    broadcastDevices();
+    return true;
   });
 
   // System Telemetry & Hardware Info
   ipcMain.handle('system:telemetry', async (): Promise<SystemTelemetry> => {
     const cpus = os.cpus();
     const cpuModel = cpus[0]?.model || 'Unknown CPU';
-    const cpuCores = cpus.length || 8;
+    const cpuCores = cpus.length;
     const cpuLoad = getCpuUsage();
 
     const totalRamMB = Math.round(os.totalmem() / (1024 * 1024));
@@ -729,7 +618,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     const processRssMB = Math.round(memUsage.rss / (1024 * 1024));
     const processHeapMB = Math.round(memUsage.heapUsed / (1024 * 1024));
 
-    const hw = getActiveHardwareStatus();
+    const hw = await getActiveHardwareStatus();
 
     return {
       cpuLoad,
@@ -745,7 +634,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       hostname: os.hostname(),
       uptimeSec: Math.round(os.uptime()),
       isModelOnline: hw.isOnline,
-      installedModels: hw.isOnline && hw.model ? [hw.model] : []
+      installedModels: [...new Set([...getModelCatalog(getDefaultModelsDir(), WorkerManager.getInstance().getProfile()?.tier || 'CPU_LITE').filter((entry: any) => entry.isInstalled).map((entry: any) => entry.name), ...(hw.model ? [hw.model] : [])])]
     };
   });
 
@@ -760,7 +649,15 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       ]
     });
     if (res.canceled || res.filePaths.length === 0) return null;
-    return res.filePaths[0];
+    const modelPath = fs.realpathSync.native(res.filePaths[0]);
+    if (path.extname(modelPath).toLowerCase() !== '.gguf' || !fs.statSync(modelPath).isFile()) throw new Error('Select a GGUF model file');
+    const fd = fs.openSync(modelPath, 'r');
+    const header = Buffer.alloc(4);
+    try { fs.readSync(fd, header, 0, 4, 0); } finally { fs.closeSync(fd); }
+    if (header.toString('ascii') !== 'GGUF') throw new Error('Selected file has no GGUF header');
+    if (!await WorkerManager.getInstance().hotLoadModel(modelPath)) throw new Error(`Local model failed to load: ${modelPath}. See the worker log for its native error.`);
+    db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('custom_model_path', ?, ?)").run(JSON.stringify(modelPath), Date.now());
+    return modelPath;
   });
 
   // Window Maximize Change Notification
@@ -788,7 +685,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     try {
       const profile = WorkerManager.getInstance().getProfile();
       const userData = app.getPath('userData');
-      const modelsDir = path.join(userData, 'models');
+      const modelsDir = getDefaultModelsDir();
       return getModelCatalog(modelsDir, profile?.tier || 'CPU_LITE');
     } catch (err: any) {
       console.error('[IPC] llm:get-catalog error:', err);
@@ -806,7 +703,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         return { success: false, error: 'No suitable model found for hardware profile' };
       }
       const userData = app.getPath('userData');
-      const modelsDir = path.join(userData, 'models');
+      const modelsDir = getDefaultModelsDir();
 
       if (!mainWindow.isDestroyed()) {
         mainWindow.webContents.send('llm:download-progress', {
@@ -841,7 +738,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
           console.warn('[IPC] Failed to save custom_model_path into settings:', e);
         }
 
-        await WorkerManager.getInstance().hotLoadModel(downloadResult.path);
+        if (!await WorkerManager.getInstance().hotLoadModel(downloadResult.path)) throw new Error('Model downloaded, but local inference failed to load.');
 
         if (profile) {
           profile.modelConfig.llmEnabled = true;
@@ -879,9 +776,10 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   ipcMain.handle('llm:install-model', async (_event, modelName: string) => {
     try {
       const userData = app.getPath('userData');
-      const modelsDir = path.join(userData, 'models');
+      const modelsDir = getDefaultModelsDir();
       const entry = MODEL_CATALOG[modelName];
-      const totalBytes = entry?.sizeBytes || 1000 * 1024 * 1024;
+      if (!entry) throw new Error(`Unknown model: ${modelName}`);
+      const totalBytes = entry.sizeBytes;
 
       if (!mainWindow.isDestroyed()) {
         mainWindow.webContents.send('llm:download-progress', {
@@ -914,7 +812,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
           );
         } catch {}
 
-        await WorkerManager.getInstance().hotLoadModel(res.path);
+        if (!await WorkerManager.getInstance().hotLoadModel(res.path)) throw new Error('Model downloaded, but local inference failed to load.');
         const profile = WorkerManager.getInstance().getProfile();
         if (profile) {
           profile.modelConfig.llmEnabled = true;
@@ -937,7 +835,9 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   ipcMain.handle('llm:delete-model', async (_event, modelName: string) => {
     try {
       const userData = app.getPath('userData');
-      const modelsDir = path.join(userData, 'models');
+      const modelsDir = getDefaultModelsDir();
+      const runtime = await WorkerManager.getInstance().getRuntimeStatus();
+      if (runtime.modelLoaded && runtime.modelPath && path.basename(runtime.modelPath) === modelName) throw new Error('This model is loaded. Restart GhostBrain before deleting its weights.');
       const res = deleteModel(modelName, modelsDir);
 
       try {
@@ -950,7 +850,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         }
       } catch {}
 
-      const hw = getActiveHardwareStatus();
+      const hw = await getActiveHardwareStatus();
       if (!hw.isOnline) {
         const profile = WorkerManager.getInstance().getProfile();
         if (profile) {

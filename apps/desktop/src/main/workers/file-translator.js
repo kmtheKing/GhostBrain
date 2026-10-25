@@ -27,9 +27,35 @@ async function getTurndown() {
   return turndownService;
 }
 
+export const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB max document limit
+
 export async function translateFileToMarkdown(filePath) {
   const ext = path.extname(filePath).toLowerCase();
   const baseName = path.basename(filePath);
+
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch (err) {
+    return {
+      title: baseName,
+      type: ext.slice(1) || 'unknown',
+      pageCount: 0,
+      markdown: `<!-- FILE: ${filePath} | ERROR: unreadable -->\n\n[File unreadable: ${err.message}]`
+    };
+  }
+
+  if (stat.size > MAX_FILE_SIZE_BYTES) {
+    const sizeMB = (stat.size / (1024 * 1024)).toFixed(1);
+    console.warn(`[FileTranslator] Skipping oversized file: ${filePath} (${sizeMB} MB > 25 MB limit)`);
+    return {
+      title: baseName,
+      type: ext.slice(1) || 'oversized',
+      pageCount: 1,
+      markdown: `<!-- FILE: ${filePath} | TYPE: ${ext.slice(1)} | SIZE: ${stat.size} -->\n\n[File skipped: Size (${sizeMB} MB) exceeds maximum indexing limit of 25 MB]`
+    };
+  }
+
   const buffer = fs.readFileSync(filePath);
 
   switch (ext) {

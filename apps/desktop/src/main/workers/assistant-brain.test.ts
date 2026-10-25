@@ -84,7 +84,7 @@ describe('Sub-Agent 2: Personal Assistant Brain & Workspace Tools Suite', () => 
   });
 
   describe('Personal Assistant Conversational & Tool Execution', () => {
-    it('responds naturally to greetings ("hello") and emits thought steps', async () => {
+    it('reports unavailable local inference honestly and emits thought steps', async () => {
       const thoughts: string[] = [];
       const tokens: string[] = [];
       let donePayload: any = null;
@@ -103,12 +103,12 @@ describe('Sub-Agent 2: Personal Assistant Brain & Workspace Tools Suite', () => 
       expect(thoughts).toContain('🧠 Formulating response as continuous personal assistant...');
 
       const fullText = tokens.join('');
-      expect(fullText).toContain('GhostBrain');
-      expect(fullText).toContain('Personal Assistant');
+      expect(fullText).toContain('Local inference is unavailable');
+      expect(fullText).toContain('Cloud inference is disabled');
       expect(donePayload).toBeDefined();
     });
 
-    it('converses on general topics even when 0 local documents match (no dead-end)', async () => {
+    it('reports no matching documents without pretending to generate an answer', async () => {
       const thoughts: string[] = [];
       const tokens: string[] = [];
 
@@ -123,7 +123,7 @@ describe('Sub-Agent 2: Personal Assistant Brain & Workspace Tools Suite', () => 
 
       const fullText = tokens.join('');
       expect(fullText).not.toContain('No matching local documents found for: "Explain');
-      expect(fullText).toContain('As your personal assistant');
+      expect(fullText).toContain('No indexed document chunks matched');
     });
 
     it('summarizes local files and returns executive summary', async () => {

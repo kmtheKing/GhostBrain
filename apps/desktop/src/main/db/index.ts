@@ -2,7 +2,7 @@ import Database, { type Database as DatabaseInstance } from 'better-sqlite3-mult
 import * as sqliteVec from 'sqlite-vec';
 import { join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
-import { SCHEMA_V1, SCHEMA_V2 } from './schema.js';
+import { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3 } from './schema.js';
 
 let dbInstance: DatabaseInstance | null = null;
 
@@ -65,6 +65,16 @@ export function initDatabase(customPath?: string): DatabaseInstance {
     }
   }
 
+  // Auto-migrate paired_devices for identity_pub key exchange
+  try {
+    const pairedCols = db.pragma('table_info(paired_devices)').map((c: any) => c.name);
+    if (!pairedCols.includes('identity_pub')) {
+      db.exec('ALTER TABLE paired_devices ADD COLUMN identity_pub TEXT;');
+    }
+  } catch (err) {
+    console.warn('[DB] Could not migrate paired_devices table:', err);
+  }
+
   // Ensure vector_embeddings table exists
   try {
     db.exec(`
@@ -109,6 +119,8 @@ export function initDatabase(customPath?: string): DatabaseInstance {
   } catch (err) {
     console.warn('[DB] Could not initialize fts_chunks virtual table:', err);
   }
+
+  db.transaction(() => db.exec(SCHEMA_V3))();
 
   // Set schema metadata version if missing
   const checkVersion = db.prepare('SELECT value FROM schema_meta WHERE key = ?').get('schema_version');

@@ -14,7 +14,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   latencyMs = 0,
   hardwareTier = 'SEARCH ONLY (No LLM)',
   hostRamUsedMB = 0,
-  hostRamTotalMB = 16384,
+  hostRamTotalMB = 0,
 }) => {
   const ramUsedGB = (hostRamUsedMB / 1024).toFixed(1);
   const ramTotalGB = (hostRamTotalMB / 1024).toFixed(0);
@@ -23,7 +23,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
   return (
     <footer
-      className="w-full h-6 bg-white dark:bg-zinc-900/90 border-t border-slate-200 dark:border-zinc-800 flex items-center justify-between px-3 text-[10px] font-mono text-slate-500 dark:text-zinc-400 shrink-0 transition-colors duration-200 select-none"
+      className="w-full h-6 bg-white dark:bg-zinc-900/90 border-t border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-3 overflow-x-auto whitespace-nowrap px-3 text-[10px] font-mono text-slate-500 dark:text-zinc-400 shrink-0 transition-colors duration-200 select-none"
       data-purpose="electron-statusbar"
     >
       <div className="flex items-center space-x-3">
@@ -34,7 +34,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           </span>
         </span>
         <span className="text-slate-300 dark:text-zinc-700">|</span>
-        <span>256-dim Matryoshka BLOB + FTS5</span>
+        <span>Local BLOB vectors + FTS5</span>
         <span className="text-slate-300 dark:text-zinc-700">|</span>
         <span className={`px-1.5 py-0.5 rounded border font-bold ${
           isLlmActive
@@ -47,12 +47,12 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       </div>
 
       <div className="flex items-center space-x-2">
-        <span className="text-slate-400 dark:text-zinc-500">Query Latency:</span>
+        <span className="text-slate-400 dark:text-zinc-500">Last response:</span>
         <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-          {latencyMs > 0 ? `${latencyMs}ms` : '<50ms'}
+          {latencyMs > 0 ? `${latencyMs}ms` : 'Not measured'}
         </span>
         <span className="text-slate-300 dark:text-zinc-700">|</span>
-        <span>AES-256 SQLCipher</span>
+        <span>Local SQLite</span>
       </div>
     </footer>
   );

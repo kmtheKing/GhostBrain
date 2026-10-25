@@ -6,6 +6,7 @@ interface TitleBarProps {
   theme: 'light' | 'dark';
   setTheme: (theme: 'light' | 'dark') => void;
   networkMode: NetworkMode;
+  relayConnected?: boolean;
   isMaximized?: boolean;
   onOpenSettings: () => void;
   onMinimize?: () => void;
@@ -17,6 +18,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   theme,
   setTheme,
   networkMode,
+  relayConnected = false,
   isMaximized = false,
   onOpenSettings,
   onMinimize,
@@ -40,7 +42,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           v0.0.1
         </span>
         <span className="hidden sm:inline-block text-[10px] text-slate-400 dark:text-zinc-500 font-mono">
-          {networkMode === 'cloud-relay' ? '• Cloud Relay Mode' : '• AirGap LAN Mode'}
+          {relayConnected ? '• Relay connected' : '• Local mode · relay disconnected'}
         </span>
       </div>
 

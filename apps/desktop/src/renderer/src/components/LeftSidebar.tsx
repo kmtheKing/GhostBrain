@@ -46,13 +46,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   }, []);
 
   const totalVaultChunks = directories.reduce((acc, d) => acc + (d.chunks || 0), 0);
-  const hostTotalGB = (telemetry.hostTotalRamMB ? telemetry.hostTotalRamMB / 1024 : 16.0);
-  const hostUsedGB = (telemetry.hostUsedRamMB ? telemetry.hostUsedRamMB / 1024 : 5.8);
-  const hostRamPercent = Math.min(100, Math.round((hostUsedGB / hostTotalGB) * 100));
+  const hostTotalGB = (telemetry.hostTotalRamMB ? telemetry.hostTotalRamMB / 1024 : 0);
+  const hostUsedGB = (telemetry.hostUsedRamMB ? telemetry.hostUsedRamMB / 1024 : 0);
+  const hostRamPercent = Math.min(100, Math.round(hostTotalGB > 0 ? (hostUsedGB / hostTotalGB) * 100 : 0));
 
   return (
     <aside
-      className="w-full md:w-80 lg:w-84 flex flex-col bg-slate-50/90 dark:bg-zinc-950/70 overflow-y-auto transition-colors duration-200 border-r border-slate-200 dark:border-zinc-800 shrink-0 select-none"
+      className="w-full md:w-72 lg:w-80 flex flex-col bg-slate-50/90 dark:bg-zinc-950/70 min-w-0 overflow-x-hidden overflow-y-auto transition-colors duration-200 border-r border-slate-200 dark:border-zinc-800 shrink-0 select-none"
       data-purpose="left-sidebar"
     >
       {/* Section 1: Watched Directories */}
@@ -209,13 +209,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900/80 border border-slate-200 dark:border-zinc-800/90 shadow-xs">
             <div className="text-slate-500 dark:text-zinc-400 text-[10px] font-semibold">CPU LOAD</div>
             <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400 flex items-baseline justify-between mt-0.5">
-              <span>{telemetry.cpuLoad}%</span>
+              <span>{telemetry.cpuCores > 0 ? `${telemetry.cpuLoad}%` : '—'}</span>
               <span className="text-[9px] text-slate-400 dark:text-zinc-500 font-normal">{telemetry.cpuCores} Cores</span>
             </div>
             <div className="w-full bg-slate-100 dark:bg-zinc-800 h-1.5 rounded mt-1.5 overflow-hidden">
               <div
                 className="bg-emerald-500 dark:bg-emerald-400 h-full rounded transition-all duration-500"
-                style={{ width: `${Math.min(100, Math.max(3, telemetry.cpuLoad))}%` }}
+                style={{ width: `${Math.min(100, Math.max(0, telemetry.cpuLoad))}%` }}
               ></div>
             </div>
             <div className="text-[9px] text-slate-400 dark:text-zinc-500 truncate mt-1" title={telemetry.cpuModel}>
@@ -227,8 +227,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900/80 border border-slate-200 dark:border-zinc-800/90 shadow-xs">
             <div className="text-slate-500 dark:text-zinc-400 text-[10px] font-semibold">HOST RAM</div>
             <div className="text-sm font-bold text-slate-800 dark:text-zinc-200 flex items-baseline justify-between mt-0.5">
-              <span>{hostUsedGB.toFixed(1)}GB</span>
-              <span className="text-[9px] text-slate-400 dark:text-zinc-500 font-normal">/ {hostTotalGB.toFixed(0)}GB</span>
+              <span>{hostTotalGB > 0 ? `${hostUsedGB.toFixed(1)}GB` : '—'}</span>
+              <span className="text-[9px] text-slate-400 dark:text-zinc-500 font-normal">/ {hostTotalGB > 0 ? `${hostTotalGB.toFixed(0)}GB` : '—'}</span>
             </div>
             <div className="w-full bg-slate-100 dark:bg-zinc-800 h-1.5 rounded mt-1.5 overflow-hidden">
               <div
@@ -238,7 +238,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </div>
             <div className="text-[9px] text-slate-400 dark:text-zinc-500 mt-1 flex justify-between">
               <span>App RSS:</span>
-              <strong className="text-slate-600 dark:text-zinc-300">{telemetry.hostRamMB}MB</strong>
+              <strong className="text-slate-600 dark:text-zinc-300">{telemetry.hostRamMB > 0 ? `${telemetry.hostRamMB}MB` : '—'}</strong>
             </div>
           </div>
 
@@ -264,8 +264,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
             <div className="mt-1.5 space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 font-mono truncate max-w-[190px]" title={telemetry.isModelOnline && telemetry.installedModels?.[0] ? telemetry.installedModels[0] : 'No Local Model Installed (Using Online Fallback)'}>
-                  {telemetry.isModelOnline && telemetry.installedModels?.[0] ? telemetry.installedModels[0] : 'No Local Model Installed (Using Online Fallback)'}
+                <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 font-mono truncate max-w-[190px]" title={telemetry.isModelOnline && telemetry.installedModels?.[0] ? telemetry.installedModels[0] : 'No local model loaded'}>
+                  {telemetry.isModelOnline && telemetry.installedModels?.[0] ? telemetry.installedModels[0] : 'No local model loaded'}
                 </span>
                 <span className={`text-[10px] px-1.5 py-0.2 rounded border font-mono ${
                   telemetry.isModelOnline

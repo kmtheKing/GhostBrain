@@ -3,9 +3,10 @@ import type { PowerMode } from '@ghostbrain/shared-types';
 
 let tray: Tray | null = null;
 let currentPowerMode: PowerMode = 'performance';
-let isIndexingPaused = false;
+let indexingController: { setPaused(paused: boolean): void; getPaused(): boolean } | null = null;
 
-export function setupTray(mainWindow: BrowserWindow): Tray {
+export function setupTray(mainWindow: BrowserWindow, controller?: { setPaused(paused: boolean): void; getPaused(): boolean }): Tray {
+  indexingController = controller || null;
   if (tray) {
     return tray;
   }
@@ -33,43 +34,15 @@ export function setupTray(mainWindow: BrowserWindow): Tray {
       },
       { type: 'separator' },
       {
-        label: `Indexing: ${isIndexingPaused ? 'Paused' : 'Active'}`,
+        label: `Indexing: ${indexingController?.getPaused() ? 'Paused' : 'Active'}`,
         click: (): void => {
-          isIndexingPaused = !isIndexingPaused;
+          indexingController?.setPaused(!indexingController.getPaused());
           updateMenu();
         }
       },
       {
-        label: 'Power Mode',
-        submenu: [
-          {
-            label: 'Performance (GPU)',
-            type: 'radio',
-            checked: currentPowerMode === 'performance',
-            click: (): void => {
-              currentPowerMode = 'performance';
-              updateMenu();
-            }
-          },
-          {
-            label: 'Balanced',
-            type: 'radio',
-            checked: currentPowerMode === 'balanced',
-            click: (): void => {
-              currentPowerMode = 'balanced';
-              updateMenu();
-            }
-          },
-          {
-            label: 'Low-Power (CPU-Only / Gaming)',
-            type: 'radio',
-            checked: currentPowerMode === 'low-power',
-            click: (): void => {
-              currentPowerMode = 'low-power';
-              updateMenu();
-            }
-          }
-        ]
+        label: 'GPU power controls unavailable',
+        enabled: false
       },
       { type: 'separator' },
       {
@@ -106,5 +79,5 @@ export function setPowerMode(mode: PowerMode): void {
 }
 
 export function isIndexingCurrentlyPaused(): boolean {
-  return isIndexingPaused;
+  return indexingController?.getPaused() || false;
 }

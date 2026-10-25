@@ -61,16 +61,16 @@ describe('GhostBrain GGUF Model Catalog & Installer Suite', () => {
     expect(qwenInitial?.isInstalled).toBe(false);
     expect(qwenInitial?.installedPath).toBeUndefined();
 
-    // Create mock GGUF file (> 1MB)
-    const mockFilePath = path.join(tempModelsDir, 'Qwen2.5-3B-Instruct-Q4_K_M.gguf');
-    const dummyBuffer = Buffer.alloc(1024 * 1024 * 2); // 2 MB
-    fs.writeFileSync(mockFilePath, dummyBuffer);
+    // Create physical catalog-size fixture (> 1MB)
+    const fixtureFilePath = path.join(tempModelsDir, 'Qwen2.5-3B-Instruct-Q4_K_M.gguf');
+    const fixtureBytes = Buffer.alloc(1024 * 1024 * 2); // 2 MB
+    fs.writeFileSync(fixtureFilePath, fixtureBytes);
 
     // Re-check catalog
-    const updatedCatalog = getModelCatalog(tempModelsDir);
+    const updatedCatalog = getModelCatalog(tempModelsDir, 'CPU_LITE', { minSizeBytes: 1024 * 1024 });
     const qwenUpdated = updatedCatalog.find((m) => m.name === 'Qwen2.5-3B-Instruct-Q4_K_M.gguf');
     expect(qwenUpdated?.isInstalled).toBe(true);
-    expect(qwenUpdated?.installedPath).toBe(mockFilePath);
+    expect(qwenUpdated?.installedPath).toBe(fixtureFilePath);
     expect(qwenUpdated?.installedSizeBytes).toBeGreaterThan(1024 * 1024);
   });
 

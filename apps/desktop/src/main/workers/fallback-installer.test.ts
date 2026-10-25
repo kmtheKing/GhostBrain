@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { loadDesktopEnv, streamOpenRouterFallback } from './rag-worker.js';
+import { processChatStream, setModelsDirectory } from './rag-worker.js';
+import { VectorStore } from '../db/vector-store.js';
 import { profileHardware } from './hardware-profiler.js';
 
 describe('Sub-Agent 3: Spec-Aware LLM Installer & Offline/Online Fallback Suite', () => {
@@ -16,12 +17,6 @@ describe('Sub-Agent 3: Spec-Aware LLM Installer & Offline/Online Fallback Suite'
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
     } catch {}
-  });
-
-  it('loads OPENROUTER_API_KEY from apps/desktop/.env into process.env', () => {
-    loadDesktopEnv();
-    expect(process.env.OPENROUTER_API_KEY).toBeDefined();
-    expect(process.env.OPENROUTER_API_KEY).toContain('sk-or-v1-');
   });
 
   it('profiles hardware correctly and identifies recommended model per tier', async () => {
@@ -41,24 +36,25 @@ describe('Sub-Agent 3: Spec-Aware LLM Installer & Offline/Online Fallback Suite'
     expect(searchOnlyProfile.modelConfig.model).toBeNull();
   });
 
-  it('handles streamOpenRouterFallback gracefully when offline or network fails', async () => {
+  it('keeps chat offline with an API key and a renderer-supplied fallback flag', async () => {
+    const store = new VectorStore(path.join(tempDir, 'privacy.sqlite'));
+    const previous = process.env.OPENROUTER_API_KEY;
+    process.env.OPENROUTER_API_KEY = 'privacy-regression-sentinel';
+    setModelsDirectory(path.join(tempDir, 'models'));
     const tokens: string[] = [];
-    const thoughts: string[] = [];
-
-    // Passing invalid key or offline URL should return false gracefully without throwing
-    const success = await streamOpenRouterFallback(
-      'sk-or-v1-invalid-test-key',
-      'What is GhostBrain?',
-      [],
-      (t) => tokens.push(t.delta),
-      'test-stream',
-      (thought) => thoughts.push(thought)
-    );
-
-    // If online with valid key, it returns boolean; if offline/mock, false
-    expect(typeof success).toBe('boolean');
-    expect(thoughts.length).toBeGreaterThan(0);
-    expect(thoughts[0]).toContain('OpenRouter Free model fallback');
+    try {
+      fs.writeFileSync(path.join(tempDir, 'note.md'), 'Private astronomy notes');
+      await store.indexDocument(path.join(tempDir, 'note.md'), 'Private astronomy notes', 'note', 'markdown');
+      const profile = await profileHardware({ forceGpu: false, forceTotalMemBytes: 4 * 1024 ** 3 });
+      await processChatStream(store, { query: 'astronomy', allowOnlineFallback: true } as any,
+        token => tokens.push(token.delta), () => {}, profile);
+      expect(tokens.join('')).toContain('Private astronomy notes');
+      expect(tokens.join('')).toContain('Cloud inference is disabled');
+    } finally {
+      store.close();
+      if (previous === undefined) delete process.env.OPENROUTER_API_KEY;
+      else process.env.OPENROUTER_API_KEY = previous;
+    }
   });
 
   it('verifies that .env is not present in git tracked files', () => {

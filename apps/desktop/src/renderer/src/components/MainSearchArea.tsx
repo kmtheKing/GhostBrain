@@ -80,7 +80,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick,
       if (window.ghostbrain?.getSystemTelemetry) {
         try {
           const sys = await window.ghostbrain.getSystemTelemetry();
-          const online = Boolean(sys.isModelOnline && sys.installedModels?.length > 0);
+          const online = Boolean(sys.isModelOnline);
           setHasLocalModel(online);
         } catch {}
       }
@@ -338,45 +338,16 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick,
         unsubDone();
       }
     } else {
-      // Conversational assistant & fast search response (zero-LLM mode)
-      setTimeout(() => {
-        const query = textToSend.trim();
-        const isGreeting = /^(?:hello|hi|hey|greetings|good\s+(?:morning|afternoon|evening))\b/i.test(query);
-        const isIdentity = /^(?:who\s+are\s+you|what\s+can\s+you\s+do|what\s+are\s+you|help)\b/i.test(query);
-        const isFolderQuery = /(?:what(?:'?s|\s+is)\s+in\s+the\s+folder|list\s+files|show\s+files)/i.test(query);
-
-        let fallbackText = '';
-        if (isGreeting) {
-          fallbackText = `Hello! I am **GhostBrain**, your private, 100% offline Personal Assistant & Second Brain.\n\nFast keyword & vector search is active (<50ms RRF). No local GGUF model weights are currently loaded in RAM/VRAM. You can index local directories in the sidebar to search documents with citations, or install a local model in Settings!`;
-        } else if (isIdentity) {
-          fallbackText = `I am **GhostBrain**, your offline-first personal assistant & document search engine.\n\n- **Fast Search:** Hybrid BM25 keyword + 256-dim BLOB vector search in <50ms.\n- **Local Model Status:** No local GGUF model weights are currently loaded. To enable generative AI synthesis, open Settings (gear icon) and install a model for your hardware tier.\n- **Privacy:** 100% offline-first. Your files and search queries never leave your local device.`;
-        } else if (isFolderQuery) {
-          fallbackText = `### Workspace Directory Status\nTo view files inside your indexed folders, ensure directories are added under **Watched Directories** in the left sidebar. Files are automatically parsed and embedded into your local SQLite vault.`;
-        } else if (retrievedChunks.length > 0) {
-          fallbackText = `[Fast Search Results (<50ms RRF)]\nFound ${retrievedChunks.length} relevant context chunk(s) across your watched directories [S1].\n\n*(Note: Local LLM is offline. Open Settings to install a model for generative answers.)*`;
-        } else {
-          fallbackText = `[Fast Search Mode (<50ms RRF)]\nNo matching indexed documents were found for "${query}".\n\nNo local LLM model weights are installed on this machine, so generative synthesis is currently offline. Add folders with notes or code in the sidebar to enable search with citations, or install a local model in Settings.`;
-        }
-
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantMsgId
-              ? {
-                  ...msg,
-                  text: fallbackText,
-                  inferenceTime: `${Date.now() - startTime}ms`
-                }
-              : msg
-          )
-        );
-        setIsRunning(false);
-      }, 350);
+      setMessages(prev => prev.map(msg => msg.id === assistantMsgId
+        ? { ...msg, text: 'Desktop engine connection unavailable. Restart GhostBrain to restore the IPC bridge.' }
+        : msg));
+      setIsRunning(false);
     }
   };
 
   return (
     <main
-      className="flex-1 flex flex-col bg-white dark:bg-zinc-900/60 overflow-hidden relative transition-colors duration-200 select-none"
+      className="min-w-0 flex-1 flex flex-col bg-white dark:bg-zinc-900/60 overflow-hidden relative transition-colors duration-200 select-none"
       data-purpose="main-chat-viewport"
     >
       {/* Top Context Breadcrumb Bar */}
@@ -400,7 +371,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick,
       </div>
 
       {/* Conversation Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6" data-purpose="conversation-stream">
+      <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-6 space-y-6" data-purpose="conversation-stream">
         {messages.length === 0 ? (
           /* Zero-Data Initial Welcome Slate */
           <div className="h-full min-h-[380px] flex flex-col items-center justify-center text-center max-w-lg mx-auto space-y-4 animate-in fade-in">
@@ -419,26 +390,26 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick,
 
             {/* On-Demand Catalog Onboarding Notice */}
             <div className="w-full p-3.5 rounded-xl border border-cyan-500/40 bg-cyan-950/25 text-left font-mono text-xs space-y-2 shadow-xs">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap gap-2 items-center justify-between">
                 <span className="font-bold text-cyan-300 flex items-center space-x-1.5">
                   <Cpu className="w-3.5 h-3.5 text-cyan-400" />
                   <span>On-Demand Local Model Catalog</span>
                 </span>
                 <span className="text-[10px] text-cyan-400 bg-cyan-950/80 border border-cyan-800/80 px-1.5 py-0.5 rounded font-semibold">
-                  OpenRouter Free Fallback Active
+                  Local search · cloud inference disabled
                 </span>
               </div>
               <p className="text-[11px] text-slate-300 dark:text-zinc-400 leading-relaxed">
-                Zero bloated weights are bundled by default. Fast hybrid SQLite vector search &amp; OpenRouter free recovery are ready. To install the optimal local offline model for your hardware:
+                Zero bloated weights are bundled by default. Search and inference stay on this device. To install the optimal local offline model for your hardware:
               </p>
-              <div className="pt-1 flex items-center justify-between text-[10px] text-slate-400 font-bold border-t border-cyan-500/20">
+              <div className="pt-1 flex flex-wrap gap-2 items-center justify-between text-[10px] text-slate-400 font-bold border-t border-cyan-500/20">
                 <span>Navigate to: Settings &rarr; Local LLM &amp; Hardware</span>
-                <span className="text-cyan-400 font-semibold">[Install Recommended Model]</span>
+                <button type="button" onClick={handleOpenSettingsTab} className="text-cyan-400 font-semibold cursor-pointer">Open Model Settings</button>
               </div>
             </div>
 
             {/* Quick Starter Chips */}
-            <div className="flex flex-col sm:flex-row gap-2 pt-2 w-full">
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-2 pt-2 w-full min-w-0">
               {[
                 'Search for keyword or code identifier',
                 'Summarize my indexed documents',
@@ -448,7 +419,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick,
                   key={starter}
                   type="button"
                   onClick={() => handleRunPrompt(starter)}
-                  className="flex-1 p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/50 hover:border-cyan-500 text-[11px] font-mono text-slate-600 dark:text-zinc-300 hover:text-cyan-600 dark:hover:text-cyan-400 transition cursor-pointer text-left shadow-xs flex items-center justify-between group"
+                  className="min-w-0 p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/50 hover:border-cyan-500 text-[11px] font-mono text-slate-600 dark:text-zinc-300 hover:text-cyan-600 dark:hover:text-cyan-400 transition cursor-pointer text-left shadow-xs flex items-center justify-between group"
                 >
                   <span className="truncate pr-1">{starter}</span>
                   <ArrowRight className="w-3 h-3 text-slate-400 group-hover:text-cyan-500 shrink-0" />
@@ -572,7 +543,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick,
               <div className="font-bold text-slate-800 dark:text-zinc-200 flex items-center space-x-2">
                 <span>Connect a Local GGUF Model for 100% Offline AI</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300/40">
-                  Online Fallback Active
+                  Cloud inference disabled
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">

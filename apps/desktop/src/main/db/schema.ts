@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS paired_devices (
   name         TEXT NOT NULL,
   kind         TEXT NOT NULL CHECK (kind IN ('mobile','tablet','laptop')),
   fingerprint  TEXT NOT NULL UNIQUE,
+  identity_pub TEXT,
   x25519_pub   BLOB,
   connection   TEXT NOT NULL DEFAULT 'Direct Wi-Fi P2P',
   ip           TEXT,
@@ -146,4 +147,13 @@ CREATE TABLE IF NOT EXISTS vector_embeddings (
   created_at   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_vec_doc_path ON vector_embeddings(doc_path);
+`;
+
+// Versioned migration: the worker owns regular FTS rows transactionally with chunks.
+// Rollback requires the pre-migration database backup and its matching application build;
+// do not recreate external-content triggers against the regular FTS table.
+export const SCHEMA_V3 = `
+DROP TRIGGER IF EXISTS chunks_ai;
+DROP TRIGGER IF EXISTS chunks_ad;
+INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('worker_fts_migration', '3');
 `;

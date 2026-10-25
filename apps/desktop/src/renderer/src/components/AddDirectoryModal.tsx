@@ -5,11 +5,13 @@ import type { WatchedDirectory } from '../types';
 interface AddDirectoryModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAdd: (dir: Omit<WatchedDirectory, 'id'>) => void;
+  onAdd: (dir: Omit<WatchedDirectory, 'id'>) => Promise<void>;
 }
 
 export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, onClose, onAdd }) => {
   const [path, setPath] = useState('');
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [engine, setEngine] = useState('256-dim BLOB + FTS5 RRF');
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -29,21 +31,7 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
       }
     }
 
-    // 2. Web File System Access API
-    if (typeof window !== 'undefined' && 'showDirectoryPicker' in window) {
-      try {
-        const handle = await (window as any).showDirectoryPicker();
-        if (handle?.name) {
-          setPath(handle.name);
-          return;
-        }
-      } catch (err: any) {
-        if (err.name !== 'AbortError') console.warn(err);
-      }
-    }
-
-    // 3. Fallback: Hidden file input
-    fileInputRef.current?.click();
+    setError('Desktop directory picker unavailable. Enter an absolute local path or restart GhostBrain.');
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -57,17 +45,20 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!path.trim()) return;
 
-    onAdd({
+    setError(''); setIsSubmitting(true);
+    try {
+    await onAdd({
       path: path.trim(),
       status: 'Live',
       chunks: 0,
       engine,
     });
     onClose();
+    } catch (err: any) { setError(err.message || String(err)); } finally { setIsSubmitting(false); }
   };
 
   return (
@@ -93,6 +84,7 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+          {error && <p role="alert" className="text-red-500 break-words">{error}</p>}
           <input
             type="file"
             ref={fileInputRef}
@@ -166,9 +158,10 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
             </button>
             <button
               type="submit"
+              disabled={isSubmitting || !path.trim()}
               className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-sm transition cursor-pointer"
             >
-              Start Watching
+              {isSubmitting ? 'Indexing…' : 'Start Watching'}
             </button>
           </div>
         </form>

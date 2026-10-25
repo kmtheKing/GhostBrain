@@ -1,17 +1,8 @@
+export function getRuntimeStatus(): { modelLoaded: boolean; modelPath: string | null; tier: string };
 export function getModelsDirectory(): string;
 export function setModelsDirectory(dir: string): void;
 export function findLocalGgufModel(modelsDir?: string): string | null;
 export function hotLoadModel(modelPath: string): Promise<boolean>;
-export function loadDesktopEnv(): void;
-export function streamOpenRouterFallback(
-  apiKey: string,
-  query: string,
-  contextChunks: any[],
-  onToken: (tok: { streamId: string; delta: string }) => void,
-  streamId: string,
-  emitThought?: ((step: string) => void) | null
-): Promise<boolean>;
-
 export function initWorker(options?: any): Promise<{ activeProfile: HardwareProfile; dbPath: string }>;
 
 export function getVectorStore(): any;

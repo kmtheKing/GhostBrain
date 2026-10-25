@@ -106,7 +106,7 @@ describe('GhostBrain Master RAG Foundation End-to-End Suite', () => {
     const codePath = path.join(tempDir, 'script.ts');
     fs.writeFileSync(codePath, 'const originalCode = 1;');
 
-    const writeResult1 = await safeWriteFile(codePath, 'const updatedCode = 2;');
+    const writeResult1 = await safeWriteFile(codePath, 'const updatedCode = 2;', [tempDir]);
     expect(writeResult1.isCompanion).toBe(false);
     expect(writeResult1.backupPath).toBe(`${codePath}.bak`);
     expect(fs.existsSync(`${codePath}.bak`)).toBe(true);
@@ -117,13 +117,13 @@ describe('GhostBrain Master RAG Foundation End-to-End Suite', () => {
     const pdfPath = path.join(tempDir, 'Financial_Report.pdf');
     fs.writeFileSync(pdfPath, Buffer.from('%PDF-1.4 Mock Binary Content'));
 
-    const writeResult2 = await safeWriteFile(pdfPath, '# Annotated Financial Summary\n\nRevenue grew by 42%.');
+    const writeResult2 = await safeWriteFile(pdfPath, '# Annotated Financial Summary\n\nRevenue grew by 42%.', [tempDir]);
     expect(writeResult2.isCompanion).toBe(true);
     const expectedGhostPath = path.join(tempDir, 'Financial_Report.pdf.ghost.md');
     expect(fs.existsSync(expectedGhostPath)).toBe(true);
 
     // Reading binary document returns companion markdown content
-    const readResult = await safeReadFile(pdfPath);
+    const readResult = await safeReadFile(pdfPath, [tempDir]);
     expect(readResult.isCompanion).toBe(true);
     expect(readResult.content).toContain('Revenue grew by 42%');
   });

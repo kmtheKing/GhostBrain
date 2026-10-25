@@ -48,7 +48,7 @@ export interface DeleteResult {
 export declare const MODEL_CATALOG: Record<string, CatalogModelEntry>;
 export declare function getDefaultModelsDir(): string;
 export declare function getModelsDirectory(): string;
-export declare function getModelCatalog(modelsDir?: string, currentTier?: string): CatalogModelEntry[];
+export declare function getModelCatalog(modelsDir?: string, currentTier?: string, options?: { minSizeBytes?: number }): CatalogModelEntry[];
 export declare function getRecommendedModelForTier(tier?: string): CatalogModelEntry | null;
 export declare const getRecommendedModel: typeof getRecommendedModelForTier;
 export declare function downloadModel(

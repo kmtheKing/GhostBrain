@@ -54,6 +54,7 @@ const activeDownloads = new Map();
  * Resolve target models directory path
  */
 export function getDefaultModelsDir() {
+  if (process.env.GHOSTBRAIN_MODELS_DIR) return path.resolve(process.env.GHOSTBRAIN_MODELS_DIR);
   try {
     const electron = require('electron');
     if (electron?.app?.getPath) {
@@ -73,7 +74,7 @@ export function getModelCatalog(modelsDir = getDefaultModelsDir(), currentTier =
     } catch {}
   }
 
-  const minSizeBytes = options.minSizeBytes ?? (process.env.VITEST ? 1024 * 1024 : 100_000_000);
+  const minSizeBytes = options.minSizeBytes ?? 100_000_000;
 
   return Object.values(MODEL_CATALOG).map((entry) => {
     const filePath = path.join(modelsDir, entry.name);
@@ -145,6 +146,7 @@ export async function downloadModel(modelName, onProgress, options = {}) {
     throw new Error(`Model ${modelName} is not present in official GhostBrain catalog.`);
   }
 
+  if (!entry.downloadUrl) throw new Error(`No downloadable GGUF asset is configured for ${modelName}`);
   const modelsDir = options.modelsDir || getDefaultModelsDir();
   if (!fs.existsSync(modelsDir)) {
     fs.mkdirSync(modelsDir, { recursive: true });
@@ -161,6 +163,11 @@ export async function downloadModel(modelName, onProgress, options = {}) {
     activeDownloads.delete(modelName);
   }
 
+  const presentBytes = fs.existsSync(partPath) ? fs.statSync(partPath).size : 0;
+  const capacity = fs.statfsSync(modelsDir);
+  const availableBytes = Number(capacity.bavail) * Number(capacity.bsize);
+  const requiredBytes = Math.max(0, entry.sizeBytes - presentBytes) + 64 * 1024 * 1024;
+  if (availableBytes < requiredBytes) throw new Error(`Insufficient disk space in ${modelsDir}: ${availableBytes} bytes free, ${requiredBytes} bytes required`);
   const controller = new AbortController();
   activeDownloads.set(modelName, controller);
 
@@ -226,14 +233,14 @@ export async function downloadModel(modelName, onProgress, options = {}) {
     }
 
     let downloadedBytes = isPartial ? existingBytes : 0;
-    const fileStream = fs.createWriteStream(partPath, { flags: isPartial ? 'a' : 'w' });
+    const fileHandle = await fs.promises.open(partPath, isPartial ? 'a' : 'w');
 
     let lastProgressTime = Date.now();
     let bytesInWindow = 0;
     let speedMBps = 0;
 
     if (!res.body) {
-      fileStream.destroy();
+      await fileHandle.close();
       throw new Error('Download response body is empty');
     }
 
@@ -244,7 +251,7 @@ export async function downloadModel(modelName, onProgress, options = {}) {
         const { done, value } = await reader.read();
         if (done) break;
 
-        fileStream.write(Buffer.from(value));
+        await fileHandle.writeFile(value);
         downloadedBytes += value.length;
         bytesInWindow += value.length;
 
@@ -255,7 +262,7 @@ export async function downloadModel(modelName, onProgress, options = {}) {
           bytesInWindow = 0;
           lastProgressTime = now;
 
-          const percent = Math.min(100, Math.round((downloadedBytes / Math.max(1, totalBytes)) * 100));
+          const percent = Math.min(99, Math.floor((downloadedBytes / Math.max(1, totalBytes)) * 100));
           const downloadedMB = Math.round(downloadedBytes / (1024 * 1024));
           const totalMB = Math.round(totalBytes / (1024 * 1024));
 
@@ -273,17 +280,17 @@ export async function downloadModel(modelName, onProgress, options = {}) {
         }
       }
 
-      // Flush and close stream
-      await new Promise((resolve, reject) => {
-        fileStream.end(() => resolve());
-        fileStream.on('error', reject);
-      });
-    } catch (streamErr) {
-      try {
-        fileStream.destroy();
-      } catch {}
-      throw streamErr;
+      await fileHandle.sync();
+    } finally {
+      await reader.cancel();
+      await fileHandle.close();
     }
+    const completedBytes = fs.statSync(partPath).size;
+    if (completedBytes !== totalBytes) throw new Error(`Incomplete download: ${completedBytes} bytes persisted, expected ${totalBytes}`);
+    const header = Buffer.alloc(4);
+    const handle = fs.openSync(partPath, 'r');
+    try { fs.readSync(handle, header, 0, 4, 0); } finally { fs.closeSync(handle); }
+    if (header.toString('ascii') !== 'GGUF') throw new Error('Downloaded file has no GGUF header');
 
     // Atomic rename .part -> .gguf
     if (fs.existsSync(finalPath)) {
@@ -353,6 +360,7 @@ export function deleteModel(modelNameOrId, modelsDir = getDefaultModelsDir()) {
     }
   }
 
+  if (!MODEL_CATALOG[resolvedFilename]) return { success: false, modelName: modelNameOrId, freedBytes: 0 };
   cancelDownload(resolvedFilename);
 
   const targetPath = path.join(modelsDir, resolvedFilename);

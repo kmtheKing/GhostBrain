@@ -8,12 +8,35 @@ import { SettingsModal } from './components/SettingsModal';
 import { AddDirectoryModal } from './components/AddDirectoryModal';
 
 export function App() {
+  const [lastResponseMs, setLastResponseMs] = useState(0);
+  const [relayConnected, setRelayConnected] = useState(false);
+  const [sourcePreview, setSourcePreview] = useState<{ path: string; content?: string; error?: string } | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [networkMode, setNetworkMode] = useState<NetworkMode>('cloud-relay');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAddDirOpen, setIsAddDirOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const refreshRelay = async () => {
+      try { setRelayConnected(Boolean((await window.ghostbrain?.getRelayStatus())?.connected)); }
+      catch (error) { setRelayConnected(false); console.error('Relay status:', error); }
+    };
+    void refreshRelay();
+    const timer = setInterval(refreshRelay, 3000);
+    const unsubscribe = window.ghostbrain?.onChatDone(done => setLastResponseMs(done.latencyMs));
+    return () => { clearInterval(timer); unsubscribe?.(); };
+  }, []);
+
+  const openSource = async (target: string) => {
+    setSourcePreview({ path: target });
+    try {
+      if (!window.ghostbrain?.readRagFile) throw new Error('Desktop file bridge unavailable');
+      const file = await window.ghostbrain.readRagFile(target);
+      setSourcePreview({ path: file.path, content: file.content });
+    } catch (error) { setSourcePreview({ path: target, error: error instanceof Error ? error.message : String(error) }); }
+  };
 
   // Sync dark class on documentElement and body for Tailwind class-based dark mode
   useEffect(() => {
@@ -42,10 +65,10 @@ export function App() {
   // System telemetry state initialized with safe defaults, updated from real OS stats
   const [telemetry, setTelemetry] = useState<TelemetryState>({
     cpuLoad: 0,
-    cpuCores: 8,
-    cpuModel: 'Intel Core / AMD Ryzen',
+    cpuCores: 0,
+    cpuModel: '',
     hostRamMB: 0,
-    hostTotalRamMB: 16384,
+    hostTotalRamMB: 0,
     hostUsedRamMB: 0,
     hostRamEngine: 'Node.js RSS',
     vramAllocatedGB: 0,
@@ -120,7 +143,7 @@ export function App() {
       try {
         const sys = await window.ghostbrain.getSystemTelemetry();
         const combinedModels = Array.from(new Set([...(sys.installedModels || []), ...catalogModels]));
-        const isOnline = combinedModels.length > 0 || sys.isModelOnline;
+        const isOnline = Boolean(sys.isModelOnline);
         setTelemetry((prev) => ({
           ...prev,
           cpuLoad: sys.cpuLoad,
@@ -212,6 +235,7 @@ export function App() {
   }, [reloadFolders, reloadPairedClients, refreshTelemetry]);
 
   const handleAddDirectory = async (newDir: Omit<WatchedDirectory, 'id'>) => {
+    if (!window.ghostbrain?.addFolder) throw new Error('Desktop engine connection unavailable. Restart GhostBrain.');
     if (window.ghostbrain?.addFolder) {
       try {
         const added = await window.ghostbrain.addFolder(newDir.path);
@@ -222,9 +246,10 @@ export function App() {
         }
       } catch (err) {
         console.error('Failed to add folder via IPC:', err);
+        throw err;
       }
     }
-    await reloadFolders();
+    throw new Error('The directory was not registered by the engine.');
   };
 
   const handleRemoveFolder = async (id: string, folderPath: string) => {
@@ -273,12 +298,6 @@ export function App() {
 
   const handleSaveSettings = (newMode: NetworkMode, newModel: string) => {
     setNetworkMode(newMode);
-    const hasModel = Boolean(newModel && !newModel.includes('None') && !newModel.includes('Search Only'));
-    setTelemetry((prev) => ({
-      ...prev,
-      activeModel: newModel,
-      isModelOnline: hasModel
-    }));
     refreshTelemetry();
     showToast(
       `Updated settings: ${newMode === 'cloud-relay' ? 'Cloud Relay Mode' : 'AirGap LAN Host Mode'}`
@@ -302,11 +321,13 @@ export function App() {
         </div>
       )}
 
+      {!window.ghostbrain && <div role="alert" className="px-4 py-2 bg-red-950 text-red-200">Desktop engine connection unavailable. Restart GhostBrain to restore file access, search and settings.</div>}
       {/* Top TitleBar spanning full width */}
       <TitleBar
         theme={theme}
         setTheme={setTheme}
         networkMode={networkMode}
+        relayConnected={relayConnected}
         isMaximized={isMaximized}
         onOpenSettings={() => {
           setSettingsTab('network');
@@ -316,20 +337,20 @@ export function App() {
           if (window.ghostbrain?.minimizeWindow) {
             window.ghostbrain.minimizeWindow();
           } else {
-            showToast('GhostBrain workstation minimized to tray');
+            showToast('Desktop engine connection unavailable.');
           }
         }}
         onMaximize={() => {
           if (window.ghostbrain?.maximizeWindow) {
             window.ghostbrain.maximizeWindow();
           }
-          setIsMaximized((prev) => !prev);
+
         }}
         onClose={() => {
           if (window.ghostbrain?.closeWindow) {
             window.ghostbrain.closeWindow();
           } else {
-            showToast('GhostBrain sidecar running in background');
+            showToast('Desktop engine connection unavailable.');
           }
         }}
       />
@@ -357,7 +378,8 @@ export function App() {
 
         {/* Main Content Area */}
         <MainSearchArea
-          onCitationClick={(doc) => showToast(`Cited chunk: ${doc}`)}
+          onOpenSettings={handleInstallModelFromSidebar}
+          onCitationClick={openSource}
         />
       </div>
 
@@ -365,15 +387,22 @@ export function App() {
       <StatusBar
         totalChunks={totalChunks}
         vectorModel="all-MiniLM-L6-v2"
-        latencyMs={12}
+        latencyMs={lastResponseMs}
         hardwareTier={
           telemetry.isModelOnline
-            ? (telemetry.installedModels?.[0]?.includes('Qwen') ? 'GPU_HIGH (Online)' : telemetry.installedModels?.[0]?.includes('Llama') ? 'CPU_LITE (Online)' : (telemetry.activeModel || 'CPU_LITE (Online)'))
+            ? (telemetry.installedModels?.[0]?.includes('Qwen') ? 'Local model loaded' : telemetry.installedModels?.[0]?.includes('Llama') ? 'Local model loaded' : (telemetry.activeModel || 'Local model loaded'))
             : 'SEARCH ONLY (No LLM)'
         }
         hostRamUsedMB={telemetry.hostUsedRamMB}
         hostRamTotalMB={telemetry.hostTotalRamMB}
       />
+
+      {sourcePreview && <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-5">
+        <section role="dialog" aria-modal="true" aria-label="Source document" className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 rounded-xl border border-zinc-600 w-full max-w-3xl max-h-[85vh] flex flex-col p-4 gap-3">
+          <header className="flex items-center gap-3 justify-between"><span className="break-all font-mono text-xs">{sourcePreview.path}</span><button type="button" onClick={() => setSourcePreview(null)} className="border rounded px-3 py-1">Close source</button></header>
+          {sourcePreview.error ? <p role="alert" className="text-red-500 break-words">{sourcePreview.error}</p> : <pre className="overflow-auto whitespace-pre-wrap break-words text-xs select-text">{sourcePreview.content ?? 'Reading source file...'}</pre>}
+        </section>
+      </div>}
 
       {/* Settings Modal (Full Screen Workstation Dialog) */}
       <SettingsModal

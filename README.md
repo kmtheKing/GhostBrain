@@ -7,11 +7,19 @@ GhostBrain is a commercial, privacy-first "second brain" desktop engine that ind
 
 ---
 
+## Verified desktop state (October 25, 2026)
+
+The Windows desktop now runs a sandboxed CommonJS preload and real background worker. Folder ingestion, live add/edit/rename/delete, pause/resume, reindex/removal, filesystem containment, native window controls, real telemetry, local GGUF chat with persisted citations, and source-file previews passed live tests. The test suite passes 70 tests.
+
+Cloud inference fallback is removed. Model weights download on demand; model storage can be configured by an absolute `modelsDir` value in the desktop user-data `model-storage.json` file. Search currently combines BM25 with deterministic 256-dimensional hash projections; learned semantic embeddings are pending. Database encryption, deployed relay/mobile end-to-end behavior, licensing and cross-platform packaging are not verified. Unsupported settings are labeled unavailable.
+
+See [the repair log](docs/DESKTOP-INTEGRATION-REPAIR-2026-10-25.md) for physical verification and limitations. Older roadmap entries below are historical and do not override this status.
+
 ## Key Architecture Pillars
 
-- **Hybrid RRF Search:** Combines semantic dense embeddings via `sqlite-vec` (cosine distance) and keyword BM25 ranking via SQLite `FTS5` with 60-rank Reciprocal Rank Fusion (`RRF_K = 60`).
+- **Hybrid RRF Search:** Combines deterministic BLOB hash-projection vectors and SQLite `FTS5` BM25 using rank fusion. Learned semantic embeddings and native KNN are pending.
 - **FTS5 Query Sanitization:** Cleans query input by stripping syntax-breaking punctuation while preserving double-quoted phrases and Boolean operators (`AND`, `OR`, `NOT`).
-- **Streaming Local LLM Engine:** Native NDJSON streaming integration with local Ollama (`/api/chat`) and fallback RAG reasoning with real-time UI token streaming.
+- **Streaming Local LLM Engine:** Native local GGUF inference through the worker, with real token events and persisted source citations. Cloud inference is disabled.
 - **Citation Resolution & Provenance:** System prompts enforce `[S1]...[Sn]` bracketed source references. The engine verifies and maps citations back to relative file paths, heading hierarchies, and chunk IDs.
 - **Content-Addressable Ingestion:** Streaming 64 KB **BLAKE3** file hashing skips unchanged files instantly (0 ms waste) and preserves chunk embeddings during file renames.
 - **Heading-Aware Chunking:** Intelligently preserves Markdown hierarchy (`H1 > H2 > H3`) with fenced code block and table protection, preventing semantic fragmentation.
@@ -70,7 +78,7 @@ GhostBrain/
 
 - **Node.js:** `>= 22.0.0`
 - **Package Manager:** `pnpm >= 12.0.0`
-- **Local LLM (Optional for Chat):** [Ollama](https://ollama.com/) running locally (`ollama run llama3` or `qwen2.5:7b`)
+- **Local LLM:** Install a GGUF model through GhostBrain Settings; inference uses `node-llama-cpp`.
 - **Platform:** Windows 10/11, macOS, or Linux
 
 ### Installation
@@ -105,19 +113,12 @@ pnpm dev
 
 ## Testing Local AI Inference
 
-1. Start your local Ollama daemon:
-   ```bash
-   ollama serve
-   ```
-2. Pull a recommended local model (e.g. Llama 3 or Qwen 2.5):
-   ```bash
-   ollama pull llama3:latest
-   ```
-3. Launch GhostBrain:
-   ```bash
-   pnpm --filter @ghostbrain/desktop start
-   ```
-4. Navigate to **Local AI Chat** tab. Ask a question regarding your notes—tokens will stream directly to the UI accompanied by citation chips pointing to the relevant indexed documents.
+1. Run `pnpm build`, then `pnpm --filter @ghostbrain/desktop start`.
+2. Add a local directory containing real documents and wait for its indexed chunk count.
+3. Open Settings → Local LLM & Hardware and install the recommended GGUF model. Progress comes from downloaded bytes; installation and loaded-session status are distinct.
+4. Ask a question about an indexed document. The worker streams an actual local answer; source buttons read the authorized physical source file.
+
+The desktop may use a CPU backend if the installed GPU runtime is incompatible. No speed guarantee or verified GPU-memory-release claim is made.
 
 ---
 
@@ -135,4 +136,4 @@ pnpm dev
 ## License & Compliance
 
 GhostBrain is a commercial proprietary project. All rights reserved.
-Medical clinic editions strictly conform to HIPAA Security Rule § 164.312 (air-gapped local CA, role-based access control, and hash-chained audit trails).
+The clinical edition is planned; regulatory compliance has not been verified.

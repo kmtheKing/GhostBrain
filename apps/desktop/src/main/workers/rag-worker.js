@@ -47,6 +47,10 @@ export function findLocalGgufModel(modelsDir = getModelsDirectory()) {
   return null;
 }
 
+export function getRuntimeStatus() {
+  return { modelLoaded: Boolean(activeLlamaSession), modelPath: activeLoadedModelPath, tier: activeProfile?.tier || 'SEARCH_ONLY' };
+}
+
 export async function hotLoadModel(modelPath) {
   if (!modelPath || !fs.existsSync(modelPath)) return false;
   try {
@@ -61,7 +65,7 @@ export async function hotLoadModel(modelPath) {
       llama = await llamaModule.getLlama();
     }
 
-    const model = await llama.loadModel({ modelPath });
+    const model = await llama.loadModel({ modelPath, gpuLayers: activeProfile?.modelConfig?.gpuLayers ?? 0 });
     const context = await model.createContext({
       contextSize: activeProfile?.modelConfig?.ctxSize || 2048,
       threads: activeProfile?.modelConfig?.threads || 4
@@ -77,156 +81,9 @@ export async function hotLoadModel(modelPath) {
     }
     return true;
   } catch (err) {
-    console.warn('[RAG Worker] hotLoadModel failed:', err.message);
-    return false;
+    console.error('[RAG Worker] hotLoadModel failed:', err);
+    throw err;
   }
-}
-
-export function loadDesktopEnv() {
-  let userDataEnv = null;
-  try {
-    const electron = require('electron');
-    if (electron?.app?.getPath) {
-      userDataEnv = path.join(electron.app.getPath('userData'), '.env');
-    }
-  } catch {}
-
-  const envCandidates = [
-    userDataEnv,
-    path.join(process.cwd(), 'apps', 'desktop', '.env'),
-    path.join(process.cwd(), '.env'),
-    path.resolve(process.cwd(), '..', '.env'),
-    path.resolve(__dirname, '..', '..', '..', '.env'),
-    path.resolve(__dirname, '..', '..', '.env'),
-    path.resolve(__dirname, '..', '.env'),
-    path.join(os.homedir(), '.ghostbrain', '.env')
-  ].filter(Boolean);
-
-  for (const envFile of envCandidates) {
-    if (fs.existsSync(envFile)) {
-      try {
-        const content = fs.readFileSync(envFile, 'utf-8');
-        for (const line of content.split('\n')) {
-          const trimmed = line.trim();
-          if (trimmed && !trimmed.startsWith('#') && trimmed.includes('=')) {
-            const [k, ...v] = trimmed.split('=');
-            const key = k.trim();
-            const val = v.join('=').trim().replace(/^['"]|['"]$/g, '');
-            if (!process.env[key]) {
-              process.env[key] = val;
-            }
-          }
-        }
-      } catch {}
-    }
-  }
-}
-loadDesktopEnv();
-
-/**
- * Stream OpenRouter Free Models fallback when local GGUF is missing or offline
- */
-export async function streamOpenRouterFallback(apiKey, query, contextChunks, onToken, streamId, emitThought, systemPromptOverride = null) {
-  if (emitThought) emitThought('🌐 Checking OpenRouter Free model fallback (openrouter/free)...');
-
-  const models = [
-    'openrouter/free',
-    'google/gemma-4-31b-it:free',
-    'liquid/lfm-2.5-2.6b:free'
-  ];
-
-  const defaultContextText = contextChunks.map((h, i) => `[S${i + 1}] Document: ${h.docPath}\n${h.text}`).join('\n\n');
-  const defaultSystemPrompt = 'You are GhostBrain, a private offline second brain personal assistant. If local document excerpts are provided, answer citing [S1], [S2] etc. If no excerpts are provided, answer politely and thoroughly as GhostBrain Personal Assistant.';
-  const systemPrompt = systemPromptOverride || defaultSystemPrompt;
-  const userContent = systemPromptOverride ? query : (defaultContextText ? `Context Excerpts:\n${defaultContextText}\n\nUser Question: ${query}` : query);
-
-  let lastErrorDetail = null;
-
-  for (const model of models) {
-    if (emitThought) emitThought(`🌐 Connecting to OpenRouter (${model})...`);
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 18000);
-
-      const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://ghostbrain.local',
-          'X-Title': 'GhostBrain Desktop'
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userContent }
-          ],
-          stream: true
-        }),
-        signal: controller.signal
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!resp.ok) {
-        let errBody = '';
-        try {
-          errBody = await resp.text();
-        } catch {}
-        lastErrorDetail = `HTTP ${resp.status} ${resp.statusText}${errBody ? `: ${errBody.slice(0, 300)}` : ''}`;
-        if (emitThought) emitThought(`⚠️ ${model} response: ${lastErrorDetail}. Trying alternative model...`);
-        continue;
-      }
-
-      if (!resp.body) continue;
-
-      if (emitThought) emitThought(`🌐 Connected to OpenRouter (${model}), streaming real-time synthesis...`);
-
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let receivedAny = false;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith('data: ') && trimmed !== 'data: [DONE]') {
-            try {
-              const parsed = JSON.parse(trimmed.slice(6));
-              const delta = parsed.choices?.[0]?.delta?.content || '';
-              if (delta) {
-                receivedAny = true;
-                onToken({ streamId, delta });
-              }
-            } catch {}
-          }
-        }
-      }
-
-      if (receivedAny) {
-        return true;
-      }
-    } catch (fetchErr) {
-      lastErrorDetail = fetchErr.message;
-      if (emitThought) emitThought(`⚠️ Network note for ${model}: ${fetchErr.message}`);
-    }
-  }
-
-  if (lastErrorDetail) {
-    const errorMsg = `\n\n⚠️ **OpenRouter API Error:** ${lastErrorDetail}`;
-    for (const w of errorMsg.split(/(\s+)/)) {
-      if (w) onToken({ streamId, delta: w });
-    }
-  }
-
-  return false;
 }
 
 export async function initWorker(options = {}) {
@@ -291,7 +148,7 @@ export function listWatchedFiles(folders = []) {
     function walk(dir) {
       const entries = fs.readdirSync(dir, { withFileTypes: true });
       for (const entry of entries) {
-        if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+        if (entry.isSymbolicLink() || entry.name.startsWith('.') || entry.name === 'node_modules') continue;
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
           walk(full);
@@ -351,7 +208,7 @@ export async function indexFolder(folderPath, onProgress, customStore = null) {
     const entries = fs.readdirSync(dir, { withFileTypes: true });
     let files = [];
     for (const entry of entries) {
-      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      if (entry.isSymbolicLink() || entry.name.startsWith('.') || entry.name === 'node_modules') continue;
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         files = files.concat(scanDir(fullPath));
@@ -365,7 +222,26 @@ export async function indexFolder(folderPath, onProgress, customStore = null) {
     return files;
   }
 
+  folderPath = fs.realpathSync.native(folderPath);
+  if (!fs.statSync(folderPath).isDirectory()) throw new Error(`Not a directory: ${folderPath}`);
   const allFiles = scanDir(folderPath);
+  const present = new Set(allFiles.map(file => path.resolve(file)));
+  // Reconcile removed/renamed/unsupported paths in all search representations.
+  const known = store.db.prepare('SELECT path AS doc_path FROM documents WHERE path IS NOT NULL UNION SELECT doc_path FROM vector_embeddings UNION SELECT doc_path FROM fts_chunks').all();
+  const removed = known.filter(row => {
+    const absolute = path.resolve(row.doc_path);
+    const rel = path.relative(folderPath, absolute);
+    return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel) && !present.has(absolute);
+  });
+  store.db.transaction(() => {
+    for (const row of removed) {
+      store.db.prepare('DELETE FROM vector_embeddings WHERE doc_path = ?').run(row.doc_path);
+      store.db.prepare('DELETE FROM fts_chunks WHERE doc_path = ?').run(row.doc_path);
+      store.db.prepare('DELETE FROM chunks WHERE document_id IN (SELECT id FROM documents WHERE path = ?)').run(row.doc_path);
+      store.db.prepare('DELETE FROM documents WHERE path = ?').run(row.doc_path);
+    }
+  })();
+  const failures = [];
 
   for (const filePath of allFiles) {
     try {
@@ -388,12 +264,14 @@ export async function indexFolder(folderPath, onProgress, customStore = null) {
         onProgress({ current: filePath, total: allFiles.length, indexed: filesIndexed, skipped: filesSkipped });
       }
     } catch (err) {
-      console.warn(`[RAG Worker] Failed to index ${filePath}:`, err.message);
+      failures.push(new Error(`Failed to index ${filePath}: ${err.stack || err.message}`));
     }
   }
 
+  if (failures.length) throw new AggregateError(failures, failures.map(error => error.message).join('\n'));
   const durationMs = Date.now() - startTime;
   return {
+    removedFiles: removed.length,
     folderPath,
     totalFiles: allFiles.length,
     filesIndexed,
@@ -517,7 +395,7 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
       return { streamId, totalLatency: Date.now() - startTime };
     } catch (err) {
       emitThought(`⚠️ Summarization note: ${err.message}`);
-      // Fall through to regular search if file read failed
+      throw err;
     }
   }
 
@@ -634,24 +512,28 @@ ${inventoryList || '(No files indexed in watched directories yet)'}
       const prompt = `${dynamicSystemPrompt}\n\nUser Question: ${rawQuery}\n\nAnswer:`;
 
       let receivedAny = false;
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Local inference timed out (15s)')), 15000)
-      );
-      const promptPromise = activeLlamaSession.prompt(prompt, {
-        onTextChunk(chunk) {
-          if (chunk) {
-            receivedAny = true;
-            onToken({ streamId, delta: chunk });
+      const generation = new AbortController();
+      const deadline = setTimeout(() => generation.abort(new Error('Local inference exceeded 60 seconds')), 60000);
+      try {
+        await activeLlamaSession.prompt(prompt, {
+          signal: generation.signal,
+          maxTokens: 256,
+          onTextChunk(chunk) {
+            if (chunk && !generation.signal.aborted) {
+              receivedAny = true;
+              onToken({ streamId, delta: chunk });
+            }
           }
-        }
-      });
-
-      await Promise.race([promptPromise, timeoutPromise]);
+        });
+      } finally {
+        clearTimeout(deadline);
+      }
+      if (!receivedAny) throw new Error('Local model returned no text');
       if (receivedAny) {
         localModelWorked = true;
       }
     } catch (err) {
-      emitThought(`⚠️ Local GGUF note: ${err.message}. Checking online fallback...`);
+      throw err;
     }
   }
 
@@ -674,36 +556,6 @@ ${inventoryList || '(No files indexed in watched directories yet)'}
     return { streamId, totalLatency: Date.now() - startTime };
   }
 
-  // 7. OpenRouter Free Fallback (isolated from vitest runs unless allowOnlineFallback is explicitly true)
-  loadDesktopEnv();
-  const openRouterKey = process.env.OPENROUTER_API_KEY;
-  let onlineSuccess = false;
-
-  if (openRouterKey && (!process.env.VITEST || payload.allowOnlineFallback)) {
-    try {
-      onlineSuccess = await streamOpenRouterFallback(openRouterKey, rawQuery, hits, onToken, streamId, emitThought, dynamicSystemPrompt);
-    } catch {}
-  }
-
-  if (onlineSuccess) {
-    const citations = hits.map((hit, idx) => ({
-      chunkId: hit.chunkId,
-      documentId: hit.chunkId,
-      relPath: hit.docPath,
-      score: hit.rrfScore,
-      tag: `[S${idx + 1}]`,
-      headingPath: hit.headingPath || null
-    }));
-
-    onDone({
-      streamId,
-      citations,
-      latencyMs: Date.now() - startTime,
-      tier: 'ONLINE_FREE_FALLBACK'
-    });
-    return { streamId, totalLatency: Date.now() - startTime };
-  }
-
   // 8. Offline without local model installed and no online fallback available
   emitThought('⚡ Offline / No local model: Generating RRF file citations and setup guide...');
   let responseText = '';
@@ -715,9 +567,9 @@ ${inventoryList || '(No files indexed in watched directories yet)'}
       const preview = hit.text.length > 240 ? hit.text.slice(0, 240) + '...' : hit.text;
       responseText += `[S${idx + 1}] **${hit.docPath}**${heading}:\n"${preview}"\n\n`;
     });
-    responseText += `💡 **Note:** No local AI model weights (>100MB) are installed on disk, and no active OPENROUTER_API_KEY was found in .env. Open **Settings -> Local LLM & Hardware** to install the recommended offline model, or configure an OPENROUTER_API_KEY for free cloud fallback.`;
+    responseText += `Local inference is unavailable. Install a local model in Settings to generate answers. Cloud inference is disabled.`;
   } else {
-    responseText = `As your personal assistant, GhostBrain Personal Assistant searched your local vault for **"${rawQuery}"**, but no indexed document chunks directly matched this query.\n\n⚠️ **Notice:** No local AI model weights are installed on this device, and no OPENROUTER_API_KEY is configured in .env.\n\nTo enable conversational generative answers:\n1. Add directories in the left sidebar to index your files.\n2. Open **Settings -> Local LLM & Hardware** to download the recommended offline model.\n3. Or add \`OPENROUTER_API_KEY=...\` to your \`.env\` file.`;
+    responseText = `No indexed document chunks matched this query. Local inference is unavailable. Add watched folders or install a local model in Settings. Cloud inference is disabled.`;
   }
 
   for (const word of responseText.split(/(\s+)/)) {
@@ -753,6 +605,10 @@ if (parentPort) {
           parentPort.postMessage({ type: 'READY', payload: res });
           break;
         }
+        case 'GET_RUNTIME_STATUS': {
+          parentPort.postMessage({ type: 'RUNTIME_STATUS', id: msg.id, payload: getRuntimeStatus() });
+          break;
+        }
         case 'HOT_LOAD_MODEL': {
           const ok = await hotLoadModel(msg.payload.modelPath);
           parentPort.postMessage({ type: 'HOT_LOAD_DONE', id: msg.id, payload: { success: ok } });
@@ -771,12 +627,12 @@ if (parentPort) {
           break;
         }
         case 'READ_FILE': {
-          const result = await safeReadFile(msg.payload.targetPath, msg.payload.allowedRoots);
+          const result = await safeReadFile(msg.payload.targetPath, getWatchedFolders(getVectorStore()));
           parentPort.postMessage({ type: 'READ_FILE_RESULT', id: msg.id, payload: result });
           break;
         }
         case 'WRITE_FILE': {
-          const result = await safeWriteFile(msg.payload.targetPath, msg.payload.content, msg.payload.allowedRoots);
+          const result = await safeWriteFile(msg.payload.targetPath, msg.payload.content, getWatchedFolders(getVectorStore()));
           parentPort.postMessage({ type: 'WRITE_FILE_RESULT', id: msg.id, payload: result });
           break;
         }
@@ -794,7 +650,7 @@ if (parentPort) {
         }
       }
     } catch (err) {
-      parentPort.postMessage({ type: 'ERROR', id: msg.id, error: err.message });
+      parentPort.postMessage({ type: 'ERROR', id: msg.id, streamId: msg.streamId, error: err.stack || err.message });
     }
   });
 }

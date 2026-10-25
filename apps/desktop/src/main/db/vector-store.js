@@ -1,8 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import crypto from 'crypto';
 import Database from 'better-sqlite3';
-import { computeBlake3Hex } from '@ghostbrain/core';
+import { computeBlake3Hex, computeFileBlake3 } from '@ghostbrain/core';
 
 /**
  * Hybrid SQLite Engine (db/vector-store.js)
@@ -30,6 +29,13 @@ export class VectorStore {
   }
 
   initSchema() {
+    // Migration: the old external-content FTS triggers are incompatible with the
+    // authoritative worker-maintained FTS table. They duplicate rowids on INSERT
+    // and issue external-content DELETE commands against a regular FTS5 table.
+    // The worker transaction below maintains chunks, vectors and FTS together.
+    this.db.transaction(() => {
+      this.db.exec('DROP TRIGGER IF EXISTS chunks_ai; DROP TRIGGER IF EXISTS chunks_ad;');
+    })();
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS documents (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -79,22 +85,26 @@ export class VectorStore {
       );
     `);
 
-    try {
-      const cols = this.db.pragma('table_info(documents)').map((c) => c.name);
-      if (!cols.includes('folder_id')) this.db.exec('ALTER TABLE documents ADD COLUMN folder_id INTEGER;');
-      if (!cols.includes('path')) this.db.exec('ALTER TABLE documents ADD COLUMN path TEXT;');
-      if (!cols.includes('mtime')) this.db.exec('ALTER TABLE documents ADD COLUMN mtime INTEGER;');
-      if (!cols.includes('hash')) this.db.exec('ALTER TABLE documents ADD COLUMN hash TEXT;');
-      if (!cols.includes('title')) this.db.exec('ALTER TABLE documents ADD COLUMN title TEXT;');
-      if (!cols.includes('type')) this.db.exec('ALTER TABLE documents ADD COLUMN type TEXT;');
-      if (!cols.includes('raw_markdown')) this.db.exec('ALTER TABLE documents ADD COLUMN raw_markdown TEXT;');
-      if (!cols.includes('status')) this.db.exec("ALTER TABLE documents ADD COLUMN status TEXT DEFAULT 'indexed';");
-      if (!cols.includes('indexed_at')) this.db.exec('ALTER TABLE documents ADD COLUMN indexed_at INTEGER;');
-    } catch {}
+    // Add missing compatibility columns explicitly; preserve NOT NULL constraints in legacy databases.
+    const documentColumns = {
+      folder_id: 'INTEGER', path: 'TEXT', mtime: 'INTEGER', hash: 'TEXT', title: 'TEXT', type: 'TEXT',
+      raw_markdown: 'TEXT', status: "TEXT DEFAULT 'indexed'", indexed_at: 'INTEGER', rel_path: 'TEXT',
+      content_hash: 'BLOB', mime: 'TEXT', size_bytes: 'INTEGER', mtime_ms: 'INTEGER', parser: 'TEXT'
+    };
+    const existingDocuments = new Set(this.db.pragma('table_info(documents)').map(column => column.name));
+    for (const [name, definition] of Object.entries(documentColumns)) {
+      if (!existingDocuments.has(name)) this.db.exec(`ALTER TABLE documents ADD COLUMN ${name} ${definition}`);
+    }
+    const chunkColumns = { ordinal: 'INTEGER', chunk_hash: 'BLOB', token_count: 'INTEGER', char_start: 'INTEGER', char_end: 'INTEGER' };
+    const existingChunks = new Set(this.db.pragma('table_info(chunks)').map(column => column.name));
+    for (const [name, definition] of Object.entries(chunkColumns)) {
+      if (!existingChunks.has(name)) this.db.exec(`ALTER TABLE chunks ADD COLUMN ${name} ${definition}`);
+    }
+
   }
 
   /**
-   * Fast, deterministic 256-dim normalized Matryoshka embedding projection
+   * Deterministic 256-dimensional hash projection (not learned semantic embeddings)
    * Generates a 256-dim Float32Array vector packed into a binary BLOB (1024 bytes)
    */
   generate256Embedding(text) {
@@ -186,7 +196,7 @@ export class VectorStore {
     try {
       const stats = fs.statSync(filePath);
       const mtime = Math.round(stats.mtimeMs);
-      const existing = this.db.prepare('SELECT mtime FROM documents WHERE path = ?').get(filePath);
+      const existing = this.db.prepare('SELECT mtime FROM documents WHERE path = ? AND EXISTS (SELECT 1 FROM vector_embeddings WHERE doc_path = documents.path)').get(filePath);
       return Boolean(existing && existing.mtime === mtime);
     } catch {
       return false;
@@ -201,7 +211,7 @@ export class VectorStore {
     const mtime = Math.round(stats.mtimeMs);
     const hash = computeBlake3Hex(markdown);
 
-    const existing = this.db.prepare('SELECT id, mtime, hash FROM documents WHERE path = ?').get(filePath);
+    const existing = this.db.prepare('SELECT id, mtime, hash FROM documents WHERE path = ? AND EXISTS (SELECT 1 FROM vector_embeddings WHERE doc_path = documents.path)').get(filePath);
 
     // Fast mtime match: file untouched
     if (existing && existing.mtime === mtime) {
@@ -210,35 +220,64 @@ export class VectorStore {
 
     // Touched file (mtime changed) but identical BLAKE3 content hash: update mtime without re-embedding
     if (existing && existing.hash === hash) {
-      this.db.prepare('UPDATE documents SET mtime = ? WHERE id = ?').run(mtime, existing.id);
+      this.db.prepare('UPDATE documents SET mtime = ?, mtime_ms = ? WHERE id = ?').run(mtime, mtime, existing.id);
       return { skipped: true, path: filePath, reason: 'content-identical' };
     }
 
     let folderId = null;
+    let folderRoot = null;
     try {
       const normFile = path.resolve(filePath).toLowerCase().replace(/\\/g, '/');
-      const folders = this.db.prepare('SELECT id, abs_path FROM watched_folders').all();
+      const folders = this.db.prepare('SELECT id, abs_path FROM watched_folders WHERE is_enabled = 1 ORDER BY LENGTH(abs_path) DESC').all();
       for (const f of folders) {
         const normFolder = path.resolve(f.abs_path).toLowerCase().replace(/\\/g, '/');
-        if (normFile.startsWith(normFolder)) {
+        if (normFile === normFolder || normFile.startsWith(normFolder + '/')) {
           folderId = f.id;
+          folderRoot = f.abs_path;
           break;
         }
       }
     } catch {}
 
+    const rawHash = await computeFileBlake3(filePath);
+    const relPath = folderRoot ? path.relative(folderRoot, filePath).replace(/\\/g, '/') : path.basename(filePath);
+    const ext = path.extname(filePath).toLowerCase();
+    const mime = ({ '.md': 'text/markdown', '.txt': 'text/plain', '.pdf': 'application/pdf', '.json': 'application/json',
+      '.html': 'text/html', '.csv': 'text/csv', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })[ext] || 'application/octet-stream';
+    const clearDocument = () => {
+      this.db.prepare('DELETE FROM chunks WHERE document_id IN (SELECT id FROM documents WHERE path = ? OR (folder_id = ? AND rel_path = ?))').run(filePath, folderId, relPath);
+      this.db.prepare('DELETE FROM documents WHERE path = ? OR (folder_id = ? AND rel_path = ?)').run(filePath, folderId, relPath);
+    };
+    const insertDocument = () => this.db.prepare(`
+      INSERT INTO documents (folder_id, rel_path, content_hash, mime, size_bytes, mtime_ms, parser,
+        path, mtime, hash, title, type, raw_markdown, status, indexed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'indexed', ?)
+    `).run(folderId, relPath, Buffer.from(rawHash.hash), mime, rawHash.sizeBytes, rawHash.mtimeMs,
+      `ghostbrain-translator:${type || ext.slice(1) || 'text'}`, filePath, mtime, hash,
+      title || path.basename(filePath), type || ext.slice(1) || 'text', markdown, Date.now());
+    const insertChunkRows = (docId, chunks) => {
+      const insert = this.db.prepare(`INSERT INTO chunks
+        (document_id, folder_id, ordinal, chunk_hash, heading_path, text, token_count, char_start, char_end)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      let offset = 0;
+      for (const [ordinal, chunk] of chunks.entries()) {
+        insert.run(docId, folderId, ordinal, Buffer.from(computeBlake3Hex(chunk.text), 'hex'),
+          chunk.heading, chunk.text, Math.ceil(chunk.text.length / 4), offset, offset + chunk.text.length);
+        offset += chunk.text.length;
+      }
+    };
+
     // Renamed or duplicate content check across documents: reuse existing vectors without re-embedding
-    const hashMatch = this.db.prepare('SELECT id, path FROM documents WHERE hash = ? AND path != ? LIMIT 1').get(hash, filePath);
+    const hashMatch = this.db.prepare('SELECT id, path FROM documents WHERE hash = ? AND path != ? AND EXISTS (SELECT 1 FROM vector_embeddings WHERE doc_path = documents.path) LIMIT 1').get(hash, filePath);
     if (hashMatch) {
       const tx = this.db.transaction(() => {
-        this.db.prepare('DELETE FROM documents WHERE path = ?').run(filePath);
+        clearDocument();
         this.db.prepare('DELETE FROM vector_embeddings WHERE doc_path = ?').run(filePath);
         this.db.prepare('DELETE FROM fts_chunks WHERE doc_path = ?').run(filePath);
 
-        this.db.prepare(`
-          INSERT INTO documents (folder_id, path, mtime, hash, title, type, raw_markdown, status, indexed_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 'indexed', ?)
-        `).run(folderId, filePath, mtime, hash, title || path.basename(filePath), type, markdown, Date.now());
+        const docInfo = insertDocument();
+        insertChunkRows(Number(docInfo.lastInsertRowid), this.chunkMarkdown(markdown));
 
         const existingVectors = this.db.prepare('SELECT heading_path, text, embedding FROM vector_embeddings WHERE doc_path = ?').all(hashMatch.path);
         const insertVec = this.db.prepare(`
@@ -262,15 +301,12 @@ export class VectorStore {
 
     const tx = this.db.transaction(() => {
       // Clean previous records
-      this.db.prepare('DELETE FROM documents WHERE path = ?').run(filePath);
+      clearDocument();
       this.db.prepare('DELETE FROM vector_embeddings WHERE doc_path = ?').run(filePath);
       this.db.prepare('DELETE FROM fts_chunks WHERE doc_path = ?').run(filePath);
 
       // Insert document
-      const docInfo = this.db.prepare(`
-        INSERT INTO documents (folder_id, path, mtime, hash, title, type, raw_markdown, status, indexed_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'indexed', ?)
-      `).run(folderId, filePath, mtime, hash, title || path.basename(filePath), type, markdown, Date.now());
+      const docInfo = insertDocument();
       const docId = Number(docInfo.lastInsertRowid);
 
       // Chunk and embed
@@ -291,24 +327,7 @@ export class VectorStore {
         insertFts.run(chunkId, filePath, chunk.heading, chunk.text);
       }
 
-      // Populate chunks table if schema includes it
-      let hasChunksTable = false;
-      try {
-        hasChunksTable = Boolean(this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='chunks'").get());
-      } catch {}
-
-      if (hasChunksTable && folderId) {
-        try {
-          const insertChunk = this.db.prepare(`
-            INSERT OR REPLACE INTO chunks (document_id, folder_id, ordinal, chunk_hash, heading_path, text, token_count, char_start, char_end)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `);
-          chunks.forEach((chunk, ordinal) => {
-            const chunkHash = crypto.createHash('sha256').update(chunk.text).digest();
-            insertChunk.run(docId, folderId, ordinal, chunkHash, chunk.heading, chunk.text, Math.round(chunk.text.length / 4), 0, chunk.text.length);
-          });
-        } catch {}
-      }
+      insertChunkRows(docId, chunks);
     });
 
     tx();
@@ -345,7 +364,7 @@ export class VectorStore {
 
     // 2. Vector Cosine Similarity
     const qVecBuf = this.generate256Embedding(cleanQuery);
-    const allVecs = this.db.prepare('SELECT chunk_id, doc_path, heading_path, text, embedding FROM vector_embeddings LIMIT 200').all();
+    const allVecs = this.db.prepare('SELECT chunk_id, doc_path, heading_path, text, embedding FROM vector_embeddings').all();
 
     const scoredVecs = allVecs.map(row => ({
       chunk_id: row.chunk_id,
