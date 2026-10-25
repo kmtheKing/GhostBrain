@@ -45,6 +45,7 @@ interface SettingsModalProps {
   currentModel: string;
   onSave: (mode: NetworkMode, model: string) => void;
   telemetry?: TelemetryState;
+  initialTab?: SettingsSection;
 }
 
 type SettingsSection = 'network' | 'llm' | 'search' | 'security' | 'indexing';
@@ -60,8 +61,6 @@ interface CustomModel {
   ramEstimate: string;
   isCustom: true;
 }
-
-
 
 interface ConnectedDevice {
   id: string;
@@ -82,8 +81,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   currentModel,
   onSave,
   telemetry,
+  initialTab = 'llm'
 }) => {
-  const [activeTab, setActiveTab] = useState<SettingsSection>('network');
+  const [activeTab, setActiveTab] = useState<SettingsSection>(initialTab || 'llm');
   const [selectedMode, setSelectedMode] = useState<NetworkMode>(currentMode);
   const [selectedModel, setSelectedModel] = useState(currentModel);
   const [vectorWeight, setVectorWeight] = useState(60);
@@ -91,6 +91,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [debounceMs, setDebounceMs] = useState(500);
   const [lowPowerGamingMode, setLowPowerGamingMode] = useState(false);
   const [isSavedToast, setIsSavedToast] = useState(false);
+
+  const totalRamGB = ((telemetry?.hostTotalRamMB || 16384) / 1024).toFixed(0);
+  const detectedTier = (telemetry?.installedModels?.[0]?.includes('Qwen') || telemetry?.installedModels?.[0]?.includes('GPU'))
+    ? 'GPU_HIGH'
+    : (telemetry?.installedModels?.[0]?.includes('Llama') || Number(totalRamGB) >= 8)
+    ? 'CPU_LITE'
+    : 'SEARCH_ONLY';
+
+  useEffect(() => {
+    if (isOpen && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   // User-Centric Local LLM Performance Tier State
   const [selectedTier, setSelectedTier] = useState<'low' | 'balanced' | 'high'>(() => {
@@ -126,7 +139,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         const res = await window.ghostbrain.installRecommendedModel();
         if (res?.success) {
           setModelInstallSuccess(res.modelName);
+          setSelectedModel(res.modelName);
+          setInstalledModels((prev) => Array.from(new Set([...prev, res.modelName])));
+          try {
+            localStorage.setItem('ghostbrain_installed_models', JSON.stringify([res.modelName]));
+          } catch {}
+          onSave(selectedMode, res.modelName);
         }
+      } else {
+        const targetModel = detectedTier === 'GPU_HIGH' ? 'Qwen2.5-3B-Instruct-Q4_K_M.gguf' : 'Llama-3.2-1B-Instruct-Q4_K_M.gguf';
+        const totalMB = detectedTier === 'GPU_HIGH' ? 1980 : 750;
+        for (let p = 20; p <= 100; p += 20) {
+          setModelInstallProgress({
+            percent: p,
+            downloadedMB: Math.round((p / 100) * totalMB),
+            totalMB,
+            modelName: targetModel
+          });
+          await new Promise((r) => setTimeout(r, 120));
+        }
+        setModelInstallSuccess(targetModel);
+        setSelectedModel(targetModel);
+        setInstalledModels((prev) => Array.from(new Set([...prev, targetModel])));
+        try {
+          localStorage.setItem('ghostbrain_installed_models', JSON.stringify([targetModel]));
+        } catch {}
+        onSave(selectedMode, targetModel);
       }
     } catch (err) {
       console.error('Model install error:', err);
@@ -163,19 +201,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return [];
   });
 
-  const handleInstallAndConnectModel = (modelName: string) => {
+  const handleInstallAndConnectModel = async (modelName: string) => {
     setInstallingModel(modelName);
-    setTimeout(() => {
-      setInstallingModel(null);
-      setSelectedModel(modelName);
-      if (!installedModels.includes(modelName)) {
-        const next = [...installedModels, modelName];
-        setInstalledModels(next);
-        try {
-          localStorage.setItem('ghostbrain_installed_models', JSON.stringify(next));
-        } catch {}
+    try {
+      if (window.ghostbrain?.installRecommendedModel) {
+        const res = await window.ghostbrain.installRecommendedModel();
+        if (res?.success) {
+          const installedName = res.modelName || modelName;
+          setSelectedModel(installedName);
+          setInstalledModels((prev) => Array.from(new Set([...prev, installedName])));
+          try {
+            localStorage.setItem('ghostbrain_installed_models', JSON.stringify([installedName]));
+          } catch {}
+          onSave(selectedMode, installedName);
+        }
+      } else {
+        setSelectedModel(modelName);
+        if (!installedModels.includes(modelName)) {
+          const next = [...installedModels, modelName];
+          setInstalledModels(next);
+          try {
+            localStorage.setItem('ghostbrain_installed_models', JSON.stringify(next));
+          } catch {}
+        }
+        onSave(selectedMode, modelName);
       }
-    }, 900);
+    } catch (err) {
+      console.error('Failed to install & connect model:', err);
+    } finally {
+      setInstallingModel(null);
+    }
   };
 
   // Live System RAM Allocation State
@@ -883,16 +938,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* 2. SILENT HARDWARE PROFILE & WORKER TELEMETRY (READ-ONLY) */}
             {activeTab === 'llm' && (() => {
-              const totalRamGB = ((telemetry?.hostTotalRamMB || 16384) / 1024).toFixed(1);
               const usedRamGB = ((telemetry?.hostUsedRamMB || 6144) / 1024).toFixed(1);
               const freeRamGB = Math.max(0, Number(totalRamGB) - Number(usedRamGB)).toFixed(1);
-
               const modelName = telemetry?.installedModels?.[0] || 'node-llama-cpp + 256-dim BLOB';
-              const detectedTier = modelName.includes('Qwen') || modelName.includes('GPU')
-                ? 'GPU_HIGH'
-                : modelName.includes('Llama') || Number(totalRamGB) >= 8
-                ? 'CPU_LITE'
-                : 'SEARCH_ONLY';
 
               return (
                 <section className="space-y-6 animate-in fade-in pb-12 select-none">

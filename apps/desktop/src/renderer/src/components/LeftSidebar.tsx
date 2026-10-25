@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Folder, Activity, Link2, Plus, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
+import { Folder, Activity, Link2, Plus, AlertCircle, CheckCircle2, RefreshCw, HardDrive } from 'lucide-react';
 import type { WatchedDirectory, TelemetryState, PairedClient } from '../types';
 
 interface LeftSidebarProps {
@@ -9,6 +9,7 @@ interface LeftSidebarProps {
   onAddDirectoryClick: () => void;
   onDirectoryClick?: (directory: WatchedDirectory) => void;
   onOpenSettings?: () => void;
+  onInstallModel?: () => void;
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
@@ -18,6 +19,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onAddDirectoryClick,
   onDirectoryClick,
   onOpenSettings,
+  onInstallModel,
 }) => {
   const [indexProgress, setIndexProgress] = useState<{
     current: string;
@@ -231,12 +233,26 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     <span>LLM inference active on device</span>
                   </>
                 ) : (
-                  <>
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span>
-                    <span>No GGUF weights · Click to install in Settings</span>
-                  </>
+                  <span className="text-slate-400">Click to install in Settings</span>
                 )}
               </div>
+              {!telemetry.isModelOnline && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (onInstallModel) {
+                      onInstallModel();
+                    } else if (onOpenSettings) {
+                      onOpenSettings();
+                    }
+                  }}
+                  className="w-full mt-2 py-1.5 px-2 rounded-md bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white font-bold text-[10px] shadow-xs flex items-center justify-center space-x-1.5 transition cursor-pointer"
+                >
+                  <HardDrive className="w-3 h-3" />
+                  <span>⚡ 1-Click Install Model</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

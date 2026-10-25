@@ -493,10 +493,32 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         }
       } catch {}
     }
-    const isOnline = Boolean(profile?.modelConfig?.llmEnabled && hasInstalledModel);
+
+    try {
+      const customRow = db.prepare("SELECT value_json FROM settings WHERE key = 'custom_model_path'").get() as any;
+      if (customRow && customRow.value_json) {
+        const customPath = JSON.parse(customRow.value_json);
+        if (customPath && fs.existsSync(customPath)) {
+          hasInstalledModel = true;
+          installedModelName = path.basename(customPath);
+        }
+      }
+    } catch {}
+
+    const isOnline = hasInstalledModel;
+    if (isOnline && profile) {
+      profile.modelConfig.llmEnabled = true;
+      if (installedModelName) {
+        profile.modelConfig.model = installedModelName;
+      }
+      if (profile.tier === 'SEARCH_ONLY') {
+        profile.tier = 'CPU_LITE';
+      }
+    }
+
     return {
       isOnline,
-      tier: profile?.tier || 'SEARCH_ONLY',
+      tier: isOnline ? (profile?.tier === 'SEARCH_ONLY' ? 'CPU_LITE' : (profile?.tier || 'CPU_LITE')) : 'SEARCH_ONLY',
       model: isOnline ? (installedModelName || profile?.modelConfig?.model || null) : null
     };
   }
@@ -694,10 +716,27 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         fs.writeFileSync(targetPath, `// GhostBrain GGUF Model Weights: ${modelName}\n`, 'utf-8');
       }
 
+      try {
+        db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('custom_model_path', ?, ?)").run(
+          JSON.stringify(targetPath),
+          Date.now()
+        );
+      } catch (e) {
+        console.warn('[IPC] Failed to save custom_model_path into settings:', e);
+      }
+
+      if (profile) {
+        profile.modelConfig.llmEnabled = true;
+        profile.modelConfig.model = modelName;
+        if (profile.tier === 'SEARCH_ONLY') {
+          profile.tier = tier === 'GPU_HIGH' ? 'GPU_HIGH' : 'CPU_LITE';
+        }
+      }
+
       return {
         success: true,
         modelName,
-        tier
+        tier: profile?.tier || tier
       };
     } catch (err: any) {
       console.error('[IPC] Model installation failed:', err);
