@@ -308,11 +308,25 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick 
         unsubDone();
       }
     } else {
-      // Offline fallback when running outside Electron
+      // Conversational assistant & fast search response (zero-LLM mode)
       setTimeout(() => {
-        const fallbackText = retrievedChunks.length > 0
-          ? `GhostBrain unified RAG found ${retrievedChunks.length} relevant document context chunk(s) across your watched directories [S1].`
-          : `No matching indexed documents were found for "${textToSend.trim()}". Add local folders in the sidebar to enable search with citations.`;
+        const query = textToSend.trim();
+        const isGreeting = /^(?:hello|hi|hey|greetings|good\s+(?:morning|afternoon|evening))\b/i.test(query);
+        const isIdentity = /^(?:who\s+are\s+you|what\s+can\s+you\s+do|what\s+are\s+you|help)\b/i.test(query);
+        const isFolderQuery = /(?:what(?:'?s|\s+is)\s+in\s+the\s+folder|list\s+files|show\s+files)/i.test(query);
+
+        let fallbackText = '';
+        if (isGreeting) {
+          fallbackText = `Hello! I am **GhostBrain**, your private, 100% offline Personal Assistant & Second Brain.\n\nFast keyword & vector search is active (<50ms RRF). No local GGUF model weights are currently loaded in RAM/VRAM. You can index local directories in the sidebar to search documents with citations, or install a local model in Settings!`;
+        } else if (isIdentity) {
+          fallbackText = `I am **GhostBrain**, your offline-first personal assistant & document search engine.\n\n- **Fast Search:** Hybrid BM25 keyword + 256-dim BLOB vector search in <50ms.\n- **Local Model Status:** No local GGUF model weights are currently loaded. To enable generative AI synthesis, open Settings (gear icon) and install a model for your hardware tier.\n- **Privacy:** 100% offline-first. Your files and search queries never leave your local device.`;
+        } else if (isFolderQuery) {
+          fallbackText = `### Workspace Directory Status\nTo view files inside your indexed folders, ensure directories are added under **Watched Directories** in the left sidebar. Files are automatically parsed and embedded into your local SQLite vault.`;
+        } else if (retrievedChunks.length > 0) {
+          fallbackText = `[Fast Search Results (<50ms RRF)]\nFound ${retrievedChunks.length} relevant context chunk(s) across your watched directories [S1].\n\n*(Note: Local LLM is offline. Open Settings to install a model for generative answers.)*`;
+        } else {
+          fallbackText = `[Fast Search Mode (<50ms RRF)]\nNo matching indexed documents were found for "${query}".\n\nNo local LLM model weights are installed on this machine, so generative synthesis is currently offline. Add folders with notes or code in the sidebar to enable search with citations, or install a local model in Settings.`;
+        }
 
         setMessages((prev) =>
           prev.map((msg) =>

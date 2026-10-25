@@ -181,7 +181,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
           w.label,
           w.is_enabled,
           w.created_at,
-          COALESCE((SELECT COUNT(1) FROM vector_embeddings ve WHERE replace(ve.doc_path, '\', '/') LIKE replace(w.abs_path, '\', '/') || '%'), 0) +
+          COALESCE((SELECT COUNT(1) FROM vector_embeddings ve WHERE replace(ve.doc_path, CHAR(92), '/') LIKE replace(w.abs_path, CHAR(92), '/') || '%'), 0) +
           COALESCE((SELECT COUNT(1) FROM chunks c JOIN documents d ON c.document_id = d.id WHERE d.folder_id = w.id), 0) as chunk_count
         FROM watched_folders w
         ORDER BY w.id ASC
@@ -221,7 +221,23 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       const info = insert.run(targetPath, targetPath.split(/[\\/]/).pop(), now);
       const rowId = Number(info.lastInsertRowid);
 
-      await watcherManager.watchFolder(rowId, targetPath);
+      // Trigger indexer and unified off-main-thread RAG worker folder scan
+      if (watcherManager) {
+        watcherManager.watchFolder(rowId, targetPath).catch((err) => {
+          console.error('[IPC] Failed to start watching added folder:', err);
+        });
+      }
+
+      WorkerManager.getInstance().indexFolder(targetPath, (prog) => {
+        if (!mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('rag:index-progress', { ...prog, folderPath: targetPath });
+        }
+      }).then(() => {
+        broadcastIndexStatus();
+      }).catch((err) => {
+        console.error('[IPC] Failed to index folder:', err);
+      });
+
       broadcastIndexStatus();
 
       return {
@@ -282,6 +298,15 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       return await WorkerManager.getInstance().search(payload);
     } catch (err) {
       console.warn('[IPC] Search query warning:', err);
+      return [];
+    }
+  });
+
+  ipcMain.handle('rag:search', async (_event, payload: { query: string; limit?: number }): Promise<SearchHit[]> => {
+    try {
+      return await WorkerManager.getInstance().search({ query: payload.query, limit: payload.limit || 5 });
+    } catch (err) {
+      console.warn('[IPC] rag:search query warning:', err);
       return [];
     }
   });
@@ -455,10 +480,24 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
   function getActiveHardwareStatus(): { isOnline: boolean; tier: string; model: string | null } {
     const profile = WorkerManager.getInstance().getProfile();
+    const userData = app.getPath('userData');
+    const modelsDir = path.join(userData, 'models');
+    let hasInstalledModel = false;
+    let installedModelName: string | null = null;
+    if (fs.existsSync(modelsDir)) {
+      try {
+        const files = fs.readdirSync(modelsDir).filter((f) => f.endsWith('.gguf') || f.endsWith('.bin'));
+        if (files.length > 0) {
+          hasInstalledModel = true;
+          installedModelName = files[0];
+        }
+      } catch {}
+    }
+    const isOnline = Boolean(profile?.modelConfig?.llmEnabled && hasInstalledModel);
     return {
-      isOnline: Boolean(profile?.modelConfig?.llmEnabled),
+      isOnline,
       tier: profile?.tier || 'SEARCH_ONLY',
-      model: profile?.modelConfig?.model || null
+      model: isOnline ? (installedModelName || profile?.modelConfig?.model || null) : null
     };
   }
 
@@ -530,7 +569,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         kind: r.kind || 'mobile',
         fingerprint: r.fingerprint,
         connectionType: r.connectionType || 'Direct Wi-Fi P2P',
-        ip: r.ip || '192.168.1.42',
+        ip: r.ip || '-',
         permissions: r.permissions || 'Full Query + Clip',
         status: r.status || 'active',
         lastPingAt: r.lastPingAt,
@@ -584,7 +623,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       hostname: os.hostname(),
       uptimeSec: Math.round(os.uptime()),
       isModelOnline: hw.isOnline,
-      installedModels: hw.model ? [hw.model] : [`${hw.tier} Tier (Zero-LLM Fast Search)`]
+      installedModels: hw.isOnline && hw.model ? [hw.model] : []
     };
   });
 

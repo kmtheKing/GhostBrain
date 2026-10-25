@@ -241,38 +241,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   });
 
   // Mobile Pairing State
-  const [otpCode, setOtpCode] = useState('GB-8492-XQ71');
-  const [countdownSec, setCountdownSec] = useState(294); // ~5 min countdown
+  const [otpCode, setOtpCode] = useState('');
+  const [countdownSec, setCountdownSec] = useState(300);
   const [copiedOtp, setCopiedOtp] = useState(false);
   const [enableMdns, setEnableMdns] = useState(true);
   const [allowMobileClipper, setAllowMobileClipper] = useState(true);
   const [restrictFolderScope, setRestrictFolderScope] = useState(false);
 
-  // Connected Devices List
-  const [connectedDevices, setConnectedDevices] = useState<ConnectedDevice[]>([
-    {
-      id: 'dev-1',
-      name: 'iPhone 16 Pro — Mobile Safari',
-      type: 'mobile',
-      ip: '192.168.1.42',
-      connectionType: 'Direct Wi-Fi P2P',
-      fingerprint: 'ed25519:7f84...2e91',
-      status: 'active',
-      lastPing: '2s ago',
-      permissions: 'Full Query + Clip',
-    },
-    {
-      id: 'dev-2',
-      name: 'iPad Pro 12.9" — Safari PWA',
-      type: 'tablet',
-      ip: '192.168.1.45',
-      connectionType: 'E2E Cloud Relay',
-      fingerprint: 'ed25519:3b19...99a0',
-      status: 'idle',
-      lastPing: '18m ago',
-      permissions: 'Read-Only Query',
-    },
-  ]);
+  // Connected Devices List (strictly real data from SQLite keychain)
+  const [connectedDevices, setConnectedDevices] = useState<ConnectedDevice[]>([]);
 
   useEffect(() => {
     setSelectedMode(currentMode);
@@ -294,11 +271,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (window.ghostbrain?.listPairedDevices) {
       try {
         const devices = await window.ghostbrain.listPairedDevices();
-        if (devices && devices.length > 0) {
-          setConnectedDevices(devices as any);
-        }
+        setConnectedDevices(
+          (devices || []).map((d: any) => ({
+            id: d.id,
+            name: d.name,
+            type: d.kind || 'mobile',
+            ip: d.ip || '-',
+            connectionType: d.connectionType || 'Direct P2P',
+            fingerprint: d.fingerprint,
+            status: d.status || 'idle',
+            lastPing: d.lastPingAt ? `${Math.max(1, Math.round((Date.now() - d.lastPingAt) / 1000))}s ago` : 'Never',
+            permissions: d.permissions || 'Full Query'
+          }))
+        );
       } catch (err) {
         console.error('Failed to load paired devices:', err);
+        setConnectedDevices([]);
       }
     }
   };
@@ -927,19 +915,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           Active Compute Tier
                         </div>
                         <div className="text-xl font-bold text-slate-900 dark:text-zinc-100 font-mono mt-0.5 flex items-center space-x-2">
-                          <span>{detectedTier}</span>
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                          <span>{telemetry?.isModelOnline ? detectedTier : 'SEARCH ONLY'}</span>
+                          {telemetry?.isModelOnline ? (
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                          ) : (
+                            <span className="w-2 h-2 rounded-full bg-slate-400" />
+                          )}
                         </div>
                         <div className="text-xs text-cyan-600 dark:text-cyan-400 font-mono mt-1">
-                          {detectedTier === 'GPU_HIGH' && 'Discrete GPU Acceleration (CUDA / Vulkan / Metal)'}
-                          {detectedTier === 'CPU_LITE' && 'Multi-Threaded CPU Engine (Host RAM >= 8GB)'}
-                          {detectedTier === 'SEARCH_ONLY' && 'Zero-LLM Instant Fallback (<50ms RRF Citation)'}
+                          {telemetry?.isModelOnline
+                            ? (detectedTier === 'GPU_HIGH' ? 'Discrete GPU Acceleration (CUDA / Vulkan / Metal)' : 'Multi-Threaded CPU Engine (Host RAM >= 8GB)')
+                            : 'Fast Keyword & Vector Search (<50ms RRF) · No local LLM weights installed'}
                         </div>
                       </div>
 
                       <div className="flex items-center space-x-2 bg-slate-50 dark:bg-zinc-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-zinc-700/60 font-mono text-xs">
                         <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                        <span className="text-slate-700 dark:text-zinc-300 font-bold">100% Offline Worker</span>
+                        <span className="text-slate-700 dark:text-zinc-300 font-bold">{telemetry?.isModelOnline ? '100% Offline Worker' : 'Offline Search Engine'}</span>
                       </div>
                     </div>
 

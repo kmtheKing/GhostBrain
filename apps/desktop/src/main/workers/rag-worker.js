@@ -332,8 +332,11 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
 
   const watchedFolders = getWatchedFolders(dbOrStore);
 
-  // 1. Tool Intent Detection: List Files
-  if (/^(?:list|show|get)\s+(?:all\s+)?(?:watched\s+)?files/i.test(rawQuery)) {
+  // 1. Tool Intent Detection: List Files / What's in the folder
+  if (
+    /^(?:list|show|get)\s+(?:all\s+)?(?:watched\s+)?files/i.test(rawQuery) ||
+    /(?:what(?:'?s|\s+is)\s+(?:in\s+the|inside)\s+(?:f[lo]+der|directory|workspace))/i.test(rawQuery)
+  ) {
     emitThought('📂 Querying watched directories for file inventory...');
     const files = listWatchedFiles(watchedFolders);
     emitThought(`📄 Found ${files.length} indexed files in workspace.`);
@@ -433,7 +436,7 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
 
   // 4. Conversational Greetings & Identity Check (Immediate Personal Assistant Response)
   const isGreeting = /^(?:hello|hi|hey|greetings|good\s+(?:morning|afternoon|evening))\b/i.test(rawQuery);
-  const isIdentity = /^(?:who\s+are\s+you|what\s+can\s+you\s+do)\b/i.test(rawQuery);
+  const isIdentity = /^(?:who\s+are\s+you|what\s+can\s+you\s+do|what\s+are\s+you|help)\b/i.test(rawQuery) || rawQuery === '?';
 
   if (isGreeting || isIdentity) {
     emitThought('🧠 Formulating response as continuous personal assistant...');

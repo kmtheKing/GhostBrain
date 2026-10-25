@@ -41,21 +41,21 @@ export function App() {
 
   // System telemetry state initialized with safe defaults, updated from real OS stats
   const [telemetry, setTelemetry] = useState<TelemetryState>({
-    cpuLoad: 4,
+    cpuLoad: 0,
     cpuCores: 8,
     cpuModel: 'Intel Core / AMD Ryzen',
-    hostRamMB: 180,
+    hostRamMB: 0,
     hostTotalRamMB: 16384,
-    hostUsedRamMB: 6144,
+    hostUsedRamMB: 0,
     hostRamEngine: 'Node.js RSS',
     vramAllocatedGB: 0,
-    vramTotalGB: 16.0,
+    vramTotalGB: 0,
     vramEngine: 'DirectML / CUDA',
-    activeModel: 'Gemma 4 (2B)',
-    modelQuant: 'Q4_K_M',
-    backend: 'llama.cpp',
-    contextTokens: 8192,
-    kvCacheMB: 512,
+    activeModel: 'None (Search Only)',
+    modelQuant: 'None',
+    backend: 'Offline RRF',
+    contextTokens: 0,
+    kvCacheMB: 0,
     isModelOnline: false,
     installedModels: []
   });
@@ -69,7 +69,7 @@ export function App() {
           const mapped: PairedClient[] = devices.map((d) => ({
             id: d.id,
             name: d.name,
-            ip: d.ip || '192.168.1.42',
+            ip: d.ip || '-',
             status: (d.status === 'revoked' ? 'idle' : d.status) as any,
             type: d.kind
           }));
@@ -158,7 +158,7 @@ export function App() {
           const mapped: PairedClient[] = devices.map((d: any) => ({
             id: d.id,
             name: d.name,
-            ip: d.ip || '192.168.1.42',
+            ip: d.ip || '-',
             status: (d.status === 'revoked' ? 'idle' : d.status) as any,
             type: d.kind
           }));
@@ -290,11 +290,9 @@ export function App() {
         vectorModel="all-MiniLM-L6-v2"
         latencyMs={12}
         hardwareTier={
-          telemetry.installedModels?.[0]?.includes('GPU')
-            ? 'GPU_HIGH'
-            : telemetry.installedModels?.[0]?.includes('CPU') || (telemetry.hostTotalRamMB && telemetry.hostTotalRamMB >= 8192)
-            ? 'CPU_LITE'
-            : 'SEARCH_ONLY'
+          telemetry.isModelOnline
+            ? (telemetry.installedModels?.[0]?.includes('GPU') ? 'GPU_HIGH' : 'CPU_LITE')
+            : 'SEARCH ONLY (No LLM)'
         }
         hostRamUsedMB={telemetry.hostUsedRamMB}
         hostRamTotalMB={telemetry.hostTotalRamMB}

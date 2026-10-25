@@ -191,31 +191,51 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </div>
           </div>
 
-          {/* ACTIVE HARDWARE PROFILE BADGE (Silent 3-Tier Auto-Switcher) */}
+          {/* HARDWARE PROFILE BADGE (Honest Status: Active only when model weights are online) */}
           <div
             onClick={onOpenSettings}
             className="col-span-2 p-2.5 rounded-lg bg-white dark:bg-zinc-900/80 border border-slate-200 dark:border-zinc-800/90 shadow-xs hover:border-cyan-500/50 cursor-pointer transition-all"
           >
             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide">
               <span className="text-slate-500 dark:text-zinc-400 font-mono">HARDWARE PROFILE</span>
-              <span className="flex items-center space-x-1 text-cyan-600 dark:text-cyan-400 font-semibold bg-cyan-50 dark:bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-200 dark:border-cyan-800">
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse"></span>
-                <span>{telemetry.installedModels?.[0]?.includes('GPU') ? 'GPU_HIGH' : telemetry.installedModels?.[0]?.includes('CPU') ? 'CPU_LITE' : 'ACTIVE TIER'}</span>
-              </span>
+              {telemetry.isModelOnline ? (
+                <span className="flex items-center space-x-1 text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span>{telemetry.installedModels?.[0]?.includes('GPU') ? 'GPU_HIGH' : telemetry.installedModels?.[0]?.includes('CPU') ? 'CPU_LITE' : 'ACTIVE TIER'}</span>
+                </span>
+              ) : (
+                <span className="flex items-center space-x-1 text-slate-500 dark:text-zinc-400 font-medium bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-zinc-700">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                  <span>NO LOCAL LLM</span>
+                </span>
+              )}
             </div>
 
             <div className="mt-1.5 space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 font-mono truncate max-w-[190px]" title={telemetry.installedModels?.[0] || 'Unified RAG'}>
-                  {telemetry.installedModels?.[0] || 'node-llama-cpp + 256-dim BLOB'}
+                <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 font-mono truncate max-w-[190px]" title={telemetry.isModelOnline ? (telemetry.installedModels?.[0] || 'Active Model') : 'Fast Hybrid Search'}>
+                  {telemetry.isModelOnline ? (telemetry.installedModels?.[0] || 'Local Model') : 'Fast Search Only (<50ms RRF)'}
                 </span>
-                <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-700 font-mono">
-                  Worker
+                <span className={`text-[10px] px-1.5 py-0.2 rounded border font-mono ${
+                  telemetry.isModelOnline
+                    ? 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-zinc-700'
+                    : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/50'
+                }`}>
+                  {telemetry.isModelOnline ? 'Worker' : 'Offline'}
                 </span>
               </div>
               <div className="text-[10px] text-slate-500 dark:text-zinc-400 flex items-center space-x-1.5">
-                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                <span>Auto-selected for your hardware (&lt;50ms RRF)</span>
+                {telemetry.isModelOnline ? (
+                  <>
+                    <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                    <span>LLM inference active on device</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span>
+                    <span>No GGUF weights · Click to install in Settings</span>
+                  </>
+                )}
               </div>
             </div>
           </div>
