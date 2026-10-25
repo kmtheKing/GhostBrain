@@ -203,7 +203,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   ipcMain.handle('folders:add', async (_event, customPath?: string): Promise<WatchedFolder | null> => {
     let targetPath = customPath;
     if (!targetPath) {
-      const res = await dialog.showOpenDialog(mainWindow, {
+      const res = await dialog.showOpenDialog({
         properties: ['openDirectory', 'createDirectory'],
         title: 'Select Folder for GhostBrain to Index'
       });
@@ -319,12 +319,17 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
   // Master RAG Operations (Background Worker Delegated)
   ipcMain.handle('rag:select-folder', async (): Promise<string | null> => {
-    const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Select Folder for GhostBrain RAG Indexing',
-      properties: ['openDirectory']
-    });
-    if (res.canceled || res.filePaths.length === 0) return null;
-    return res.filePaths[0];
+    try {
+      const res = await dialog.showOpenDialog({
+        title: 'Select Folder for GhostBrain RAG Indexing',
+        properties: ['openDirectory', 'createDirectory']
+      });
+      if (res.canceled || res.filePaths.length === 0) return null;
+      return res.filePaths[0];
+    } catch (err) {
+      console.error('[IPC] rag:select-folder failed:', err);
+      return null;
+    }
   });
 
   ipcMain.handle('rag:index-folder', async (_event, folderPath: string): Promise<any> => {

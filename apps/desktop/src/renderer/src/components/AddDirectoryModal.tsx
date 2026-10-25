@@ -11,18 +11,61 @@ interface AddDirectoryModalProps {
 export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, onClose, onAdd }) => {
   const [path, setPath] = useState('');
   const [engine, setEngine] = useState('256-dim BLOB + FTS5 RRF');
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   if (!isOpen) return null;
 
   const handleBrowse = async () => {
+    // 1. Electron IPC: selectRagFolder
     if (window.ghostbrain?.selectRagFolder) {
       try {
         const selected = await window.ghostbrain.selectRagFolder();
         if (selected) {
           setPath(selected);
+          return;
         }
       } catch (err) {
-        console.error('Failed to select folder:', err);
+        console.error('Failed to select folder via selectRagFolder:', err);
+      }
+    }
+
+    // 2. Electron IPC fallback: addFolder
+    if (window.ghostbrain?.addFolder) {
+      try {
+        const added = await window.ghostbrain.addFolder();
+        if (added?.absPath) {
+          setPath(added.absPath);
+          return;
+        }
+      } catch (err) {
+        console.error('Failed to select folder via addFolder:', err);
+      }
+    }
+
+    // 3. Web File System Access API
+    if (typeof window !== 'undefined' && 'showDirectoryPicker' in window) {
+      try {
+        const handle = await (window as any).showDirectoryPicker();
+        if (handle?.name) {
+          setPath(handle.name);
+          return;
+        }
+      } catch (err: any) {
+        if (err.name !== 'AbortError') console.warn(err);
+      }
+    }
+
+    // 4. Fallback: Hidden file input
+    fileInputRef.current?.click();
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      const firstFile = files[0];
+      const dirName = firstFile.webkitRelativePath?.split('/')[0] || (firstFile as any).path;
+      if (dirName) {
+        setPath(dirName);
       }
     }
   };
@@ -67,6 +110,14 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileInputChange}
+            {...({ webkitdirectory: '', directory: '' } as any)}
+            className="hidden"
+            tabIndex={-1}
+          />
           <div>
             <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wide mb-1">
               Absolute Local Path
