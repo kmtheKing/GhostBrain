@@ -19,6 +19,11 @@ const api: GhostBrainApi = {
   addFolder: (absPath?: string) => ipcRenderer.invoke('folders:add', absPath),
   removeFolder: (folderId: number) => ipcRenderer.invoke('folders:remove', folderId),
   reindexFolder: (folderPath: string) => ipcRenderer.invoke('rag:reindex-folder', folderPath),
+  onFoldersUpdated: (callback: () => void) => {
+    const handler = (): void => callback();
+    ipcRenderer.on('folders:updated', handler);
+    return () => ipcRenderer.removeListener('folders:updated', handler);
+  },
 
   // Indexing
   getIndexStatus: () => ipcRenderer.invoke('index:status'),
@@ -75,8 +80,14 @@ const api: GhostBrainApi = {
   installRecommendedModel: () => ipcRenderer.invoke('llm:install-recommended'),
   installModel: (modelName: string) => ipcRenderer.invoke('llm:install-model', modelName),
   cancelInstallModel: (modelName: string) => ipcRenderer.invoke('llm:cancel-install', modelName),
+  cancelInstall: (modelName: string) => ipcRenderer.invoke('llm:cancel-install', modelName),
   deleteModel: (modelName: string) => ipcRenderer.invoke('llm:delete-model', modelName),
   onModelInstallProgress: (callback: (progress: any) => void) => {
+    const handler = (_: IpcRendererEvent, p: any) => callback(p);
+    ipcRenderer.on('llm:download-progress', handler);
+    return () => ipcRenderer.removeListener('llm:download-progress', handler);
+  },
+  onDownloadProgress: (callback: (progress: any) => void) => {
     const handler = (_: IpcRendererEvent, p: any) => callback(p);
     ipcRenderer.on('llm:download-progress', handler);
     return () => ipcRenderer.removeListener('llm:download-progress', handler);
@@ -97,11 +108,18 @@ const api: GhostBrainApi = {
 
   // Master RAG Operations (Universal Ingestion & Safe Write)
   selectRagFolder: () => ipcRenderer.invoke('rag:select-folder'),
+  selectFolder: () => ipcRenderer.invoke('rag:select-folder'),
   indexRagFolder: (folderPath: string) => ipcRenderer.invoke('rag:index-folder', folderPath),
+  indexFolder: (folderPath: string) => ipcRenderer.invoke('rag:index-folder', folderPath),
   ragSearch: (query: string, limit?: number) => ipcRenderer.invoke('rag:search', { query, limit }),
   readRagFile: (targetPath: string) => ipcRenderer.invoke('rag:read-file', targetPath),
   writeRagFile: (targetPath: string, content: string) => ipcRenderer.invoke('rag:write-file', targetPath, content),
   onRagIndexProgress: (callback: (progress: any) => void) => {
+    const handler = (_: IpcRendererEvent, p: any): void => callback(p);
+    ipcRenderer.on('rag:index-progress', handler);
+    return () => ipcRenderer.removeListener('rag:index-progress', handler);
+  },
+  onIndexProgress: (callback: (progress: any) => void) => {
     const handler = (_: IpcRendererEvent, p: any): void => callback(p);
     ipcRenderer.on('rag:index-progress', handler);
     return () => ipcRenderer.removeListener('rag:index-progress', handler);

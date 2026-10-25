@@ -153,6 +153,7 @@ export interface GhostBrainApi {
   addFolder: (absPath?: string) => Promise<WatchedFolder | null>;
   removeFolder: (folderId: number) => Promise<boolean>;
   reindexFolder?: (folderPath: string) => Promise<any>;
+  onFoldersUpdated?: (callback: () => void) => () => void;
 
   // Indexing
   getIndexStatus: () => Promise<IndexStatus>;
@@ -186,8 +187,8 @@ export interface GhostBrainApi {
   setupTier?: (tier: 'low' | 'balanced' | 'high') => Promise<{ success: boolean; model: string }>;
   onPullProgress?: (callback: (progress: any) => void) => () => void;
   getModelCatalog?: () => Promise<ModelCatalogItem[]>;
-  installRecommendedModel?: () => Promise<{ success: boolean; modelName: string; tier: string; path?: string }>;
-  installModel?: (modelName: string) => Promise<{ success: boolean; modelName: string; path?: string }>;
+  installRecommendedModel?: () => Promise<{ success: boolean; modelName?: string; tier?: string; path?: string; error?: string }>;
+  installModel?: (modelName: string) => Promise<{ success: boolean; modelName?: string; path?: string; error?: string }>;
   cancelInstallModel?: (modelName: string) => Promise<boolean>;
   deleteModel?: (modelName: string) => Promise<{ success: boolean; modelName: string; freedBytes: number }>;
   onModelInstallProgress?: (callback: (progress: ModelDownloadProgressPayload) => void) => () => void;
@@ -195,14 +196,19 @@ export interface GhostBrainApi {
   getSystemTelemetry: () => Promise<SystemTelemetry>;
   selectModelFile: () => Promise<string | null>;
 
-  // Master RAG Foundation Channels
+  // Master RAG Foundation Channels & Unified Aliases
   selectRagFolder?: () => Promise<string | null>;
+  selectFolder?: () => Promise<string | null>;
   indexRagFolder?: (folderPath: string) => Promise<any>;
+  indexFolder?: (folderPath: string) => Promise<any>;
   ragSearch?: (query: string, limit?: number) => Promise<any>;
   searchRag?: (payload: { query: string; limit?: number }) => Promise<any>;
   readRagFile?: (filePath: string) => Promise<{ path: string; content: string; isBinary?: boolean; isCompanion?: boolean; previewMarkdown?: string }>;
   writeRagFile?: (filePath: string, content: string) => Promise<{ path: string; backupPath?: string; isCompanion: boolean }>;
   onRagIndexProgress?: (callback: (progress: any) => void) => () => void;
+  onIndexProgress?: (callback: (progress: any) => void) => () => void;
+  cancelInstall?: (modelName: string) => Promise<boolean>;
+  onDownloadProgress?: (callback: (progress: any) => void) => () => void;
 
 
   // Continuous Chat Timeline Persistence

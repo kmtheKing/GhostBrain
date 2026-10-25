@@ -157,6 +157,14 @@ export function App() {
       });
     }
 
+    // Listen to folders updated notifications from Main/IPC
+    let unsubFolders: (() => void) | undefined;
+    if (window.ghostbrain?.onFoldersUpdated) {
+      unsubFolders = window.ghostbrain.onFoldersUpdated(() => {
+        reloadFolders();
+      });
+    }
+
     // Listen to RAG index progress updates to refresh chunk count on completion
     let unsubRagProg: (() => void) | undefined;
     if (window.ghostbrain?.onRagIndexProgress) {
@@ -196,6 +204,7 @@ export function App() {
     return () => {
       clearInterval(interval);
       unsubIndex?.();
+      unsubFolders?.();
       unsubRagProg?.();
       unsubDevices?.();
       unsubMax?.();

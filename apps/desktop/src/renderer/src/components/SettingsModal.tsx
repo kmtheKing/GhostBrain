@@ -122,6 +122,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     modelName: string;
   } | null>(null);
   const [modelInstallSuccess, setModelInstallSuccess] = useState<string | null>(null);
+  const [modelInstallError, setModelInstallError] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<any[]>([]);
   const [deletingModel, setDeletingModel] = useState<string | null>(null);
 
@@ -168,18 +169,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleInstallRecommended = async () => {
     setIsInstallingModel(true);
     setModelInstallSuccess(null);
+    setModelInstallError(null);
     try {
       if (window.ghostbrain?.installRecommendedModel) {
         const res = await window.ghostbrain.installRecommendedModel();
-        if (res?.success) {
+        if (res?.success && res.modelName) {
           setModelInstallSuccess(res.modelName);
+          setModelInstallError(null);
           setSelectedModel(res.modelName);
           await loadCatalog();
           onSave(selectedMode, res.modelName);
+        } else {
+          setModelInstallError(res?.error || 'Installation failed.');
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Model install error:', err);
+      setModelInstallError(err.message || 'Model install failed');
     } finally {
       setIsInstallingModel(false);
       await loadCatalog();
@@ -189,18 +195,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleInstallSpecificModel = async (modelName: string) => {
     setIsInstallingModel(true);
     setModelInstallSuccess(null);
+    setModelInstallError(null);
     try {
       if (window.ghostbrain?.installModel) {
         const res = await window.ghostbrain.installModel(modelName);
         if (res?.success) {
-          setModelInstallSuccess(res.modelName);
-          setSelectedModel(res.modelName);
+          const name = res.modelName || modelName;
+          setModelInstallSuccess(name);
+          setModelInstallError(null);
+          setSelectedModel(name);
           await loadCatalog();
-          onSave(selectedMode, res.modelName);
+          onSave(selectedMode, name);
+        } else {
+          setModelInstallError(res?.error || 'Installation failed.');
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Install model error:', err);
+      setModelInstallError(err.message || 'Model install failed');
     } finally {
       setIsInstallingModel(false);
       await loadCatalog();
@@ -1076,6 +1088,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <div className="flex items-center space-x-2 text-xs text-emerald-400 font-bold animate-in fade-in">
                           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                           <span>Model {modelInstallSuccess} installed in userData/models/ &amp; active for offline inference!</span>
+                        </div>
+                      )}
+
+                      {modelInstallError && (
+                        <div className="flex items-center space-x-2 text-xs text-red-400 font-bold p-2.5 rounded-lg bg-red-950/40 border border-red-500/50 animate-in fade-in">
+                          <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+                          <span>Installation failed: {modelInstallError}</span>
                         </div>
                       )}
                     </div>

@@ -1,4 +1,5 @@
 export function getModelsDirectory(): string;
+export function setModelsDirectory(dir: string): void;
 export function findLocalGgufModel(modelsDir?: string): string | null;
 export function hotLoadModel(modelPath: string): Promise<boolean>;
 export function loadDesktopEnv(): void;

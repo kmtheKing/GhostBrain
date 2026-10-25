@@ -15,15 +15,24 @@ let activeProfile = null;
 let vectorStore = null;
 let activeLlamaSession = null;
 let activeLoadedModelPath = null;
+let globalModelsDir = null;
+let globalDbPath = null;
+
+export function setModelsDirectory(dir) {
+  globalModelsDir = dir;
+}
 
 export function getModelsDirectory() {
+  if (globalModelsDir && fs.existsSync(globalModelsDir)) {
+    return globalModelsDir;
+  }
   try {
     const electron = require('electron');
     if (electron?.app?.getPath) {
       return path.join(electron.app.getPath('userData'), 'models');
     }
   } catch {}
-  return path.join(os.homedir(), '.ghostbrain', 'models');
+  return globalModelsDir || path.join(os.homedir(), '.ghostbrain', 'models');
 }
 
 export function findLocalGgufModel(modelsDir = getModelsDirectory()) {
@@ -222,9 +231,16 @@ export async function streamOpenRouterFallback(apiKey, query, contextChunks, onT
 
 export async function initWorker(options = {}) {
   activeProfile = await profileHardware(options);
-  const dbPath = options.dbPath || path.join(process.cwd(), 'brain.sqlite');
-  vectorStore = new VectorStore(dbPath);
-  return { activeProfile, dbPath };
+  if (options.modelsDir) {
+    globalModelsDir = options.modelsDir;
+  }
+  if (options.dbPath) {
+    globalDbPath = options.dbPath;
+    vectorStore = new VectorStore(options.dbPath);
+  } else if (!vectorStore) {
+    vectorStore = getVectorStore();
+  }
+  return { activeProfile, dbPath: globalDbPath || vectorStore?.dbPath };
 }
 
 export function setVectorStore(store) {
@@ -233,13 +249,19 @@ export function setVectorStore(store) {
 
 export function getVectorStore() {
   if (!vectorStore) {
-    let dbPath = path.join(process.cwd(), 'brain.sqlite');
-    try {
-      const electron = require('electron');
-      if (electron?.app?.getPath) {
-        dbPath = path.join(electron.app.getPath('userData'), 'data', 'brain.sqlite');
-      }
-    } catch {}
+    let dbPath = globalDbPath;
+    if (!dbPath) {
+      try {
+        const electron = require('electron');
+        if (electron?.app?.getPath) {
+          dbPath = path.join(electron.app.getPath('userData'), 'data', 'brain.sqlite');
+        }
+      } catch {}
+    }
+    if (!dbPath) {
+      dbPath = path.join(process.cwd(), 'brain.sqlite');
+    }
+    globalDbPath = dbPath;
     vectorStore = new VectorStore(dbPath);
   }
   return vectorStore;

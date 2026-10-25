@@ -69,6 +69,14 @@ export class VectorStore {
         is_enabled INTEGER DEFAULT 1,
         created_at INTEGER
       );
+
+      CREATE TABLE IF NOT EXISTS chunks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        document_id INTEGER,
+        folder_id INTEGER,
+        heading_path TEXT,
+        text TEXT
+      );
     `);
 
     try {

@@ -1,6 +1,5 @@
 import Database, { type Database as DatabaseInstance } from 'better-sqlite3-multiple-ciphers';
 import * as sqliteVec from 'sqlite-vec';
-import { app } from 'electron';
 import { join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import { SCHEMA_V1, SCHEMA_V2 } from './schema.js';
@@ -8,12 +7,19 @@ import { SCHEMA_V1, SCHEMA_V2 } from './schema.js';
 let dbInstance: DatabaseInstance | null = null;
 
 export function getDatabasePath(): string {
-  const userData = app.getPath('userData');
-  const dbDir = join(userData, 'data');
-  if (!existsSync(dbDir)) {
-    mkdirSync(dbDir, { recursive: true });
-  }
-  return join(dbDir, 'brain.sqlite');
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const electron = require('electron');
+    if (electron?.app?.getPath) {
+      const userData = electron.app.getPath('userData');
+      const dbDir = join(userData, 'data');
+      if (!existsSync(dbDir)) {
+        mkdirSync(dbDir, { recursive: true });
+      }
+      return join(dbDir, 'brain.sqlite');
+    }
+  } catch {}
+  return join(process.cwd(), 'brain.sqlite');
 }
 
 export function initDatabase(customPath?: string): DatabaseInstance {

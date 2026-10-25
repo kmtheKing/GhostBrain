@@ -24,6 +24,7 @@ import { FolderWatcherManager } from './indexer/watcher.js';
 import { WorkerManager } from './workers/worker-manager.js';
 import { RelayClient } from './relay-client.js';
 import {
+  MODEL_CATALOG,
   getModelCatalog,
   getRecommendedModelForTier,
   downloadModel,
@@ -103,6 +104,9 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
   watcherManager.onEvent(() => {
     broadcastIndexStatus();
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('folders:updated');
+    }
   });
 
   // Continuous Chat Timeline Persistence Handlers
@@ -255,24 +259,47 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         });
       }
 
-      WorkerManager.getInstance().indexFolder(targetPath, (prog) => {
+      await WorkerManager.getInstance().indexFolder(targetPath, (prog) => {
         if (!mainWindow.isDestroyed()) {
           mainWindow.webContents.send('rag:index-progress', { ...prog, folderPath: targetPath });
         }
-      }).then(() => {
-        broadcastIndexStatus();
-      }).catch((err) => {
-        console.error('[IPC] Failed to index folder:', err);
       });
 
+      if (!mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('rag:index-progress', {
+          current: targetPath,
+          total: 1,
+          indexed: 1,
+          skipped: 0,
+          folderPath: targetPath,
+          done: true
+        });
+        mainWindow.webContents.send('folders:updated');
+      }
+
       broadcastIndexStatus();
+
+      const chunkRow = db.prepare(`
+        SELECT COALESCE(
+          NULLIF((
+            SELECT COUNT(1) FROM vector_embeddings ve
+            WHERE LOWER(replace(ve.doc_path, CHAR(92), '/')) LIKE LOWER(replace(?, CHAR(92), '/')) || '/%'
+               OR LOWER(replace(ve.doc_path, CHAR(92), '/')) = LOWER(replace(?, CHAR(92), '/'))
+               OR LOWER(replace(ve.doc_path, CHAR(92), '/')) LIKE LOWER(replace(?, CHAR(92), '/')) || '%'
+          ), 0),
+          (SELECT COUNT(1) FROM chunks c WHERE c.folder_id = ?),
+          (SELECT COUNT(1) FROM documents d WHERE d.folder_id = ?),
+          0
+        ) as chunk_count
+      `).get(targetPath, targetPath, targetPath, rowId, rowId) as any;
 
       return {
         id: rowId,
         absPath: targetPath,
         label: folderLabel,
         isEnabled: true,
-        createdAt: now
+        createdAt: now,
+        chunkCount: Number(chunkRow?.chunk_count || 0)
       };
     } catch (err) {
       console.error('[IPC] Failed to add folder:', err);
@@ -317,6 +344,9 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
           mainWindow.webContents.send('rag:index-progress', { ...prog, folderPath: normPath });
         }
       });
+      if (!mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('folders:updated');
+      }
       broadcastIndexStatus();
       return { success: true, ...result };
     } catch (err: any) {
@@ -419,26 +449,38 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
   ipcMain.handle('rag:index-folder', async (_event, folderPath: string): Promise<any> => {
     try {
+      const targetPath = path.resolve(folderPath).replace(/[\/\\]+$/, '');
+      const folderLabel = path.basename(targetPath) || targetPath;
       const now = Date.now();
       const insert = db.prepare(
         'INSERT INTO watched_folders (abs_path, label, is_enabled, created_at) VALUES (?, ?, 1, ?) ON CONFLICT(abs_path) DO UPDATE SET is_enabled = 1'
       );
-      insert.run(folderPath, folderPath.split(/[\\/]/).pop(), now);
+      insert.run(targetPath, folderLabel, now);
 
-      const result = await WorkerManager.getInstance().indexFolder(folderPath, (prog) => {
+      if (watcherManager) {
+        const row = db.prepare('SELECT id FROM watched_folders WHERE abs_path = ?').get(targetPath) as any;
+        if (row?.id) {
+          watcherManager.watchFolder(row.id, targetPath).catch((err) => {
+            console.error('[IPC] Failed to watch folder in rag:index-folder:', err);
+          });
+        }
+      }
+
+      const result = await WorkerManager.getInstance().indexFolder(targetPath, (prog) => {
         if (!mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('rag:index-progress', { ...prog, folderPath });
+          mainWindow.webContents.send('rag:index-progress', { ...prog, folderPath: targetPath });
         }
       });
       if (!mainWindow.isDestroyed()) {
         mainWindow.webContents.send('rag:index-progress', {
-          current: folderPath,
+          current: targetPath,
           total: result?.totalFiles || 1,
           indexed: result?.filesIndexed || 1,
           skipped: result?.filesSkipped || 0,
-          folderPath,
+          folderPath: targetPath,
           done: true
         });
+        mainWindow.webContents.send('folders:updated');
       }
       broadcastIndexStatus();
       return result;
@@ -766,6 +808,19 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       const userData = app.getPath('userData');
       const modelsDir = path.join(userData, 'models');
 
+      if (!mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('llm:download-progress', {
+          status: 'starting',
+          modelName: targetModel.name,
+          percent: 0,
+          downloadedMB: 0,
+          totalMB: Math.round(targetModel.sizeBytes / (1024 * 1024)),
+          speedMBps: 0,
+          downloadedBytes: 0,
+          totalBytes: targetModel.sizeBytes
+        });
+      }
+
       const downloadResult = await downloadModel(
         targetModel.name,
         (progress) => {
@@ -825,6 +880,22 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     try {
       const userData = app.getPath('userData');
       const modelsDir = path.join(userData, 'models');
+      const entry = MODEL_CATALOG[modelName];
+      const totalBytes = entry?.sizeBytes || 1000 * 1024 * 1024;
+
+      if (!mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('llm:download-progress', {
+          status: 'starting',
+          modelName,
+          percent: 0,
+          downloadedMB: 0,
+          totalMB: Math.round(totalBytes / (1024 * 1024)),
+          speedMBps: 0,
+          downloadedBytes: 0,
+          totalBytes
+        });
+      }
+
       const res = await downloadModel(
         modelName,
         (progress) => {

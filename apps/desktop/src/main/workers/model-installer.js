@@ -164,6 +164,19 @@ export async function downloadModel(modelName, onProgress, options = {}) {
   const controller = new AbortController();
   activeDownloads.set(modelName, controller);
 
+  if (onProgress) {
+    onProgress({
+      status: 'starting',
+      modelName,
+      percent: 0,
+      downloadedMB: 0,
+      totalMB: Math.round(entry.sizeBytes / (1024 * 1024)),
+      speedMBps: 0,
+      downloadedBytes: 0,
+      totalBytes: entry.sizeBytes
+    });
+  }
+
   let existingBytes = 0;
   if (fs.existsSync(partPath)) {
     try {
@@ -220,49 +233,57 @@ export async function downloadModel(modelName, onProgress, options = {}) {
     let speedMBps = 0;
 
     if (!res.body) {
+      fileStream.destroy();
       throw new Error('Download response body is empty');
     }
 
     const reader = res.body.getReader();
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
 
-      fileStream.write(Buffer.from(value));
-      downloadedBytes += value.length;
-      bytesInWindow += value.length;
+        fileStream.write(Buffer.from(value));
+        downloadedBytes += value.length;
+        bytesInWindow += value.length;
 
-      const now = Date.now();
-      const elapsedWindow = (now - lastProgressTime) / 1000;
-      if (elapsedWindow >= 0.25) {
-        speedMBps = parseFloat(((bytesInWindow / (1024 * 1024)) / elapsedWindow).toFixed(2));
-        bytesInWindow = 0;
-        lastProgressTime = now;
+        const now = Date.now();
+        const elapsedWindow = (now - lastProgressTime) / 1000;
+        if (elapsedWindow >= 0.25) {
+          speedMBps = parseFloat(((bytesInWindow / (1024 * 1024)) / elapsedWindow).toFixed(2));
+          bytesInWindow = 0;
+          lastProgressTime = now;
 
-        const percent = Math.min(100, Math.round((downloadedBytes / Math.max(1, totalBytes)) * 100));
-        const downloadedMB = Math.round(downloadedBytes / (1024 * 1024));
-        const totalMB = Math.round(totalBytes / (1024 * 1024));
+          const percent = Math.min(100, Math.round((downloadedBytes / Math.max(1, totalBytes)) * 100));
+          const downloadedMB = Math.round(downloadedBytes / (1024 * 1024));
+          const totalMB = Math.round(totalBytes / (1024 * 1024));
 
-        if (onProgress) {
-          onProgress({
-            modelName,
-            percent,
-            downloadedMB,
-            totalMB,
-            speedMBps,
-            downloadedBytes,
-            totalBytes
-          });
+          if (onProgress) {
+            onProgress({
+              modelName,
+              percent,
+              downloadedMB,
+              totalMB,
+              speedMBps,
+              downloadedBytes,
+              totalBytes
+            });
+          }
         }
       }
-    }
 
-    // Flush and close stream
-    await new Promise((resolve, reject) => {
-      fileStream.end(() => resolve());
-      fileStream.on('error', reject);
-    });
+      // Flush and close stream
+      await new Promise((resolve, reject) => {
+        fileStream.end(() => resolve());
+        fileStream.on('error', reject);
+      });
+    } catch (streamErr) {
+      try {
+        fileStream.destroy();
+      } catch {}
+      throw streamErr;
+    }
 
     // Atomic rename .part -> .gguf
     if (fs.existsSync(finalPath)) {
