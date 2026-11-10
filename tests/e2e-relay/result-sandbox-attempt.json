@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-05",
+  "scope": "Live Chrome companion + isolated source-level desktop RelayClient; no desktop UI certification",
+  "checks": [
+    {
+      "name": "Live HTTP",
+      "status": "BLOCKED",
+      "detail": "fetch failed"
+    },
+    {
+      "name": "Handshake",
+      "status": "BLOCKED",
+      "detail": "Bounded wait expired"
+    },
+    {
+      "name": "Device Revocation",
+      "status": "BLOCKED",
+      "detail": "Bounded wait expired"
+    },
+    {
+      "name": "Q&A Sync",
+      "status": "BLOCKED",
+      "detail": "Bounded wait expired"
+    }
+  ],
+  "metrics": {},
+  "wire": {},
+  "cleanup": {
+    "tempDeleted": true
+  },
+  "error": "Bounded wait expired",
+  "sourcePreservation": {
+    "count": 104,
+    "unchanged": true
+  }
+}

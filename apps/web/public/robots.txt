@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://ghostbrain.kamalmoayed.workers.dev/sitemap.xml
+

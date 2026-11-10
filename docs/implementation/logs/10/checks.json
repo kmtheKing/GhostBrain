@@ -1,0 +1,346 @@
+{
+  "profile": "D:/GhostBrain-QA-Task10-20261026/profile-Pp9XZ6",
+  "checks": [
+    {
+      "name": "worker_boot_real_empty_models",
+      "status": "PASS",
+      "ms": 108,
+      "detail": {
+        "bootMs": 108,
+        "tier": "CPU_LITE",
+        "modelLoaded": false
+      }
+    },
+    {
+      "name": "renderer_bridge_and_isolation",
+      "status": "PASS",
+      "ms": 2,
+      "detail": {
+        "bridge": "function",
+        "node": "undefined",
+        "process": "undefined",
+        "rendererLoadMs": 301,
+        "preferences": {
+          "allowRunningInsecureContent": false,
+          "contextIsolation": true,
+          "disableDialogs": false,
+          "disablePopups": false,
+          "enableBlinkFeatures": "",
+          "experimentalFeatures": false,
+          "javascript": true,
+          "nodeIntegration": false,
+          "nodeIntegrationInSubFrames": false,
+          "safeDialogs": false,
+          "safeDialogsMessage": "",
+          "sandbox": false,
+          "webSecurity": true,
+          "webviewTag": false
+        }
+      }
+    },
+    {
+      "name": "fresh_onboarding_resume",
+      "status": "PASS",
+      "ms": 2161,
+      "detail": {
+        "stepAfterReload": "system"
+      }
+    },
+    {
+      "name": "onboarding_keyboard_focus_contained",
+      "status": "PASS",
+      "ms": 116
+    },
+    {
+      "name": "onboarding_completion_and_reload",
+      "status": "PASS",
+      "ms": 736,
+      "detail": {
+        "persisted": true
+      }
+    },
+    {
+      "name": "unauthorized_files_denied",
+      "status": "PASS",
+      "ms": 2,
+      "detail": {
+        "denied": 2
+      }
+    },
+    {
+      "name": "secure_preload_folder_indexing",
+      "status": "PASS",
+      "ms": 16,
+      "detail": {
+        "documents": 1,
+        "vectors": 2,
+        "fts": 2
+      }
+    },
+    {
+      "name": "retrieval_and_authorized_citation",
+      "status": "PASS",
+      "ms": 4,
+      "detail": {
+        "hits": 2,
+        "authorizedSource": true
+      }
+    },
+    {
+      "name": "real_watcher_change_and_delete",
+      "status": "PASS",
+      "ms": 1205,
+      "detail": {
+        "changed": true,
+        "deleted": true
+      }
+    },
+    {
+      "name": "junction_hardlink_boundary",
+      "status": "PASS",
+      "ms": 5,
+      "detail": {
+        "junctionDenied": true,
+        "hardlinkDenied": true
+      }
+    },
+    {
+      "name": "search_only_stream_and_citations",
+      "status": "PASS",
+      "ms": 3,
+      "detail": {
+        "characters": 547,
+        "citations": 2,
+        "modelLoaded": false
+      }
+    },
+    {
+      "name": "hardlinked_content_excluded_from_index",
+      "status": "FAIL",
+      "ms": 4,
+      "error": "Hard-linked outside source ingested into 1 retrievable vector row(s) despite direct read denial"
+    },
+    {
+      "name": "assistant_keyboard_query_and_source_preview",
+      "status": "FAIL",
+      "ms": 12386,
+      "error": "Condition not reached in 12000ms"
+    },
+    {
+      "name": "chat_sqlite_persistence_reload",
+      "status": "PASS",
+      "ms": 315,
+      "detail": {
+        "rows": 1
+      }
+    },
+    {
+      "name": "desktop_viewports_and_routes",
+      "status": "PASS",
+      "ms": 1434,
+      "detail": [
+        {
+          "width": 1282,
+          "scroll": 1282,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 12,
+          "theme": "dark"
+        },
+        {
+          "width": 1368,
+          "scroll": 1368,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 12,
+          "theme": "dark"
+        },
+        {
+          "width": 1922,
+          "scroll": 1922,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 12,
+          "theme": "dark"
+        },
+        {
+          "width": 802,
+          "scroll": 802,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 12,
+          "theme": "dark"
+        }
+      ]
+    },
+    {
+      "name": "settings_accessibility_and_pairing",
+      "status": "PASS",
+      "ms": 623,
+      "detail": {
+        "width": 802,
+        "scroll": 802,
+        "unnamedButtons": 0,
+        "unnamedDialogs": 0,
+        "smallButtons": 15,
+        "theme": "dark"
+      }
+    },
+    {
+      "name": "theme_survives_reload",
+      "status": "PASS",
+      "ms": 635,
+      "detail": {
+        "before": "light",
+        "after": "light",
+        "labels": [
+          {
+            "title": "Light Mode",
+            "label": null
+          },
+          {
+            "title": "Dark Mode",
+            "label": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "runtime_license_truthfulness",
+      "status": "FAIL",
+      "ms": 1,
+      "error": "Active license returned without a persisted license record or verifier"
+    },
+    {
+      "name": "sqlite_encryption_at_rest",
+      "status": "FAIL",
+      "ms": 5,
+      "error": "Database is readable SQLite; SQLCipher/keying is not configured"
+    },
+    {
+      "name": "native_authorization_real_socket",
+      "status": "PASS",
+      "ms": 215,
+      "detail": {
+        "authorized": true,
+        "sessionConsumed": true
+      }
+    },
+    {
+      "name": "wire_has_no_plaintext_history_or_fake_runtime",
+      "status": "FAIL",
+      "ms": 0,
+      "error": "Captured 1 plaintext SYNC_INIT frame(s) containing shared history and hardcoded model-ready telemetry"
+    },
+    {
+      "name": "encrypted_native_query_roundtrip",
+      "status": "PASS",
+      "ms": 109,
+      "detail": {
+        "persistedResponse": true
+      }
+    },
+    {
+      "name": "replayed_invitation_denied",
+      "status": "PASS",
+      "ms": 110,
+      "detail": {
+        "denied": true
+      }
+    },
+    {
+      "name": "expired_and_invalid_invitation_denied",
+      "status": "PASS",
+      "ms": 219,
+      "detail": {
+        "denied": 2
+      }
+    },
+    {
+      "name": "paired_native_reconnect",
+      "status": "PASS",
+      "ms": 111,
+      "detail": {
+        "reconnected": true
+      }
+    },
+    {
+      "name": "revocation_denies_native_reconnect",
+      "status": "PASS",
+      "ms": 109,
+      "detail": {
+        "denied": true,
+        "dbStatus": "revoked"
+      }
+    },
+    {
+      "name": "model_retry",
+      "status": "SKIP",
+      "detail": "Already attempted twice; native allocation failure recorded in checks-before-hardening.json. No backend/model changes since."
+    },
+    {
+      "name": "remove_index_preserves_physical_sources",
+      "status": "PASS",
+      "ms": 4,
+      "detail": {
+        "sourceBytes": 59
+      }
+    },
+    {
+      "name": "database_integrity_and_restart_reopen",
+      "status": "PASS",
+      "ms": 16,
+      "detail": {
+        "integrity": "ok",
+        "chatRows": 3
+      }
+    },
+    {
+      "name": "performance_measurements",
+      "status": "INFO",
+      "detail": {
+        "mainRssMB": 122,
+        "appMetrics": [
+          {
+            "type": "Browser",
+            "cpuPercent": 0,
+            "workingSetKB": 124944
+          },
+          {
+            "type": "GPU",
+            "cpuPercent": 0,
+            "workingSetKB": 229772
+          },
+          {
+            "type": "Utility",
+            "cpuPercent": 0,
+            "workingSetKB": 51320
+          },
+          {
+            "type": "Tab",
+            "cpuPercent": 0,
+            "workingSetKB": 176756
+          }
+        ],
+        "webJS": [
+          {
+            "name": "designSystem-DvzX2iNj.js",
+            "bytes": 11085,
+            "gzipBytes": 3633
+          },
+          {
+            "name": "index-CCbkfla5.js",
+            "bytes": 224735,
+            "gzipBytes": 69934
+          },
+          {
+            "name": "main-Bo18RaJJ.js",
+            "bytes": 90844,
+            "gzipBytes": 22176
+          }
+        ],
+        "thirdPartyRequestsBlocked": 5
+      }
+    }
+  ]
+}

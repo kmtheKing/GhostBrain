@@ -1,8 +1,12 @@
 # 04 — Custom LLM & Embedding Tuning Pipeline (R&D)
 
-> **Project ID:** `P4-TUNING` · **Status:** R&D roadmap — starts after P1 Phase 1 golden-set exists · **Owner Lens:** Deep R&D
+> **Project ID:** `P4-TUNING` · **Status:** R&D roadmap / unstarted (0 lines in codebase) · **Owner Lens:** Deep R&D
 > **Depends on:** `P1` prompt contract (`[Sx]` citations), `P1` `ModelProvider` + `embedding_model_id` versioning
 > **Consumed by:** `P1` default model slot, `P3` clinical deployments (bundled GGUF)
+
+> [!NOTE]
+> **Implementation Status Note (Phase 1 & 2 Audit):**
+> Zero lines of implementation code exist in the repository for P4-TUNING (no fine-tuning scripts, Unsloth QLoRA configs, dataset synthesis generators, or LoRA merge pipelines). GhostBrain v0.1.x relies entirely on pre-quantized upstream GGUF models (e.g. Qwen2.5, Llama 3.2) downloaded directly to local storage.
 
 ---
 

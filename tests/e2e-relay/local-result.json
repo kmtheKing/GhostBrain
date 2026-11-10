@@ -1,0 +1,75 @@
+{
+  "scope": "LOCAL LOOPBACK only;  actual native RelayClient + BrowserRelayClient in Node WebCrypto; Electron and WorkerManager entrypoints adapted; no real UI rendering",
+  "date": "2026-11-05",
+  "checks": [
+    {
+      "name": "Handshake",
+      "status": "PASS",
+      "detail": "Fresh actual PBKDF2/HMAC native/browser proof in own isolated relay room"
+    },
+    {
+      "name": "History hydration",
+      "status": "PASS",
+      "detail": "Actual SQLite history delivered and decrypted"
+    },
+    {
+      "name": "Device record",
+      "status": "PASS",
+      "detail": "Native SQLite record only, no desktop UI"
+    },
+    {
+      "name": "Q&A Sync",
+      "status": "BLOCKED",
+      "detail": "vm.SourceTextModule is not a constructor"
+    },
+    {
+      "name": "Device Revocation",
+      "status": "PASS",
+      "detail": "Actual encrypted revoked command closed browser client and removed pairing"
+    },
+    {
+      "name": "Client pin removal",
+      "status": "PASS",
+      "detail": "Pair with a desktop code first."
+    },
+    {
+      "name": "Revoked reconnect denial",
+      "status": "PASS",
+      "detail": "Device access revoked; new pairing required"
+    },
+    {
+      "name": "Wire confidentiality",
+      "status": "PASS",
+      "detail": "Synthetic sentinels absent from every captured websocket application frame; SYNC_INIT hydration observed only after decryption"
+    }
+  ],
+  "metrics": {
+    "hostSocketConnectMs": 14.402000000000044,
+    "websocketPingRttMs": 2.2484000000000037,
+    "pairingMs": 415.9639,
+    "revokeToUnpairedMs": 24.662599999999998,
+    "renderDelayMs": null
+  },
+  "wire": {
+    "observedFrames": 15,
+    "types": [
+      "PING",
+      "PONG",
+      "HELLO",
+      "HELLO_ACK",
+      "DATA",
+      "ERROR"
+    ],
+    "plaintextHistorySeen": false,
+    "plaintextSyncInit": false,
+    "dataFrames": 4,
+    "allDataEncrypted": true
+  },
+  "sourcePreservation": {
+    "count": 108,
+    "unchanged": true
+  },
+  "cleanup": {
+    "tempDeleted": true
+  }
+}

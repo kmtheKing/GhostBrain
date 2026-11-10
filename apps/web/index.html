@@ -1,16 +1,152 @@
-<!doctype html>
-<html lang="en" class="dark">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>GhostBrain // The Private AI Second Brain (100% Local)</title>
-  <meta name="description" content="Cinematic luxury second brain. 100% local document search, private LLMs, and zero-knowledge remote sync.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-</head>
-<body class="bg-[#060608] text-[#f0ebe1] antialiased selection:bg-[#e5b364] selection:text-[#060608] overflow-x-hidden">
-  <div id="root"></div>
-  <script type="module" src="/src/main.tsx"></script>
-</body>
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-type="software">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#06070A" />
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="software" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+
+    <title>GhostBrain — Private Offline AI Workspace &amp; Local RAG Desktop App</title>
+    <meta
+      name="description"
+      content="The privacy-first AI that lives on your machine. Search, chat with, and edit .docx, .xlsx, and .pdf files 100% offline with cited sources, hardware auto-tuning, and Ed25519 air-gapped licensing."
+    />
+    <meta
+      name="keywords"
+      content="offline AI workspace, local RAG desktop app, private document AI, chat with local PDF DOCX XLSX, air-gapped AI software, local GGUF desktop app, GhostBrain"
+    />
+    <link rel="canonical" href="https://ghostbrain.kamalmoayed.workers.dev/" />
+
+    <!-- OpenGraph Metadata -->
+    <meta property="og:site_name" content="GhostBrain" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ghostbrain.kamalmoayed.workers.dev/" />
+    <meta
+      property="og:title"
+      content="GhostBrain — The Privacy-First AI That Lives On Your Machine"
+    />
+    <meta
+      property="og:description"
+      content="Zero Cloud. Zero Leaks. Instant Cited Answers. Hybrid local SQLite + USearch HNSW search, local GGUF inference, in-place .docx/.xlsx/.pdf editing, and Ed25519 offline licensing."
+    />
+    <meta
+      property="og:image"
+      content="https://ghostbrain.kamalmoayed.workers.dev/brand-icon.png"
+    />
+
+    <!-- Twitter Card Metadata -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="GhostBrain — Private Offline AI Workspace &amp; Local RAG Desktop App"
+    />
+    <meta
+      name="twitter:description"
+      content="Search, chat with, and edit .docx, .xlsx, and .pdf files 100% offline with clickable [S1] citations and hardware-aware auto-tuning."
+    />
+    <meta
+      name="twitter:image"
+      content="https://ghostbrain.kamalmoayed.workers.dev/brand-icon.png"
+    />
+
+    <!-- Brand Icons & Manifest -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/brand-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Typography: Space Grotesk (Display), Plus Jakarta Sans (UI), JetBrains Mono (Crypto/Code) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Structured Data: SoftwareApplication, Product Offers & FAQPage (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "GhostBrain",
+            "operatingSystem": "Windows 10, Windows 11, macOS, Linux",
+            "applicationCategory": "BusinessApplication",
+            "softwareVersion": "0.0.1",
+            "fileSize": "501.7MB",
+            "downloadUrl": "https://updates.ghostbrain.app/GhostBrain%20Setup%200.0.1.exe",
+            "description": "Privacy-first offline AI desktop workspace for hybrid local search, cited GGUF chat, and in-place .docx, .xlsx, and .pdf document editing.",
+            "offers": [
+              {
+                "@type": "Offer",
+                "name": "Free Starter",
+                "price": "0",
+                "priceCurrency": "USD",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "name": "Personal Pro (Annual)",
+                "price": "49.00",
+                "priceCurrency": "USD",
+                "availability": "https://schema.org/InStock",
+                "url": "https://checkout.dodopayments.com/buy/ghostbrain-pro?plan=personal"
+              },
+              {
+                "@type": "Offer",
+                "name": "Cloud+ (Monthly)",
+                "price": "4.00",
+                "priceCurrency": "USD",
+                "availability": "https://schema.org/InStock",
+                "url": "https://checkout.dodopayments.com/buy/ghostbrain-pro?plan=cloud_plus"
+              },
+              {
+                "@type": "Offer",
+                "name": "Clinic / Enterprise Air-Gap (Annual)",
+                "price": "199.00",
+                "priceCurrency": "USD",
+                "availability": "https://schema.org/InStock",
+                "url": "https://checkout.dodopayments.com/buy/ghostbrain-pro?plan=clinic"
+              }
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Does GhostBrain ever upload my documents, embeddings, or prompts to the cloud?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Never. In default Offline Mode, document parsing, BLAKE3 content hashing, ONNX Matryoshka embedding, SQLite FTS5 + USearch HNSW indexing, and GGUF LLM inference execute 100% locally on your machine with zero telemetry."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does offline license activation work without a license server check?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Dodo Payments checkout triggers an edge signer that issues a compact Ed25519-signed token (GB1.<payload>.<signature>). The GhostBrain desktop app verifies the signature locally via Node native crypto.verify() in 0.4ms with zero internet connection."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What happens if my laptop only has 4 GB or 8 GB of RAM?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "GhostBrain enforces a strict 2,048 MB OS RAM safety reserve before loading any model, selecting SEARCH_ONLY mode on 4 GB machines and worker-thread-isolated Llama-3.2-1B on 8 GB machines."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

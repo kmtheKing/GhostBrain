@@ -1,0 +1,12 @@
+[
+  {
+    "Algorithm": "SHA256",
+    "Hash": "B2FCE52172A0E7B9C940722F0F702B49811C84FF77CC14AF803D1FBEFF877C3B",
+    "Path": "D:\\My Projects\\GhostBrain\\assets\\logo.png"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "CC68AA63AF9BA09FE9D945A60877D4783ED1ACE23CAFB7376B5FB7365D5ED1B9",
+    "Path": "D:\\My Projects\\GhostBrain\\assets\\ghostbrain-horizontal-lockup.png"
+  }
+]

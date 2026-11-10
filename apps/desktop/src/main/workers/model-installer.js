@@ -1,9 +1,18 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import crypto from 'crypto';
+
+export function getR2ModelsBaseUrl() {
+  return (process.env.GHOSTBRAIN_R2_MODELS_URL || 'https://models.ghostbrain.app').replace(/\/+$/, '');
+}
+
+const DEFAULT_R2_BASE_URL = getR2ModelsBaseUrl();
 
 /**
- * Official GhostBrain HuggingFace GGUF Model Catalog
+ * Official GhostBrain GGUF Model Catalog
+ * Prioritizes Cloudflare R2 CDN (`GHOSTBRAIN_R2_MODELS_URL` || `https://models.ghostbrain.app`)
+ * with automatic fallback to official HuggingFace resolve URLs.
  */
 export const MODEL_CATALOG = {
   'Qwen2.5-3B-Instruct-Q4_K_M.gguf': {
@@ -15,7 +24,8 @@ export const MODEL_CATALOG = {
     sizeFormatted: '1.93 GB',
     hfRepo: 'Qwen/Qwen2.5-3B-Instruct-GGUF',
     hfFile: 'qwen2.5-3b-instruct-q4_k_m.gguf',
-    downloadUrl: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf',
+    downloadUrl: `${DEFAULT_R2_BASE_URL}/Qwen/Qwen2.5-3B-Instruct-GGUF/qwen2.5-3b-instruct-q4_k_m.gguf`,
+    fallbackDownloadUrl: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf',
     contextLength: 4096,
     quant: 'Q4_K_M',
     description: 'High-speed reasoning, coding, and instruction following with full GPU acceleration.'
@@ -29,10 +39,41 @@ export const MODEL_CATALOG = {
     sizeFormatted: '0.81 GB',
     hfRepo: 'bartowski/Llama-3.2-1B-Instruct-GGUF',
     hfFile: 'Llama-3.2-1B-Instruct-Q4_K_M.gguf',
-    downloadUrl: 'https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf',
+    downloadUrl: `${DEFAULT_R2_BASE_URL}/bartowski/Llama-3.2-1B-Instruct-GGUF/Llama-3.2-1B-Instruct-Q4_K_M.gguf`,
+    fallbackDownloadUrl: 'https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf',
     contextLength: 2048,
     quant: 'Q4_K_M',
     description: 'Ultra-lightweight multi-threaded CPU inference with minimal memory footprint.'
+  },
+  'qwen2.5-0.5b-instruct-q4_k_m.gguf': {
+    id: 'qwen2.5-0.5b-instruct-q4_k_m',
+    name: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
+    tier: 'STANDBY_LIGHT',
+    recommendedFor: 'Ultra-Fast Standby (< 1.0 GB Free RAM)',
+    sizeBytes: 491444224,
+    sizeFormatted: '468 MB',
+    hfRepo: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF',
+    hfFile: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
+    downloadUrl: `${DEFAULT_R2_BASE_URL}/Qwen/Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_k_m.gguf`,
+    fallbackDownloadUrl: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
+    contextLength: 2048,
+    quant: 'Q4_K_M',
+    description: 'Ultra-fast lightweight local model that runs effortlessly with minimal RAM.'
+  },
+  'Qwen3-0.6B-Q4_K_M.gguf': {
+    id: 'qwen3-0.6b-q4_k_m',
+    name: 'Qwen3-0.6B-Q4_K_M.gguf',
+    tier: 'STANDBY_LIGHT',
+    recommendedFor: 'Emergency Standby (< 2.0 GB Free RAM Headroom)',
+    sizeBytes: 416284672,
+    sizeFormatted: '397 MB',
+    hfRepo: 'Qwen/Qwen3-0.6B-GGUF',
+    hfFile: 'Qwen3-0.6B-Q4_K_M.gguf',
+    downloadUrl: `${DEFAULT_R2_BASE_URL}/Qwen/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q4_K_M.gguf`,
+    fallbackDownloadUrl: 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf',
+    contextLength: 1024,
+    quant: 'Q4_K_M',
+    description: 'Emergency lightweight standby model that preserves 2GB OS RAM headroom under heavy memory pressure.'
   },
   'nomic-ai/nomic-embed-text-v1.5': {
     id: 'nomic-embed-text-v1.5',
@@ -55,6 +96,7 @@ const activeDownloads = new Map();
  */
 export function getDefaultModelsDir() {
   if (process.env.GHOSTBRAIN_MODELS_DIR) return path.resolve(process.env.GHOSTBRAIN_MODELS_DIR);
+  if (process.env.GHOSTBRAIN_DATA_DIR) return path.join(path.resolve(process.env.GHOSTBRAIN_DATA_DIR), 'models');
   try {
     const electron = require('electron');
     if (electron?.app?.getPath) {
@@ -101,8 +143,9 @@ export function getModelCatalog(modelsDir = getDefaultModelsDir(), currentTier =
     }
 
     const isRecommended =
-      (currentTier === 'GPU_HIGH' && entry.name.includes('Qwen')) ||
-      ((currentTier === 'CPU_LITE' || currentTier === 'SEARCH_ONLY') && entry.name.includes('Llama'));
+      (currentTier === 'GPU_HIGH' && entry.name.includes('Qwen2.5')) ||
+      ((currentTier === 'CPU_LITE' || currentTier === 'SEARCH_ONLY') && entry.name.includes('Llama')) ||
+      (currentTier === 'STANDBY_LIGHT' && entry.name.includes('Qwen3-0.6B'));
 
     return {
       ...entry,
@@ -112,6 +155,7 @@ export function getModelCatalog(modelsDir = getDefaultModelsDir(), currentTier =
       hasPartial,
       partialSizeBytes,
       isRecommended,
+      isStandby: entry.tier === 'STANDBY_LIGHT',
       isDownloading: activeDownloads.has(entry.name)
     };
   });
@@ -128,10 +172,17 @@ export function getRecommendedModelForTier(tier = 'CPU_LITE') {
   if (tier === 'GPU_HIGH') {
     return MODEL_CATALOG['Qwen2.5-3B-Instruct-Q4_K_M.gguf'];
   }
+  if (tier === 'STANDBY_LIGHT') {
+    return MODEL_CATALOG['Qwen3-0.6B-Q4_K_M.gguf'];
+  }
   if (tier === 'SEARCH_ONLY') {
     return null;
   }
   return MODEL_CATALOG['Llama-3.2-1B-Instruct-Q4_K_M.gguf'];
+}
+
+export function getStandbyModel() {
+  return MODEL_CATALOG['Qwen3-0.6B-Q4_K_M.gguf'];
 }
 
 export const getRecommendedModel = getRecommendedModelForTier;
@@ -199,22 +250,43 @@ export async function downloadModel(modelName, onProgress, options = {}) {
   }
 
   try {
-    const res = await fetch(entry.downloadUrl, {
-      headers,
-      redirect: 'follow',
-      signal: controller.signal
-    });
+    const r2Base = getR2ModelsBaseUrl();
+    const candidateUrls = [
+      entry.hfRepo && entry.hfFile ? `${r2Base}/${entry.hfRepo}/${entry.hfFile}` : null,
+      `${r2Base}/${entry.name}`,
+      entry.downloadUrl,
+      entry.fallbackDownloadUrl
+    ].filter((u, idx, arr) => Boolean(u) && arr.indexOf(u) === idx);
 
-    if (!res.ok && res.status !== 206) {
-      // If range request was rejected (e.g. 416 Range Not Satisfiable), restart from 0
-      if (res.status === 416) {
-        existingBytes = 0;
-        try {
-          fs.unlinkSync(partPath);
-        } catch {}
-        return await downloadModel(modelName, onProgress, { ...options, modelsDir });
+    let res = null;
+    let lastHttpError = null;
+    for (const candidateUrl of candidateUrls) {
+      try {
+        const candidateRes = await fetch(candidateUrl, {
+          headers,
+          redirect: 'follow',
+          signal: controller.signal
+        });
+        if (candidateRes.status === 416) {
+          existingBytes = 0;
+          try {
+            fs.unlinkSync(partPath);
+          } catch {}
+          return await downloadModel(modelName, onProgress, { ...options, modelsDir });
+        }
+        if (candidateRes.ok || candidateRes.status === 206) {
+          res = candidateRes;
+          break;
+        }
+        lastHttpError = `HTTP ${candidateRes.status} ${candidateRes.statusText} (${candidateUrl})`;
+      } catch (fetchErr) {
+        if (controller.signal.aborted) throw fetchErr;
+        lastHttpError = `${fetchErr.message || String(fetchErr)} (${candidateUrl})`;
       }
-      throw new Error(`Failed to download ${modelName} from HuggingFace (HTTP ${res.status} ${res.statusText})`);
+    }
+
+    if (!res) {
+      throw new Error(`Failed to download ${modelName} from R2 CDN or HuggingFace fallback (${lastHttpError || 'unreachable'})`);
     }
 
     const isPartial = res.status === 206;
@@ -292,7 +364,32 @@ export async function downloadModel(modelName, onProgress, options = {}) {
     try { fs.readSync(handle, header, 0, 4, 0); } finally { fs.closeSync(handle); }
     if (header.toString('ascii') !== 'GGUF') throw new Error('Downloaded file has no GGUF header');
 
-    // Atomic rename .part -> .gguf
+    // Compute and verify SHA-256 digest
+    if (onProgress) {
+      onProgress({
+        status: 'verifying',
+        modelName,
+        percent: 99,
+        downloadedMB: Math.round(totalBytes / (1024 * 1024)),
+        totalMB: Math.round(totalBytes / (1024 * 1024)),
+        speedMBps: 0,
+        downloadedBytes: totalBytes,
+        totalBytes
+      });
+    }
+    const hash = crypto.createHash('sha256');
+    await new Promise((resolve, reject) => {
+      const stream = fs.createReadStream(partPath);
+      stream.on('data', (chunk) => hash.update(chunk));
+      stream.on('end', resolve);
+      stream.on('error', reject);
+    });
+    const computedSha256 = hash.digest('hex').toLowerCase();
+    const expectedSha256 = (options.expectedSha256 || entry.sha256 || '').toLowerCase();
+    if (expectedSha256 && computedSha256 !== expectedSha256) {
+      throw new Error(`SHA-256 checksum mismatch for ${modelName}: expected ${expectedSha256}, got ${computedSha256}`);
+    }
+
     if (fs.existsSync(finalPath)) {
       try {
         fs.unlinkSync(finalPath);
@@ -302,7 +399,6 @@ export async function downloadModel(modelName, onProgress, options = {}) {
 
     activeDownloads.delete(modelName);
 
-    // Final 100% progress notification
     if (onProgress) {
       onProgress({
         modelName,
@@ -319,7 +415,8 @@ export async function downloadModel(modelName, onProgress, options = {}) {
       success: true,
       modelName,
       path: finalPath,
-      sizeBytes: totalBytes
+      sizeBytes: totalBytes,
+      sha256: computedSha256
     };
   } catch (err) {
     activeDownloads.delete(modelName);
@@ -365,14 +462,55 @@ export function deleteModel(modelNameOrId, modelsDir = getDefaultModelsDir()) {
 
   const targetPath = path.join(modelsDir, resolvedFilename);
   const partPath = path.join(modelsDir, resolvedFilename + '.part');
+  if (!fs.existsSync(targetPath) && !fs.existsSync(partPath)) {
+    return {
+      success: true,
+      modelName: resolvedFilename,
+      freedBytes: 0,
+      alreadyRemoved: true
+    };
+  }
   let freedBytes = 0;
   let fileExisted = false;
 
+  const scheduleDeferredUnlink = (lockedPath, remaining = 5) => {
+    setTimeout(() => {
+      if (!fs.existsSync(lockedPath)) return;
+      try {
+        fs.unlinkSync(lockedPath);
+      } catch {
+        if (remaining > 1) scheduleDeferredUnlink(lockedPath, remaining - 1);
+      }
+    }, 80).unref?.();
+  };
+
+  const unlinkWithRetry = (filePath) => {
+    if (!fs.existsSync(filePath)) return true;
+    try {
+      fs.unlinkSync(filePath);
+      return true;
+    } catch (err) {
+      // Non-blocking fallback for transient Windows file handle locks: rename & deferred async unlink
+      try {
+        const tombstonePath = `${filePath}.deleting.${Date.now()}`;
+        fs.renameSync(filePath, tombstonePath);
+        scheduleDeferredUnlink(tombstonePath, 5);
+        return true;
+      } catch {
+        scheduleDeferredUnlink(filePath, 5);
+        console.warn(`[ModelInstaller] Deferred delete scheduled for ${filePath}:`, err.message);
+        return false;
+      }
+    }
+  };
+
   if (fs.existsSync(targetPath)) {
     try {
-      fileExisted = true;
-      freedBytes += fs.statSync(targetPath).size;
-      fs.unlinkSync(targetPath);
+      const sz = fs.statSync(targetPath).size;
+      if (unlinkWithRetry(targetPath)) {
+        fileExisted = true;
+        freedBytes += sz;
+      }
     } catch (err) {
       console.warn(`[ModelInstaller] Failed to delete ${targetPath}:`, err.message);
     }
@@ -380,9 +518,11 @@ export function deleteModel(modelNameOrId, modelsDir = getDefaultModelsDir()) {
 
   if (fs.existsSync(partPath)) {
     try {
-      fileExisted = true;
-      freedBytes += fs.statSync(partPath).size;
-      fs.unlinkSync(partPath);
+      const sz = fs.statSync(partPath).size;
+      if (unlinkWithRetry(partPath)) {
+        fileExisted = true;
+        freedBytes += sz;
+      }
     } catch {}
   }
 

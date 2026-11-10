@@ -1,0 +1,16 @@
+[
+  {
+    "original": "D:\\My Projects\\GhostBrain\\assets\\logo.png",
+    "build": "D:\\GhostBrain-Independent-Audit-20261026\\web-final\\assets\\logo-YPFZyaDq.png",
+    "originalSha256": "b2fce52172a0e7b9c940722f0f702b49811c84ff77cc14af803d1fbeff877c3b",
+    "buildSha256": "b2fce52172a0e7b9c940722f0f702b49811c84ff77cc14af803d1fbeff877c3b",
+    "equal": true
+  },
+  {
+    "original": "D:\\My Projects\\GhostBrain\\assets\\ghostbrain-horizontal-lockup.png",
+    "build": "D:\\GhostBrain-Independent-Audit-20261026\\web-final\\assets\\ghostbrain-horizontal-lockup-CbX4mg30.png",
+    "originalSha256": "cc68aa63af9ba09fe9d945a60877d4783ed1ace23cafb7376b5fb7365d5ed1b9",
+    "buildSha256": "cc68aa63af9ba09fe9d945a60877d4783ed1ace23cafb7376b5fb7365d5ed1b9",
+    "equal": true
+  }
+]

@@ -1,0 +1,32 @@
+vite v6.4.4 building SSR bundle for production...
+
+(!) outDir C:\Users\kamal\Documents\Codex\2026-10-25\c-users-kamal-gemini-config-skills\work\ux-v2-phase03\desktop-out\main is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+✓ 31 modules transformed.
+rendering chunks...
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase03/desktop-out/main/chunks/crypto-B9eDbSKy.js  23.61 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase03/desktop-out/main/workers/rag-worker.js      55.42 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase03/desktop-out/main/index.js                   94.67 kB
+✓ built in 603ms
+vite v6.4.4 building SSR bundle for production...
+
+(!) outDir C:\Users\kamal\Documents\Codex\2026-10-25\c-users-kamal-gemini-config-skills\work\ux-v2-phase03\desktop-out\preload is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+✓ 1 modules transformed.
+rendering chunks...
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase03/desktop-out/preload/index.cjs  6.90 kB
+✓ built in 24ms
+vite v6.4.4 building for production...
+transforming...
+✓ 1955 modules transformed.
+rendering chunks...
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase03/desktop-out/renderer/index.html                                          1.09 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase03/desktop-out/renderer/assets/logo-YPFZyaDq.png                          531.48 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase03/desktop-out/renderer/assets/ghostbrain-horizontal-lockup-CbX4mg30.png  548.85 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase03/desktop-out/renderer/assets/index-Ck6BAXX1.css                          75.61 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase03/desktop-out/renderer/assets/index-CYNQO58w.js                          842.72 kB
+✓ built in 3.93s

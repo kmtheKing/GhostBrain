@@ -1,4 +1,48 @@
 import os from 'os';
+import fs from 'fs';
+import path from 'path';
+
+/**
+ * Ensures Vulkan Loader on Windows specifically selects the discrete NVIDIA RTX ICD,
+ * completely hiding the 128 MB Intel UHD integrated graphics from node-llama-cpp enumeration.
+ */
+export function configureNvidiaVulkanDriver() {
+  if (process.platform !== 'win32') return {};
+  if (process.env.VK_ICD_FILENAMES && fs.existsSync(process.env.VK_ICD_FILENAMES)) {
+    const existing = {
+      VK_ICD_FILENAMES: process.env.VK_ICD_FILENAMES,
+      VK_DRIVER_FILES: process.env.VK_DRIVER_FILES || process.env.VK_ICD_FILENAMES,
+      VK_LOADER_DRIVERS_DISABLE: process.env.VK_LOADER_DRIVERS_DISABLE || '*igvk*,*intel*',
+      GGML_VK_VISIBLE_DEVICES: process.env.GGML_VK_VISIBLE_DEVICES || '0'
+    };
+    Object.assign(process.env, existing);
+    return existing;
+  }
+
+  const standardPath = 'C:\\Windows\\System32\\DriverStore\\FileRepository';
+  if (fs.existsSync(standardPath)) {
+    try {
+      const dirs = fs.readdirSync(standardPath);
+      for (const d of dirs) {
+        if (d.toLowerCase().startsWith('nv')) {
+          const candidate = path.join(standardPath, d, 'nv-vk64.json');
+          if (fs.existsSync(candidate)) {
+            const envObj = {
+              VK_ICD_FILENAMES: candidate,
+              VK_DRIVER_FILES: candidate,
+              VK_LOADER_DRIVERS_DISABLE: '*igvk*,*intel*',
+              GGML_VK_VISIBLE_DEVICES: '0'
+            };
+            Object.assign(process.env, envObj);
+            return envObj;
+          }
+        }
+      }
+    } catch {}
+  }
+  return {};
+}
+configureNvidiaVulkanDriver();
 
 /**
  * GhostBrain Silent 3-Tier Hardware Auto-Switcher Profiler
@@ -35,7 +79,7 @@ export async function detectGpuCapabilities(options = {}) {
         const vramMB = parseInt(memStr, 10);
         return {
           hasGpu: true,
-          backend: 'cuda',
+          backend: 'vulkan',
           vramMB: !isNaN(vramMB) ? vramMB : 4096,
           devices: [gpuName || 'NVIDIA GeForce RTX GPU']
         };
@@ -60,7 +104,7 @@ export async function detectGpuCapabilities(options = {}) {
             const vramMB = Math.round(vramBytes / (1024 * 1024));
             return {
               hasGpu: true,
-              backend: /nvidia|geforce/i.test(name) ? 'cuda' : 'vulkan',
+              backend: 'vulkan',
               vramMB: vramMB > 0 ? vramMB : 4096,
               devices: [name]
             };

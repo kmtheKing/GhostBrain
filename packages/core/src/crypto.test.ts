@@ -163,5 +163,22 @@ describe('Zero-Knowledge E2E Cryptographic Envelope', () => {
     const isInvalid = verifyPayload('TAMPERED_MESSAGE', signature, identity.ed25519PublicKey);
     expect(isInvalid).toBe(false);
   });
+
+  it('verifies AES-GCM authentication tag BEFORE checking counter/IV (Nonce-After-Tag oracle defense)', () => {
+    const key = new Uint8Array(32).fill(0x88);
+    const state = { lastCounter: 10 };
+
+    // Validly encrypted frame at counter=2 (which is <= lastCounter 10), BUT with a forged/corrupted tag
+    const validEnv = encryptEnvelope('oracle probe', key, 2, 'c2s');
+    const forgedEnv = {
+      ...validEnv,
+      tag: 'ffffffffffffffffffffffffffffffff'
+    };
+
+    // Because Nonce-After-Tag runs decipher.final() first, a forged packet with counter <= lastCounter
+    // MUST fail with 'Authentication tag verification failed' and NEVER leak 'Replay attack rejected'
+    expect(() => decryptEnvelope(forgedEnv, key, 'c2s', state)).toThrow(/Authentication tag verification failed/);
+    expect(state.lastCounter).toBe(10);
+  });
 });
 

@@ -133,4 +133,29 @@ describe('Sub-Agent 1: Directory Ingestion & Continuous SQLite Timeline Suite', 
     expect(totalRetained.count).toBe(2);
     db.close();
   });
+
+  it('strictly isolates getRecentChatHistory by conversation_id and prevents cross-conversation leakage (B1)', async () => {
+    const { getRecentChatHistory, classifySemanticIntent } = await import('../workers/rag-worker.js');
+    const db = createTestDb(dbPath);
+    const insertStmt = db.prepare(`
+      INSERT INTO chat_messages (id, conversation_id, role, content, thoughts, tool_calls, citations, is_archived, created_at)
+      VALUES (?, ?, ?, ?, null, null, null, 0, ?)
+    `);
+
+    insertStmt.run('m-alpha', 'conv-alpha', 'user', 'Secret project code is NIGHTFALL-77', 1700000100);
+    insertStmt.run('m-beta', 'conv-beta', 'user', 'What are my tasks today?', 1700000200);
+
+    const alphaHistory = getRecentChatHistory(db, 8, 'conv-alpha');
+    const betaHistory = getRecentChatHistory(db, 8, 'conv-beta');
+
+    expect(alphaHistory).toHaveLength(1);
+    expect(alphaHistory[0].content).toContain('NIGHTFALL-77');
+    expect(betaHistory).toHaveLength(1);
+    expect(betaHistory[0].content).not.toContain('NIGHTFALL-77');
+
+    // Verify greeting-prefixed workspace query routes to KNOWLEDGE_SEARCH (B7)
+    expect(classifySemanticIntent('Hello, what is the notice period in Policy_A.md?')).toBe('KNOWLEDGE_SEARCH');
+    expect(classifySemanticIntent('Hello there!')).toBe('CHIT_CHAT');
+    db.close();
+  });
 });

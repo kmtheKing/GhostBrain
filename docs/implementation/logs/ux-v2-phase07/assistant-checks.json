@@ -1,0 +1,213 @@
+[
+  {
+    "name": "real_bridge_no_node",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_settings_zoom125_General",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_settings_zoom125_Appearance",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_settings_zoom125_AI & Performance",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_settings_zoom125_Knowledge & Indexing",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_settings_zoom125_Devices & Connections",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_settings_zoom125_Privacy & Security",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_settings_zoom125_Advanced",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_settings_zoom125_General",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_settings_zoom125_Appearance",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_settings_zoom125_AI & Performance",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_settings_zoom125_Knowledge & Indexing",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_settings_zoom125_Devices & Connections",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_settings_zoom125_Privacy & Security",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_settings_zoom125_Advanced",
+    "status": "PASS"
+  },
+  {
+    "name": "empty_input_disabled",
+    "status": "PASS"
+  },
+  {
+    "name": "keyboard_multiline_and_real_search_stream",
+    "status": "PASS",
+    "detail": {
+      "rows": 2,
+      "sourceBytes": 78
+    }
+  },
+  {
+    "name": "real_citation_preview_and_focus_return",
+    "status": "PASS"
+  },
+  {
+    "name": "source_clears_on_devices_and_settings",
+    "status": "PASS"
+  },
+  {
+    "name": "source_missing_and_authorization_real_io",
+    "status": "PASS",
+    "detail": {
+      "originalOutsideUnchanged": true
+    }
+  },
+  {
+    "name": "history_survives_renderer_reload",
+    "status": "PASS"
+  },
+  {
+    "name": "sidebar_keyboard_and_input_shortcut_guard",
+    "status": "PASS"
+  },
+  {
+    "name": "dark_800_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 800,
+      "overflow": false,
+      "composerBottom": 648.0000228881836,
+      "streamBottom": 434.00001525878906,
+      "composerTop": 526.4000244140625,
+      "mainBottom": 692
+    }
+  },
+  {
+    "name": "dark_1280_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1280,
+      "overflow": false,
+      "composerBottom": 648.0000228881836,
+      "streamBottom": 432.00001525878906,
+      "composerTop": 526.4000244140625,
+      "mainBottom": 692
+    }
+  },
+  {
+    "name": "dark_1366_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1368,
+      "overflow": false,
+      "composerBottom": 696.0000228881836,
+      "streamBottom": 480.00001525878906,
+      "composerTop": 574.4000244140625,
+      "mainBottom": 740
+    }
+  },
+  {
+    "name": "dark_1920_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1920,
+      "overflow": false,
+      "composerBottom": 1008.0000305175781,
+      "streamBottom": 780.0000152587891,
+      "composerTop": 874.4000244140625,
+      "mainBottom": 1052
+    }
+  },
+  {
+    "name": "dark_zoom125",
+    "status": "PASS"
+  },
+  {
+    "name": "light_800_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 800,
+      "overflow": false,
+      "composerBottom": 648.0000228881836,
+      "streamBottom": 434.00001525878906,
+      "composerTop": 526.4000244140625,
+      "mainBottom": 692
+    }
+  },
+  {
+    "name": "light_1280_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1280,
+      "overflow": false,
+      "composerBottom": 648.0000228881836,
+      "streamBottom": 432.00001525878906,
+      "composerTop": 526.4000244140625,
+      "mainBottom": 692
+    }
+  },
+  {
+    "name": "light_1366_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1368,
+      "overflow": false,
+      "composerBottom": 696.0000228881836,
+      "streamBottom": 480.00001525878906,
+      "composerTop": 574.4000244140625,
+      "mainBottom": 740
+    }
+  },
+  {
+    "name": "light_1920_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1920,
+      "overflow": false,
+      "composerBottom": 1008.0000305175781,
+      "streamBottom": 780.0000152587891,
+      "composerTop": 874.4000244140625,
+      "mainBottom": 1052
+    }
+  },
+  {
+    "name": "light_zoom125",
+    "status": "PASS"
+  },
+  {
+    "name": "real_empty_index_response",
+    "status": "PASS"
+  },
+  {
+    "name": "clear_requires_confirmation_and_preserves_files",
+    "status": "PASS"
+  },
+  {
+    "name": "native_window_controls",
+    "status": "PASS"
+  }
+]

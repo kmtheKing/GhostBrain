@@ -1,0 +1,13 @@
+name = "ghostbrain-dodo-signer"
+main = "src/index.ts"
+compatibility_date = "2025-02-14"
+
+[vars]
+PERSONAL_PRODUCT_IDS = "prod_personal,pdt_personal,ghostbrain_personal"
+CLOUD_PLUS_PRODUCT_IDS = "prod_cloud_plus,pdt_cloud_plus,ghostbrain_cloud_plus"
+CLINIC_PRODUCT_IDS = "prod_clinic,pdt_clinic,ghostbrain_clinic"
+
+# Secrets to configure via `wrangler secret put`:
+# - DODO_WEBHOOK_SECRET
+# - ED25519_PRIVATE_KEY (Base64 PKCS#8 DER or PEM)
+

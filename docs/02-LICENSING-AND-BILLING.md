@@ -1,7 +1,14 @@
 # 02 — Commercial Pricing & Licensing System
 
-> **Project ID:** `P2-LICENSE` · **Status:** Spec locked, implementation after P1 Phase 2 · **Owner Lens:** Deep R&D
+> **Project ID:** `P2-LICENSE` · **Status:** Outdated / Revising to match codebase implementation · **Owner Lens:** Deep R&D
 > **Depends on:** `P1` Worker infra (`workers/`), `P1` `LicenseGate` interface · **Consumed by:** `P1` feature gates, `P3` Clinic activation
+
+> [!WARNING]
+> **Implementation Divergence Notes (Phase 1 & 2 Audit):**
+> 1. **Merchant of Record**: The live codebase uses **Dodo Payments** (`apps/dodo-signer/` and `apps/desktop/src/main/licensing.ts`), not Lemon Squeezy / Paddle / Stripe.
+> 2. **Token Format**: Validated tokens use the format `GB1.<base64url_payload>.<base64url_signature>` signed with Ed25519, rather than Crockford base32 strings (`GB-PERS-...`).
+> 3. **Free Starter Tier**: The codebase enforces an unlicensed default tier `FREE_STARTER` with a hardcoded 1-folder limit (`licensing.ts:assertCanAddWatchedFolder`), which was not specified in the original tier matrix.
+> 4. **Checkout URL**: The hardcoded checkout slug `https://checkout.dodopayments.com/buy/ghostbrain-pro` is currently returning HTTP 404 and is queued for remediation.
 
 ---
 
@@ -21,9 +28,10 @@
 
 | Tier | Key Prefix | Price | Billing Model | Entitlements |
 | :--- | :--- | :--- | :--- | :--- |
-| **GhostBrain Personal**<br>*(Annual Fallback License)* | `GB-PERS-` | **$49 / year** | Annual license + **Perpetual Fallback** | Full offline desktop app (Win/macOS/Linux), local hybrid RAG (Vector + FTS5), local LLM execution & private chat, 12 months of updates, **Limited Phone Access** (1 mobile device for local Wi-Fi querying; no cloud relay). If canceled, permanently keep last downloaded version for offline use (including local Wi-Fi phone access). |
-| **GhostBrain Cloud+**<br>*(Add-On Subscription)* | `GB-CLOUD-` | **$4 / mo**<br>*(or **$39 / yr**)* | Subscription (requires active Personal license) | **Encrypted Web Relay** (access home PC from anywhere, bypassing local Wi-Fi restriction), **Multi-Device Sync** (link up to 5 devices: work laptop, home PC, phone, tablet), **Always-on Web Clipper** (save URLs/notes remotely to sync when PC wakes up). Cloud features require active subscription (no fallback). If subscription lapses, remote access is disabled and user reverts to Personal tier's single-device local Wi-Fi limitation. |
-| **GhostBrain Clinic & Business**<br>*(Commercial Annual)* | `GB-CLINIC-` | **$199 / year** | Annual commercial license + **Core Fallback** | Legal commercial license for office & enterprise use. Includes all Personal features + **On-Premise LAN Host Mode** (multi-staff query via local Wi-Fi), **Role-Based Access Control (RBAC)** (restrict sensitive folders), **Immutable Compliance Audit Logs** (tamper-evident query tracking without exposing private data). Fallback applies to core app; compliance updates require active yearly license. |
+| **Free Starter**<br>*(Default Tier)* | None | **$0** | Free Starter / Evaluation | Full local hybrid RAG (Vector + FTS5), local LLM execution & private chat, single-device offline workstation. **Strict constraint:** Limited to **1 watched folder** (`assertCanAddWatchedFolder`). Adding a second folder prompts the user to upgrade to Personal Pro. |
+| **GhostBrain Personal**<br>*(Annual Fallback License)* | `GB-PERS-` / `GB1` | **$49 / year** | Annual license + **Perpetual Fallback** | Full offline desktop app (Win/macOS/Linux), local hybrid RAG, local LLM execution, **unlimited watched folders**, 12 months of updates, **Limited Phone Access** (1 mobile device for local Wi-Fi querying; no cloud relay). If canceled, permanently keep last downloaded version for offline use (including local Wi-Fi phone access). |
+| **GhostBrain Cloud+**<br>*(Add-On Subscription)* | `GB-CLOUD-` / `GB1` | **$4 / mo**<br>*(or **$39 / yr**)* | Subscription (requires active Personal license) | **Encrypted Web Relay** (access home PC from anywhere, bypassing local Wi-Fi restriction), **Multi-Device Sync** (link up to 5 devices: work laptop, home PC, phone, tablet), **Always-on Web Clipper** (save URLs/notes remotely to sync when PC wakes up). Cloud features require active subscription (no fallback). If subscription lapses, remote access is disabled and user reverts to Personal tier's single-device local Wi-Fi limitation. |
+| **GhostBrain Clinic & Business**<br>*(Commercial Annual)* | `GB-CLINIC-` / `GB1` | **$199 / year** | Annual commercial license + **Core Fallback** | Legal commercial license for office & enterprise use. Includes all Personal features + **On-Premise LAN Host Mode** (multi-staff query via local Wi-Fi), **Role-Based Access Control (RBAC)** (restrict sensitive folders), **Immutable Compliance Audit Logs** (tamper-evident query tracking without exposing private data). Fallback applies to core app; compliance updates require active yearly license. |
 
 ### 1.1 Feature Flags (embedded in license payload)
 
@@ -300,3 +308,120 @@ Refund / chargeback → `licenses.status='refunded'|'revoked'` → next heartbea
 - Offline keys can be shared; the activation cap + PRO server-side features carry enforcement.
 - No kernel drivers, no invasive DRM, no telemetry beyond heartbeat `{license_id, machine_hash, app_version}`.
 - Clinic tier value is support, compliance docs, and updates — not lock-in.
+
+---
+
+## 10. Development & Test Harness License Override
+
+To enable thorough testing of paid-tier entitlements (e.g., unlimited watched folders, multi-device relay pairing, LAN host mode) in local development and automated CI suites without purchasing a live merchant license, GhostBrain provides two safe, gated mechanisms:
+
+### 10.1 Environment-Flagged Dev Override
+
+Developers can bypass the default `FREE_STARTER` 1-folder cap by launching the application with either of the following environment variables:
+
+```bash
+# Option A: Fast-track to PERSONAL tier (unlimited folders)
+GHOSTBRAIN_DEV_LICENSE=1
+
+# Option B: Explicit tier override (PERSONAL, CLOUD_PLUS, CLINIC)
+GHOSTBRAIN_LICENSE_OVERRIDE=PERSONAL
+# or
+GHOSTBRAIN_LICENSE_OVERRIDE=CLOUD_PLUS
+# or
+GHOSTBRAIN_LICENSE_OVERRIDE=CLINIC
+```
+
+#### Security Guardrails (Strict Production Enclosure)
+To prevent unauthorized bypass in release builds:
+1. **Packaged Build Guard:** The desktop main process checks `app.isPackaged` (or `process.env.NODE_ENV === 'production'`). If the application is running from a signed/packaged NSIS installer or production bundle, `GHOSTBRAIN_DEV_LICENSE` and `GHOSTBRAIN_LICENSE_OVERRIDE` are **unconditionally ignored**.
+2. **Clear UI Indicator:** When active in development, `getActiveLicenseStatus()` marks `status: 'active'`, `effectiveTier: <OVERRIDE>`, and appends `[DEV OVERRIDE]` to UI telemetry headers to avoid confusion with cryptographic tokens.
+3. **No Database Contamination:** Dev overrides operate entirely in-memory and do NOT write fake keys or credentials into `schema_meta`.
+
+### 10.2 Cryptographic Test Key Generation (`GB1.<payload>.<sig>`)
+
+For automated E2E tests, IPC verification suites, and offline activation flow testing, developers and test harnesses can generate real, cryptographically valid tokens using Ed25519 signing:
+
+#### Token Structure
+Tokens follow the compact RFC 8410 format:
+```text
+GB1.<base64url(payload)>.<base64url(signature)>
+```
+Where `payload` is:
+```json
+{
+  "tier": "PERSONAL",
+  "exp": 1893456000,
+  "email": "dev-tester@ghostbrain.internal"
+}
+```
+And `signature` is 64 raw bytes:
+```text
+Ed25519.sign(Buffer.from("GB1." + payloadB64Url), devPrivateKey)
+```
+
+#### Generating Test Keypairs & Tokens via Node.js CLI
+Developers can generate a temporary dev keypair and signed token via Node.js:
+
+```javascript
+// scripts/generate-dev-license.mjs
+import crypto from 'crypto';
+
+// 1. Generate an ephemeral Ed25519 keypair
+const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519', {
+  publicKeyEncoding: { type: 'spki', format: 'der' },
+  privateKeyEncoding: { type: 'pkcs8', format: 'der' }
+});
+
+const pubKeyB64 = publicKey.toString('base64');
+const privKeyB64 = privateKey.toString('base64');
+
+// 2. Build payload (valid for 1 year)
+const payload = {
+  tier: 'PERSONAL', // or 'CLOUD_PLUS', 'CLINIC'
+  exp: Math.floor(Date.now() / 1000) + 365 * 86400,
+  email: 'developer@example.internal'
+};
+
+const payloadB64Url = Buffer.from(JSON.stringify(payload)).toString('base64url');
+const transcript = Buffer.from(`GB1.${payloadB64Url}`, 'utf-8');
+
+// 3. Sign transcript
+const sig = crypto.sign(null, transcript, crypto.createPrivateKey({
+  key: privateKey,
+  format: 'der',
+  type: 'pkcs8'
+}));
+const token = `GB1.${payloadB64Url}.${sig.toString('base64url')}`;
+
+console.log('--- GhostBrain Dev License Key ---');
+console.log('Token:', token);
+console.log('\nTo verify in test harness, set:');
+console.log(`GHOSTBRAIN_LICENSE_PUBLIC_KEY=${pubKeyB64}`);
+```
+
+#### Test Harness Integration
+In Vitest or test runners (`apps/desktop/src/main/licensing.test.ts`), use `signLicenseToken`:
+```typescript
+import { signLicenseToken, verifyLicenseToken } from './licensing';
+import crypto from 'crypto';
+
+// Setup mock keypair for test runner
+const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+process.env.GHOSTBRAIN_LICENSE_PUBLIC_KEY = publicKey
+  .export({ type: 'spki', format: 'der' })
+  .toString('base64');
+
+const token = signLicenseToken(
+  { tier: 'PERSONAL', exp: Math.floor(Date.now() / 1000) + 3600, email: 'test@example.com' },
+  privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64')
+);
+
+const result = verifyLicenseToken(token);
+expect(result.valid).toBe(true);
+expect(result.tier).toBe('PERSONAL');
+```
+
+#### Strict Repository Hygiene
+- **Never Commit Secrets:** Real private keys (production signing keys) exist strictly inside Cloudflare Worker secrets (`wrangler secret put ED25519_PRIVATE_KEY`) or hardware vaults.
+- **Git Exclusions:** Any generated `.env.local` or test key artifacts must match `.git/info/exclude` or `.gitignore`.
+- **Release Verification:** Release builds run an automated secret scanner to guarantee no developer private keys or test tokens are bundled within `apps/desktop/dist/`.

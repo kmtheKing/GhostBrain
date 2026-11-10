@@ -1,0 +1,38 @@
+[
+  {
+    "name": "bridge_real",
+    "pass": true
+  },
+  {
+    "name": "no_model_setup_state",
+    "pass": true
+  },
+  {
+    "name": "indexed_state_truthful",
+    "pass": true
+  },
+  {
+    "name": "suggestions_disabled_without_model",
+    "pass": true
+  },
+  {
+    "name": "empty_input_disabled",
+    "pass": true
+  },
+  {
+    "name": "empty_submit_no_message",
+    "pass": true
+  },
+  {
+    "name": "history_real_reload",
+    "pass": true
+  },
+  {
+    "name": "composer_keyboard_semantics",
+    "pass": true
+  },
+  {
+    "name": "sqlite_integrity",
+    "pass": true
+  }
+]

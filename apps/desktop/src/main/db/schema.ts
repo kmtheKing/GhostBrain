@@ -147,6 +147,13 @@ CREATE TABLE IF NOT EXISTS vector_embeddings (
   created_at   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_vec_doc_path ON vector_embeddings(doc_path);
+
+CREATE TABLE IF NOT EXISTS user_memory_nodes (
+  id         INTEGER PRIMARY KEY,
+  fact       TEXT,
+  confidence REAL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 `;
 
 // Versioned migration: the worker owns regular FTS rows transactionally with chunks.

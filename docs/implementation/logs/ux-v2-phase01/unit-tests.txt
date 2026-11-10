@@ -1,0 +1,26 @@
+
+ RUN  v3.2.7 D:/My Projects/GhostBrain
+
+ ✓ apps/desktop/src/main/relay-pairing.test.ts (4 tests) 422ms
+ ✓ apps/desktop/src/main/db/chat-timeline.test.ts (3 tests) 238ms
+ ✓ apps/desktop/src/main/workers/rag-foundation.test.ts (5 tests) 1338ms
+   ✓ GhostBrain Master RAG Foundation End-to-End Suite > translates heterogeneous documents to canonical Markdown with metadata comments  1191ms
+ ✓ apps/desktop/src/main/workers/assistant-brain.test.ts (10 tests) 82ms
+ ✓ apps/desktop/src/main/workers/fallback-installer.test.ts (3 tests) 49ms
+ ✓ apps/relay/src/relay.test.ts (3 tests) 23ms
+ ✓ apps/desktop/src/main/workers/model-installer.test.ts (5 tests) 21ms
+ ✓ packages/core/src/crypto.test.ts (13 tests) 14ms
+ ✓ packages/core/src/parser.test.ts (3 tests) 15ms
+(node:12800) [DEP0187] DeprecationWarning: Passing invalid argument types to fs.existsSync is deprecated
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ✓ apps/desktop/src/main/workers/hardware-profiler.test.ts (5 tests) 13ms
+ ✓ packages/core/src/chunker.test.ts (6 tests) 8ms
+ ✓ packages/core/src/rrf.test.ts (2 tests) 4ms
+ ✓ packages/core/src/prompt.test.ts (5 tests) 4ms
+ ✓ packages/core/src/sanitizer.test.ts (3 tests) 3ms
+
+ Test Files  14 passed (14)
+      Tests  70 passed (70)
+   Start at  18:45:23
+   Duration  11.14s (transform 1.11s, setup 0ms, collect 2.56s, tests 2.23s, environment 2ms, prepare 3.16s)
+

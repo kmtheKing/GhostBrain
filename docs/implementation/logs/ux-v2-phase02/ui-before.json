@@ -1,0 +1,42 @@
+[
+  {
+    "Algorithm": "SHA256",
+    "Hash": "1F04434FD887191455941E866639DE58A15596CA4BFD95527BD60A303E0798E3",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Brand.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "9412D5BA2AECFC9C70223E5B8C5B8FF3AA5231321FDE120E64950DBB9869F361",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Button.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "7D9BED9C29EE0FDF2D20C93952A35D1E8CA4BA7109DC7C3539240576460542A6",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Feedback.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "EF7849B4419A66A3DE7FEF68EAA5822C9D06F6BB343C2ED09DCAA25624872A58",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Fields.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "BAF38A69846FC9373E40CCF5B2F8FB5F859C706F140066DF6FEFA155AD8FE468",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\index.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "2DC50F301AD7ABCC50DE68872B2555C0B5897046BB45891A8605E529822F3BFF",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Navigation.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "7F2486FB6DDCE3445CAC6B4ABD4DB2FD5D749AE15651C4B92FEF5B7A5BD8E211",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Overlays.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "64D462709B2C89DAC6BA67AE6E7C50F64922D3AF6827E9E0F8429ADB951D7E95",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\tokens.css"
+  }
+]

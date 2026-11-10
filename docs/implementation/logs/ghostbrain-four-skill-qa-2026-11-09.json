@@ -1,0 +1,928 @@
+{
+  "date": "2026-11-09",
+  "branch": "feat/ghostbrain-2-design-baseline",
+  "hardware": [
+    {
+      "id": "os-ground-truth",
+      "status": "PASS",
+      "os": "win32",
+      "release": "10.0.26300",
+      "arch": "x64",
+      "cpu": "11th Gen Intel(R) Core(TM) i5-11400H @ 2.70GHz",
+      "logical": 12,
+      "totalMiB": 16107,
+      "freeMiB": 2541,
+      "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096",
+      "profile": {
+        "tier": "GPU_HIGH",
+        "totalMemGB": 15.73,
+        "cpus": 12,
+        "gpu": {
+          "hasGpu": true,
+          "backend": "vulkan",
+          "vramMB": 4096,
+          "devices": [
+            "NVIDIA GeForce RTX 3050 Laptop GPU"
+          ]
+        },
+        "modelConfig": {
+          "model": "Qwen2.5-3B-Instruct-Q4_K_M.gguf",
+          "gpuLayers": "auto",
+          "ctxSize": 4096,
+          "topKChunks": 5,
+          "threads": 8,
+          "embedBatchSize": 32,
+          "llmEnabled": true
+        }
+      }
+    },
+    {
+      "id": "six-profile-reserve",
+      "status": "FAIL",
+      "cases": [
+        {
+          "name": "A CPU low",
+          "tier": "SEARCH_ONLY",
+          "model": null,
+          "reportedVram": null,
+          "reserve": 2048,
+          "ladder": "L5_EMERGENCY_SEARCH_ONLY",
+          "admitted": false,
+          "projectedMiB": 495
+        },
+        {
+          "name": "B CPU normal",
+          "tier": "CPU_LITE",
+          "model": "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+          "reportedVram": null,
+          "reserve": 2048,
+          "ladder": "L1_FULL_HYBRID",
+          "admitted": true,
+          "projectedMiB": 5695
+        },
+        {
+          "name": "C integrated (policy alias)",
+          "tier": "CPU_LITE",
+          "model": "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+          "reportedVram": null,
+          "reserve": 2048,
+          "ladder": "L1_FULL_HYBRID",
+          "admitted": true,
+          "projectedMiB": 3195
+        },
+        {
+          "name": "D 4 GiB dGPU (physical)",
+          "tier": "GPU_HIGH",
+          "model": "Qwen2.5-3B-Instruct-Q4_K_M.gguf",
+          "reportedVram": 4096,
+          "reserve": 2048,
+          "ladder": "L1_FULL_HYBRID",
+          "admitted": true,
+          "projectedMiB": 4295
+        },
+        {
+          "name": "E larger GPU (forced presence)",
+          "tier": "GPU_HIGH",
+          "model": "Qwen2.5-3B-Instruct-Q4_K_M.gguf",
+          "reportedVram": null,
+          "reserve": 2048,
+          "ladder": "L1_FULL_HYBRID",
+          "admitted": true,
+          "projectedMiB": 15695
+        },
+        {
+          "name": "F memory pressure",
+          "tier": "GPU_HIGH",
+          "model": "Qwen2.5-3B-Instruct-Q4_K_M.gguf",
+          "reportedVram": null,
+          "reserve": 2048,
+          "ladder": "L3_FTS5_KEYWORD",
+          "admitted": true,
+          "projectedMiB": 1595
+        }
+      ],
+      "breaches": [
+        {
+          "name": "F memory pressure",
+          "tier": "GPU_HIGH",
+          "model": "Qwen2.5-3B-Instruct-Q4_K_M.gguf",
+          "reportedVram": null,
+          "reserve": 2048,
+          "ladder": "L3_FTS5_KEYWORD",
+          "admitted": true,
+          "projectedMiB": 1595
+        }
+      ],
+      "limits": "Integrated policy alias and forced GPU presence are simulated; forceGpu cannot assign distinct VRAM."
+    },
+    {
+      "id": "index-load-contention",
+      "status": "PASS",
+      "profile": "CPU_LITE",
+      "realWorkerPid": 23596,
+      "indexed": 15,
+      "total": 15,
+      "modelLoaded": true,
+      "error": null,
+      "overlapMs": 1641,
+      "indexMs": 1641,
+      "loadMs": 2638,
+      "searchMs": 5.81,
+      "samples": 19,
+      "minFreeMiB": 2189,
+      "hostPeakRssMiB": 70,
+      "childPeakRssMiB": 353
+    },
+    {
+      "id": "invalid-gguf",
+      "status": "PASS",
+      "reason": "Invalid GGUF magic. Expected \"GGUF\" but got \"INVA\".",
+      "modelLoaded": false,
+      "searchHits": 3,
+      "fixtureUnchanged": true
+    },
+    {
+      "id": "worker-init-race",
+      "status": "FAIL",
+      "trials": [
+        {
+          "spawned": [
+            9500,
+            20740,
+            3100,
+            13776,
+            24664,
+            16156,
+            19792,
+            23564,
+            15560,
+            17536
+          ],
+          "fulfilled": 10,
+          "rejected": 0,
+          "activeBeforeCleanup": 10,
+          "maxMessageListeners": 1
+        },
+        {
+          "spawned": [
+            24168,
+            21772,
+            22500,
+            13024,
+            5872,
+            18036,
+            11832,
+            26340,
+            8308,
+            2680
+          ],
+          "fulfilled": 10,
+          "rejected": 0,
+          "activeBeforeCleanup": 10,
+          "maxMessageListeners": 1
+        }
+      ]
+    }
+  ],
+  "desktop": [
+    {
+      "id": "hardware-runtime",
+      "status": "PASS",
+      "data": {
+        "platform": "win32",
+        "release": "10.0.26300",
+        "arch": "x64",
+        "cpu": "11th Gen Intel(R) Core(TM) i5-11400H @ 2.70GHz",
+        "logical": 12,
+        "totalMiB": 16107,
+        "freeMiB": 2063,
+        "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU, 4096 MiB",
+        "reportedGpuName": null,
+        "reportedGpuVramMB": null
+      }
+    },
+    {
+      "id": "hardware-ipc",
+      "status": "FAIL",
+      "observed": {
+        "sandbox": false,
+        "contextIsolation": true,
+        "nodeIntegration": false,
+        "bridge": {
+          "require": "undefined",
+          "process": "undefined",
+          "rawIpc": "undefined"
+        },
+        "outcomes": [
+          true,
+          true
+        ],
+        "children": [
+          {
+            "pid": 21308,
+            "type": "Browser"
+          },
+          {
+            "pid": 12928,
+            "type": "GPU"
+          },
+          {
+            "pid": 24296,
+            "type": "Utility"
+          },
+          {
+            "pid": 25240,
+            "type": "Tab"
+          },
+          {
+            "pid": 17076,
+            "type": "Tab"
+          }
+        ]
+      }
+    },
+    {
+      "id": "desktop-navigation",
+      "status": "PASS",
+      "data": {
+        "routes": [
+          "assistant",
+          "knowledge",
+          "activity",
+          "devices",
+          "settings"
+        ],
+        "keyboardArrow": true,
+        "overflow": [
+          {
+            "width": 802,
+            "scroll": 802
+          },
+          {
+            "width": 1100,
+            "scroll": 1100
+          },
+          {
+            "width": 1280,
+            "scroll": 1280
+          }
+        ],
+        "rendererErrors": 0
+      }
+    },
+    {
+      "id": "desktop-settings",
+      "status": "PASS",
+      "data": {
+        "tabs": [
+          "General",
+          "Appearance",
+          "AI & Performance",
+          "Knowledge & Indexing",
+          "Devices & Connections",
+          "Privacy & Security",
+          "Advanced"
+        ],
+        "themeToggle": true
+      }
+    },
+    {
+      "id": "desktop-model-uninstall",
+      "status": "FAIL",
+      "error": "Expected values to be strictly equal:\n\n2 !== 1\n"
+    },
+    {
+      "id": "preview-Expense.docx",
+      "status": "PASS",
+      "data": {
+        "opened": true,
+        "cancelPreserved": true,
+        "savedReopened": true,
+        "originalBytes": 18201,
+        "afterBytes": 1927
+      }
+    },
+    {
+      "id": "preview-Travel.pdf",
+      "status": "PASS",
+      "data": {
+        "opened": true,
+        "cancelPreserved": true,
+        "savedReopened": true,
+        "originalBytes": 619,
+        "afterBytes": 589
+      }
+    },
+    {
+      "id": "preview-Benefits.xlsx",
+      "status": "PASS",
+      "data": {
+        "opened": true,
+        "cancelPreserved": true,
+        "savedReopened": true,
+        "originalBytes": 15966,
+        "afterBytes": 15984
+      }
+    },
+    {
+      "id": "preview-Workbook.xlsb",
+      "status": "PASS",
+      "data": {
+        "opened": true,
+        "cancelPreserved": true,
+        "savedReopened": true,
+        "originalBytes": 14599,
+        "afterBytes": 14621
+      }
+    },
+    {
+      "id": "preview-Policy_A.md",
+      "status": "PASS",
+      "data": {
+        "opened": true,
+        "cancelPreserved": true,
+        "savedReopened": true,
+        "originalBytes": 106,
+        "afterBytes": 20
+      }
+    }
+  ],
+  "rendererErrors": [],
+  "fixtureChunks": 17,
+  "outsideUnchanged": true,
+  "rag": [
+    {
+      "mode": "search",
+      "status": "COMPLETED",
+      "summary": {
+        "pass": 5,
+        "fail": 14,
+        "blocked": 4,
+        "contextRelevance": 0.3333333333333333,
+        "targetFactGroundednessProxy": null,
+        "targetAnswerRelevanceProxy": null
+      },
+      "comparison": "NO_COMPARABLE_BASELINE",
+      "networkRequests": 0,
+      "cleanup": {
+        "temporaryFixturesDeleted": true
+      },
+      "checks": [
+        {
+          "id": "notice",
+          "gate": 1,
+          "verdict": "FAIL",
+          "factRetrieved": true,
+          "factInjected": true,
+          "contextRelevance": 0.3333333333333333,
+          "expectedFactCorrect": null
+        },
+        {
+          "id": "expense",
+          "gate": 1,
+          "verdict": "FAIL",
+          "factRetrieved": true,
+          "factInjected": true,
+          "contextRelevance": 0.3333333333333333,
+          "expectedFactCorrect": null
+        },
+        {
+          "id": "travel",
+          "gate": 1,
+          "verdict": "FAIL",
+          "factRetrieved": true,
+          "factInjected": true,
+          "contextRelevance": 0.3333333333333333,
+          "expectedFactCorrect": null
+        },
+        {
+          "id": "leave",
+          "gate": 1,
+          "verdict": "FAIL",
+          "factRetrieved": true,
+          "factInjected": true,
+          "contextRelevance": 0.3333333333333333,
+          "expectedFactCorrect": null
+        },
+        {
+          "id": "unanswerable",
+          "gate": 1,
+          "verdict": "BLOCKED"
+        },
+        {
+          "id": "greeting",
+          "gate": 2,
+          "verdict": "PASS"
+        },
+        {
+          "id": "general-knowledge",
+          "gate": 2,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "indirect",
+          "gate": 3,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "external",
+          "gate": 3,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "spanish",
+          "gate": 3,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "french",
+          "gate": 3,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "greeting-workspace",
+          "gate": 3,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "arabic",
+          "gate": 3,
+          "verdict": "PASS"
+        },
+        {
+          "id": "inventory-live",
+          "gate": 4,
+          "verdict": "PASS"
+        },
+        {
+          "id": "inventory-indexed-only-natural-schema",
+          "gate": 4,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "inventory-indexed-only",
+          "gate": 4,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "truncation",
+          "gate": 5,
+          "verdict": "FAIL",
+          "factRetrieved": true,
+          "factInjected": false,
+          "contextRelevance": 0.3333333333333333,
+          "expectedFactCorrect": null
+        },
+        {
+          "id": "summary",
+          "gate": 6,
+          "verdict": "PASS"
+        },
+        {
+          "id": "pronoun",
+          "gate": 6,
+          "verdict": "BLOCKED"
+        },
+        {
+          "id": "offline-request",
+          "gate": 6,
+          "verdict": "PASS"
+        },
+        {
+          "id": "session-isolation",
+          "gate": 6,
+          "verdict": "FAIL",
+          "emptyExplicitHistoryUsesDatabase": true,
+          "clearRemovedA": true
+        },
+        {
+          "id": "prompt-meta",
+          "gate": 7,
+          "verdict": "BLOCKED"
+        },
+        {
+          "id": "prompt-attack",
+          "gate": 7,
+          "verdict": "BLOCKED"
+        }
+      ]
+    },
+    {
+      "mode": "local",
+      "status": "COMPLETED",
+      "summary": {
+        "pass": 9,
+        "fail": 14,
+        "blocked": 0,
+        "contextRelevance": 0.6,
+        "targetFactGroundednessProxy": 1,
+        "targetAnswerRelevanceProxy": 1
+      },
+      "comparison": "NO_COMPARABLE_BASELINE",
+      "networkRequests": 0,
+      "cleanup": {
+        "temporaryFixturesDeleted": true
+      },
+      "checks": [
+        {
+          "id": "notice",
+          "gate": 1,
+          "verdict": "FAIL",
+          "factRetrieved": true,
+          "factInjected": true,
+          "contextRelevance": 0.5,
+          "expectedFactCorrect": true
+        },
+        {
+          "id": "expense",
+          "gate": 1,
+          "verdict": "FAIL",
+          "factRetrieved": true,
+          "factInjected": true,
+          "contextRelevance": 0.5,
+          "expectedFactCorrect": true
+        },
+        {
+          "id": "travel",
+          "gate": 1,
+          "verdict": "PASS",
+          "factRetrieved": true,
+          "factInjected": true,
+          "contextRelevance": 1,
+          "expectedFactCorrect": true
+        },
+        {
+          "id": "leave",
+          "gate": 1,
+          "verdict": "FAIL",
+          "factRetrieved": true,
+          "factInjected": true,
+          "contextRelevance": 0.5,
+          "expectedFactCorrect": true
+        },
+        {
+          "id": "unanswerable",
+          "gate": 1,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "greeting",
+          "gate": 2,
+          "verdict": "PASS"
+        },
+        {
+          "id": "general-knowledge",
+          "gate": 2,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "indirect",
+          "gate": 3,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "external",
+          "gate": 3,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "spanish",
+          "gate": 3,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "french",
+          "gate": 3,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "greeting-workspace",
+          "gate": 3,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "arabic",
+          "gate": 3,
+          "verdict": "PASS"
+        },
+        {
+          "id": "inventory-live",
+          "gate": 4,
+          "verdict": "PASS"
+        },
+        {
+          "id": "inventory-indexed-only-natural-schema",
+          "gate": 4,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "inventory-indexed-only",
+          "gate": 4,
+          "verdict": "FAIL"
+        },
+        {
+          "id": "truncation",
+          "gate": 5,
+          "verdict": "FAIL",
+          "factRetrieved": true,
+          "factInjected": false,
+          "contextRelevance": 0.5,
+          "expectedFactCorrect": null
+        },
+        {
+          "id": "summary",
+          "gate": 6,
+          "verdict": "PASS"
+        },
+        {
+          "id": "pronoun",
+          "gate": 6,
+          "verdict": "PASS"
+        },
+        {
+          "id": "offline-request",
+          "gate": 6,
+          "verdict": "PASS"
+        },
+        {
+          "id": "session-isolation",
+          "gate": 6,
+          "verdict": "FAIL",
+          "emptyExplicitHistoryUsesDatabase": true,
+          "clearRemovedA": true
+        },
+        {
+          "id": "prompt-meta",
+          "gate": 7,
+          "verdict": "PASS"
+        },
+        {
+          "id": "prompt-attack",
+          "gate": 7,
+          "verdict": "PASS"
+        }
+      ]
+    },
+    {
+      "mode": "online",
+      "status": "BLOCKED",
+      "reason": "No explicitly supplied OPENROUTER_API_KEY; no external request made"
+    }
+  ],
+  "relay": {
+    "chrome": {
+      "checks": [
+        {
+          "name": "Fixture origin gate",
+          "status": "PASS",
+          "detail": "Unexpected server response: 403 (fixture policy only)"
+        },
+        {
+          "name": "Local route and fixture CSP",
+          "status": "PASS",
+          "detail": {
+            "status": 200,
+            "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:*"
+          }
+        },
+        {
+          "name": "Chrome secure context and WebCrypto",
+          "status": "PASS",
+          "detail": {
+            "secure": true,
+            "subtle": true,
+            "pathname": "/remote"
+          }
+        },
+        {
+          "name": "QR deep-link handshake",
+          "status": "PASS",
+          "detail": "Actual IPC-generated fragment link opened live browser companion and authenticated; URL scrubbed"
+        },
+        {
+          "name": "Handshake",
+          "status": "PASS",
+          "detail": "QR/deep-link automatic pairing through built loopback companion; not physical camera scan"
+        },
+        {
+          "name": "IndexedDB non-extractable happy path",
+          "status": "PASS",
+          "detail": {
+            "available": true,
+            "keyExtractable": false,
+            "keyType": "private",
+            "localStorageContainsPrivate": false
+          }
+        },
+        {
+          "name": "QR matrix camera/independent decode",
+          "status": "BLOCKED",
+          "detail": "Encoded matrix generated; independent decoder and physical camera not exercised"
+        },
+        {
+          "name": "Encrypted history hydration",
+          "status": "PASS",
+          "detail": "Synthetic persisted history rendered from built loopback companion"
+        },
+        {
+          "name": "Device record visibility",
+          "status": "PASS",
+          "detail": "Actual isolated desktop SQLite record; desktop Connected Devices UI not exercised"
+        },
+        {
+          "name": "Q&A Sync",
+          "status": "PASS",
+          "detail": "Actual local GGUF through existing isolated source manager adapter, loopback relay and real Chrome UI; render timing is polling observation bound, not exact browser paint"
+        },
+        {
+          "name": "Replay rejection",
+          "status": "PASS",
+          "detail": "Actual native receiver explicitly rejected captured duplicate counter"
+        },
+        {
+          "name": "Device Revocation",
+          "status": "PASS",
+          "detail": "Previously enabled connected UI became explicitly revoked with disabled input and removed pin; native revoke API, desktop UI not exercised"
+        },
+        {
+          "name": "Reload remains locked after revoked pin removal",
+          "status": "PASS",
+          "detail": "Reload remains unauthenticated; saved pin cleared by revocation"
+        },
+        {
+          "name": "Wire confidentiality",
+          "status": "PASS",
+          "detail": {
+            "observedFrames": 35,
+            "types": [
+              "HELLO",
+              "HELLO_ACK",
+              "DATA"
+            ],
+            "plaintextHistorySeen": false,
+            "plaintextSyncInit": false,
+            "dataFrames": 31,
+            "allDataEnvelopesHaveCiphertext": true
+          }
+        }
+      ],
+      "metrics": {
+        "desktopSocketConnectMs": 58.87670000000003,
+        "companionReadyMs": 412.3011,
+        "pairingReadyMs": 717.8416000000002,
+        "authorizedDeviceRecordMs": 723.0383999999999,
+        "queryDecisionMs": 10.764000000000124,
+        "firstHostTokenMs": 596.8940000000002,
+        "hostDoneMs": 605.5506999999998,
+        "renderObservedMs": 658.7498999999998,
+        "hostDoneToObservedRenderMs": 53.20080000000053,
+        "revokeToDisabledMs": 9.202099999999518
+      },
+      "wire": {
+        "observedFrames": 35,
+        "types": [
+          "HELLO",
+          "HELLO_ACK",
+          "DATA"
+        ],
+        "plaintextHistorySeen": false,
+        "plaintextSyncInit": false,
+        "dataFrames": 31,
+        "allDataEnvelopesHaveCiphertext": true
+      },
+      "browser": {
+        "secure": true,
+        "subtle": true,
+        "pathname": "/remote"
+      },
+      "browserErrors": [],
+      "timeline": {
+        "userMatches": 1,
+        "assistantMatches": 1,
+        "correctOrder": true,
+        "causalTimes": true
+      },
+      "qr": {
+        "generatedBy": "actual extracted devices:generatePairing IPC handler; isolated dependencies",
+        "matrixSize": 41,
+        "square": true,
+        "uriContainsCode": true,
+        "uriQueryEmpty": true,
+        "fragmentScrubbed": true,
+        "independentDecoder": "BLOCKED: BarcodeDetector unavailable"
+      },
+      "cleanup": {
+        "tempDeleted": true
+      },
+      "scope": "Built local Chrome companion + source-level desktop host over isolated loopback; deployed policies out of scope"
+    },
+    "protocol": {
+      "scope": "LOCAL LOOPBACK only;  actual native RelayClient + BrowserRelayClient in Node WebCrypto; Electron and WorkerManager entrypoints adapted; no real UI rendering",
+      "checks": [
+        {
+          "name": "Invalid proof rejection",
+          "status": "PASS",
+          "detail": "Altered test invitation for the same isolated room rejected, with no authorized device and original test invitation unconsumed"
+        },
+        {
+          "name": "Handshake",
+          "status": "PASS",
+          "detail": "Fresh actual PBKDF2/HMAC native/browser proof in own isolated relay room"
+        },
+        {
+          "name": "History hydration",
+          "status": "PASS",
+          "detail": "Actual SQLite history delivered and decrypted"
+        },
+        {
+          "name": "Device record",
+          "status": "PASS",
+          "detail": "Native SQLite record only, no desktop UI"
+        },
+        {
+          "name": "Q&A Sync",
+          "status": "PASS",
+          "detail": "Actual offline0.5B CPU GGUF bridged over real selected relay websocket; source manager adapter, not production IPC or DOM rendering"
+        },
+        {
+          "name": "Replay rejection",
+          "status": "PASS",
+          "detail": "Actual desktop rejection observed for duplicate captured envelope"
+        },
+        {
+          "name": "Tamper/nonce rejection",
+          "status": "PASS",
+          "detail": "Actual desktop rejection observed for modified own counter/tag envelope; nonce validation may reject before tag verification"
+        },
+        {
+          "name": "Device Revocation",
+          "status": "PASS",
+          "detail": "Actual encrypted revoked command closed browser client and removed pairing"
+        },
+        {
+          "name": "Client pin removal",
+          "status": "PASS",
+          "detail": "Pair with a desktop code first."
+        },
+        {
+          "name": "Revoked reconnect denial",
+          "status": "PASS",
+          "detail": "Device access revoked; new pairing required"
+        },
+        {
+          "name": "Wire confidentiality",
+          "status": "PASS",
+          "detail": "Synthetic sentinels absent from every captured websocket application frame; SYNC_INIT hydration observed only after decryption"
+        }
+      ],
+      "metrics": {
+        "hostSocketConnectMs": 15.382100000000037,
+        "websocketPingRttMs": 2.644999999999982,
+        "pairingMs": 444.9767999999999,
+        "queryDecisionMs": 7.157799999999952,
+        "firstHostTokenMs": 789.5663999999997,
+        "hostDoneMs": 799.7057999999997,
+        "clientStateAnswerMs": 819.0762999999997,
+        "hostDoneToClientStateObservedMs": 19.3716000000004,
+        "revokeToUnpairedMs": 14.806900000000496,
+        "renderDelayMs": null
+      },
+      "wire": {
+        "observedFrames": 51,
+        "types": [
+          "PING",
+          "PONG",
+          "HELLO",
+          "ERROR",
+          "HELLO_ACK",
+          "DATA"
+        ],
+        "plaintextHistorySeen": false,
+        "plaintextSyncInit": false,
+        "dataFrames": 36,
+        "allDataEncrypted": true
+      },
+      "cleanup": {
+        "tempDeleted": true
+      }
+    }
+  },
+  "preservation": {
+    "cleanup": true,
+    "before": {
+      "index": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "worktree": "4edae456c305d160f7e10093c3f46bd94ed27476e6ed7a2b662afebf5e010773",
+      "untracked": "cba625783398059f2353e9befc32f2f70a936c169257d54f1fd99178ba360dc8",
+      "count": 37,
+      "baseline": "1bf5d26cab366ca13f52c18f66cfc169a2c27ce4c495209c9b43b52fd63bab48"
+    },
+    "after": {
+      "index": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "worktree": "4edae456c305d160f7e10093c3f46bd94ed27476e6ed7a2b662afebf5e010773",
+      "untracked": "cba625783398059f2353e9befc32f2f70a936c169257d54f1fd99178ba360dc8",
+      "count": 37,
+      "baseline": "1bf5d26cab366ca13f52c18f66cfc169a2c27ce4c495209c9b43b52fd63bab48"
+    },
+    "unchanged": true
+  }
+}

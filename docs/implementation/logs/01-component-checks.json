@@ -1,0 +1,140 @@
+[
+  {
+    "name": "desktop_light_theme",
+    "pass": true
+  },
+  {
+    "name": "browser_has_no_node",
+    "pass": true
+  },
+  {
+    "name": "official_logo_ratios",
+    "pass": true,
+    "detail": [
+      {
+        "natural": [
+          1024,
+          409
+        ],
+        "rendered": [
+          190,
+          75.88750457763672
+        ]
+      },
+      {
+        "natural": [
+          1024,
+          1024
+        ],
+        "rendered": [
+          40,
+          40
+        ]
+      }
+    ]
+  },
+  {
+    "name": "dark_contrast",
+    "pass": true,
+    "detail": {
+      "text": 16.75090782067274,
+      "muted": 8.948524995300971,
+      "actionText": 8.347194612429275,
+      "success": 10.646428533050624,
+      "warning": 12.544170814583117,
+      "error": 8.943491751828343,
+      "focus": 8.995673148456488,
+      "border": 3.317202734818885
+    }
+  },
+  {
+    "name": "light_contrast",
+    "pass": true,
+    "detail": {
+      "text": 17.31346302517989,
+      "muted": 7.151994064213005,
+      "actionText": 6.111283593108177,
+      "success": 7.127648232696449,
+      "warning": 6.953856790987729,
+      "error": 6.610650949046875,
+      "focus": 6.111283593108177,
+      "border": 3.538328295000396
+    }
+  },
+  {
+    "name": "disabled_and_loading",
+    "pass": true
+  },
+  {
+    "name": "field_labels_and_error",
+    "pass": true
+  },
+  {
+    "name": "switch_keyboard",
+    "pass": true
+  },
+  {
+    "name": "tabs_keyboard",
+    "pass": true
+  },
+  {
+    "name": "tabs_skip_disabled",
+    "pass": true
+  },
+  {
+    "name": "menu_initial_focus",
+    "pass": true
+  },
+  {
+    "name": "menu_escape_restore",
+    "pass": true
+  },
+  {
+    "name": "tooltip_debug",
+    "pass": true,
+    "detail": {
+      "active": "<button aria-label=\"Help\" type=\"button\" data-variant=\"secondary\" class=\"gb-button gb-icon-button \" aria-describedby=\"_r_0_\">?</button>",
+      "wrapper": "<span class=\"gb-tooltip-wrap\"><button aria-label=\"Help\" type=\"button\" data-variant=\"secondary\" class=\"gb-button gb-icon-button \" aria-describedby=\"_r_0_\">?</button><span id=\"_r_0_\" role=\"tooltip\" class=\"gb-tooltip\" style=\"left: 95.2px; top: 313.313px;\">Keyboard-accessible help</span></span>"
+    }
+  },
+  {
+    "name": "tooltip_keyboard",
+    "pass": true
+  },
+  {
+    "name": "tooltip_escape",
+    "pass": true
+  },
+  {
+    "name": "dialog_modal",
+    "pass": true
+  },
+  {
+    "name": "dialog_focus_trap",
+    "pass": true
+  },
+  {
+    "name": "dialog_escape",
+    "pass": true
+  },
+  {
+    "name": "drawer_modal",
+    "pass": true
+  },
+  {
+    "name": "toast",
+    "pass": true
+  },
+  {
+    "name": "toast_dismiss",
+    "pass": true
+  },
+  {
+    "name": "focus_visible",
+    "pass": true
+  },
+  {
+    "name": "mobile_no_overflow",
+    "pass": true
+  }
+]

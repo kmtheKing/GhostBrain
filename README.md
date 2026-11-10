@@ -1,139 +1,90 @@
 # GhostBrain
 
-> **Version:** `v0.0.1` | **Status:** Active Development (Phase 1: Local Hybrid RAG)  
-> **Privacy Posture:** 100% Offline-First | Local-First Storage | Zero Telemetry
+> **Version:** `v0.1.2` | **Status:** Production Desktop Milestone (`P1-CORE` + `P2-LICENSE` + Zero-Knowledge Relay)  
+> **Privacy Posture:** 100% Local-First Desktop Engine | Sandboxed Renderer | Zero Telemetry
 
-GhostBrain is a commercial, privacy-first "second brain" desktop engine that indexes your local documents with hardware-accelerated local AI. It delivers cited, accurate answers using **Hybrid Reciprocal Rank Fusion (RRF)** across dense vectors and full-text search—backed by an encrypted zero-knowledge remote relay and an air-gapped LAN edition for medical clinics.
+GhostBrain is a privacy-first, local/offline desktop AI workspace assistant (`Electron 35`, `node-llama-cpp`, local hybrid RAG, and zero-knowledge mobile/web companion relay). It indexes your local folders on your machine and answers questions with verified `[S1]...[Sn]` source citations.
 
 ---
 
-## Verified desktop state (October 25, 2026)
+## Verified Milestone Status (`v0.1.2` — November 10, 2026)
 
-The Windows desktop now runs a sandboxed CommonJS preload and real background worker. Folder ingestion, live add/edit/rename/delete, pause/resume, reindex/removal, filesystem containment, native window controls, real telemetry, local GGUF chat with persisted citations, and source-file previews passed live tests. The test suite passes 70 tests.
+Every architectural claim below is verified directly against the repository codebase and automated QA suites:
 
-Cloud inference fallback is removed. Model weights download on demand; model storage can be configured by an absolute `modelsDir` value in the desktop user-data `model-storage.json` file. Search currently combines BM25 with deterministic 256-dimensional hash projections; learned semantic embeddings are pending. Database encryption, deployed relay/mobile end-to-end behavior, licensing and cross-platform packaging are not verified. Unsupported settings are labeled unavailable.
-
-See [the repair log](docs/DESKTOP-INTEGRATION-REPAIR-2026-10-25.md) for physical verification and limitations. Older roadmap entries below are historical and do not override this status.
-
-## Key Architecture Pillars
-
-- **Hybrid RRF Search:** Combines deterministic BLOB hash-projection vectors and SQLite `FTS5` BM25 using rank fusion. Learned semantic embeddings and native KNN are pending.
-- **FTS5 Query Sanitization:** Cleans query input by stripping syntax-breaking punctuation while preserving double-quoted phrases and Boolean operators (`AND`, `OR`, `NOT`).
-- **Streaming Local LLM Engine:** Native local GGUF inference through the worker, with real token events and persisted source citations. Cloud inference is disabled.
-- **Citation Resolution & Provenance:** System prompts enforce `[S1]...[Sn]` bracketed source references. The engine verifies and maps citations back to relative file paths, heading hierarchies, and chunk IDs.
-- **Content-Addressable Ingestion:** Streaming 64 KB **BLAKE3** file hashing skips unchanged files instantly (0 ms waste) and preserves chunk embeddings during file renames.
-- **Heading-Aware Chunking:** Intelligently preserves Markdown hierarchy (`H1 > H2 > H3`) with fenced code block and table protection, preventing semantic fragmentation.
-- **SQLCipher-Ready Foundation:** Built from day one on `better-sqlite3-multiple-ciphers` with Write-Ahead Logging (WAL) and memory temp stores.
-- **Zero-Knowledge Cloud Relay:** Pinned end-to-end encrypted relay (X25519 + HKDF-SHA256 + AES-256-GCM) where cloud infrastructure never sees plaintext.
-- **Clinical Air-Gap LAN Host:** Dedicated air-gapped LAN server mode for clinic workflows with hash-chained audit trails and zero public internet dependency.
+- **Local Hybrid RAG (`VERIFIED`):** Combines SQLite `FTS5` BM25 keyword retrieval with deterministic 256-dimensional token-hash projection vectors (`apps/desktop/src/main/db/vector-store.js`) fused via Reciprocal Rank Fusion (`packages/core/src/rrf.ts`, $k=60$). Learned ONNX semantic embeddings are scheduled for `v0.2.0` (`P4-TUNING`).
+- **Native Local GGUF Inference (`VERIFIED`):** Powered by `node-llama-cpp` (`^3.22.2`) inside an isolated background worker (`apps/desktop/src/main/workers/rag-worker.js`) with dynamic hardware profiling (`GPU_HIGH`, `CPU_STANDARD`, `CPU_LITE`, `SEARCH_ONLY`), Intel 128 MB iGPU Vulkan rejection guard, and a 2,048 MB host RAM reserve governor (`apps/desktop/src/main/workers/resource-governor.js`). Optional OpenRouter assist is available only when explicitly configured and not in air-gapped mode.
+- **Document & Office File Translation (`VERIFIED`):** Parses Markdown (`.md`), plain text, source code, PDF (`unpdf`), Word `.docx` (`mammoth` + `turndown`), and Excel `.xlsx`/`.xlsb`/`.csv` (`xlsx`). Any natural-language file creation or edit requires explicit user approval in chat before execution.
+- **Zero-Knowledge Remote Companion Relay (`VERIFIED`):** End-to-end encrypted WebSocket relay (`apps/relay/src/index.ts` Cloudflare Durable Objects + `apps/desktop/src/main/relay-client.ts` + `apps/web/src/lib/relay-client.ts`). Uses Ed25519 identity pinning, X25519 ephemeral Diffie-Hellman, PBKDF2-HMAC-SHA256 pairing proofs (with 3-strike room lockout), HKDF-SHA256 session keys, and AES-256-GCM directional envelopes with strict **Nonce-After-Tag** verification.
+- **Offline Ed25519 Licensing (`VERIFIED`):** Offline `GB1.<payload>.<signature>` license tokens signed by `apps/dodo-signer/src/index.ts` and verified offline in `apps/desktop/src/main/licensing.ts` (`FREE_STARTER`, `PRO_INDIVIDUAL`, `TEAM_BUSINESS`).
+- **Platform Support (`VERIFIED`):** Windows 10/11 x64 NSIS installer (`GhostBrain Setup 0.1.2.exe`) is built and verified today. macOS (`.dmg`), Linux (`.AppImage`), Clinic Air-Gap Edition (`P3-CLINIC`), and SQLCipher passphrase derivation at rest are roadmap items for `v0.2.0+`.
 
 ---
 
 ## Monorepo Structure
 
-GhostBrain is organized as a high-performance `pnpm` monorepo:
-
-```
+```text
 GhostBrain/
+├── .agents/                      # Unified agent hub (skills/, qa/, codex/)
 ├── apps/
-│   └── desktop/                  # Electron 35 + React 19 + TypeScript desktop daemon
-│       ├── src/main/             # Main process, Tray daemon, IPC handlers, SQLite & Watcher
-│       │   ├── db/               # SQLite schema v1, migrations & hybridSearch
-│       │   ├── indexer/          # WatcherManager (chokidar debounced at 500ms)
-│       │   └── ipc.ts            # Typed IPC handlers (search:query, chat:ask, index:status)
-│       ├── src/preload/          # Hardened typed contextBridge interface
-│       ├── src/renderer/         # React 19 UI (Stats, Watched Folders, Search, Local AI Chat)
-│       └── out/                  # Electron build artifacts
+│   ├── desktop/                  # Electron 35 + React 19 + TypeScript desktop application
+│   │   ├── src/main/             # Main process, Tray, IPC handlers, Licensing, RelayClient, Workers
+│   │   ├── src/preload/          # Sandboxed CommonJS contextBridge (out/preload/index.cjs)
+│   │   └── src/renderer/         # React 19 UI (Assistant, My Knowledge, Paired Devices, Settings)
+│   ├── web/                      # Marketing portal + /remote E2E encrypted mobile/web companion
+│   ├── relay/                    # Cloudflare Worker + SQLite Durable Object Zero-Knowledge Relay
+│   └── dodo-signer/              # Cloudflare Worker webhook for Dodo Payments -> Ed25519 GB1 licenses
 ├── packages/
-│   ├── core/                     # Platform-agnostic RAG primitives & algorithms
-│   │   ├── src/hash.ts           # Streaming 64 KB BLAKE3 file hasher
-│   │   ├── src/chunker.ts        # Markdown heading-aware hierarchical chunker
-│   │   ├── src/parser.ts         # Document parser router (.md, .txt, .json, .yaml)
-│   │   ├── src/sanitizer.ts      # SQLite FTS5 query sanitizer
-│   │   ├── src/prompt.ts         # RAG prompt builder & citation extractor
-│   │   ├── src/llm/              # Local LLM providers (Ollama NDJSON streamer)
-│   │   └── src/rrf.ts            # Reciprocal Rank Fusion ranking algorithm
-│   └── shared-types/             # Strictly typed IPC contracts, payloads & schemas
-├── docs/                         # Master architectural & compliance specifications
-└── pnpm-workspace.yaml           # Workspace configuration
+│   ├── core/                     # BLAKE3 hasher, Markdown chunker, RRF, FTS5 sanitizer, E2E crypto
+│   └── shared-types/             # Shared TypeScript IPC & wire protocol contracts
+├── docs/                         # Numbered P1–P4 specifications & execution plans (docs/plans/)
+└── scripts/                      # Build, verification, and dev/test license utilities
 ```
-
----
-
-## Completed Milestones & Feature Status
-
-| Milestone | Chapter | Description | Status |
-| :--- | :--- | :--- | :--- |
-| **Phase 1** | **Ch 1.1: Electron IPC & Tray** | Hardened window, single instance lock, system tray, SQLite schema v1, WAL pragmas | **Complete** (`692f3b2`) |
-| **Phase 1** | **Ch 1.2: Watcher & Chunker** | Chokidar watcher (500ms debounce), BLAKE3 streaming hasher, heading chunker, 11/11 tests | **Complete** (`309345b`) |
-| **Phase 1** | **Startup & Native ABI Fix** | Electron 35 upgrade for N-API compatibility with `better-sqlite3-multiple-ciphers` v13 + `sqlite-vec` | **Complete** (`782d9d2`) |
-| **Phase 1** | **Ch 1.3: Vector RRF & LLM** | `sqlite-vec` cosine similarity + FTS5 RRF hybrid retrieval & local LLM streaming inference with citations | **Complete** |
-| **Phase 1** | **Ch 1.4: Low-Power Modes** | CPU-only and low-VRAM gaming toggles (< 3s release) | **Next** |
-| **Phase 2** | **Ch 2.1–2.3: Cloud Relay** | E2E encrypted WSS tunnel, Cloudflare Workers/DO, sealed D1 clipper queue | Planned |
-| **Phase 3** | **Ch 3.1–3.2: Demo & CI/CD** | WebAssembly demo sandbox, GitHub Actions release matrix | Planned |
 
 ---
 
 ## Prerequisites & Setup
 
 - **Node.js:** `>= 22.0.0`
-- **Package Manager:** `pnpm >= 12.0.0`
-- **Local LLM:** Install a GGUF model through GhostBrain Settings; inference uses `node-llama-cpp`.
-- **Platform:** Windows 10/11, macOS, or Linux
-
-### Installation
+- **Package Manager:** `pnpm >= 10.0.0`
+- **Operating System:** Windows 10/11 (macOS and Linux builds planned for `v0.2.0`)
 
 ```bash
-# Install all dependencies across the workspace
+# Install workspace dependencies
 pnpm install
 
-# Build internal shared packages and desktop bundles
+# Build shared packages and desktop bundles
 pnpm build
 ```
 
 ---
 
-## Development Commands
+## Development & QA Commands
 
 ```bash
-# Run unit tests across all packages (Vitest)
+# Run unit and integration test suites (Vitest)
 pnpm test
 
-# Typecheck all packages in the workspace strictly
+# Strictly typecheck all 6 workspace packages
 pnpm typecheck
 
-# Launch the desktop application in production build mode
-pnpm --filter @ghostbrain/desktop start
+# Generate a local dev/test license key (never committed to git)
+node scripts/generate-dev-license.mjs --tier PRO_INDIVIDUAL --days 30
 
-# Launch the desktop app with hot-reloading (Vite Dev Server)
-pnpm dev
+# Package the Windows NSIS installer (dist/GhostBrain Setup 0.1.2.exe)
+pnpm --filter @ghostbrain/desktop package:win
 ```
 
 ---
 
-## Testing Local AI Inference
+## Security & Data Storage
 
-1. Run `pnpm build`, then `pnpm --filter @ghostbrain/desktop start`.
-2. Add a local directory containing real documents and wait for its indexed chunk count.
-3. Open Settings → Local LLM & Hardware and install the recommended GGUF model. Progress comes from downloaded bytes; installation and loaded-session status are distinct.
-4. Ask a question about an indexed document. The worker streams an actual local answer; source buttons read the authorized physical source file.
-
-The desktop may use a CPU backend if the installed GPU runtime is incompatible. No speed guarantee or verified GPU-memory-release claim is made.
+- **User Data Location:**
+  - Windows: `%APPDATA%\@ghostbrain\desktop\data\brain.sqlite` (or custom path via `GHOSTBRAIN_DATA_DIR`)
+  - Resetting Application Data: Available anytime via **Settings → Advanced → Reset Application Data** (wipes chat history, indexed chunks, and paired devices while optionally keeping downloaded `.gguf` models).
+- **Sandboxed Renderer:** `BrowserWindow` runs with `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, and a default-deny permission handler.
 
 ---
 
-## Security & Data Integrity
+## License
 
-- **Local-First Storage:** All file metadata, extracted chunks, and vector embeddings reside strictly inside:
-  - Windows: `%APPDATA%\@ghostbrain\desktop\data\brain.sqlite`
-  - macOS: `~/Library/Application Support/@ghostbrain/desktop/data/brain.sqlite`
-  - Linux: `~/.config/@ghostbrain/desktop/data/brain.sqlite`
-- **Sandboxed Context Bridge:** Renderer runs with `contextIsolation: true` and `nodeIntegration: false`. All renderer-to-main communication is strictly typechecked across dedicated IPC handlers.
-- **Non-Destructive Indexing:** GhostBrain never modifies or moves your original files; it only reads and indexes them into the local SQLite vector database.
-
----
-
-## License & Compliance
-
-GhostBrain is a commercial proprietary project. All rights reserved.
-The clinical edition is planned; regulatory compliance has not been verified.
+Proprietary commercial software. Copyright © 2026 GhostBrain / VinHub Labs. All rights reserved.

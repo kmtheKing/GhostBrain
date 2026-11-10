@@ -1,15 +1,65 @@
 {
   "name": "@ghostbrain/desktop",
-  "version": "0.0.1",
+  "version": "0.1.2",
   "description": "GhostBrain Desktop Application Daemon",
   "main": "./out/main/index.js",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build": "electron-vite build && electron-builder --win nsis --publish never",
+    "package": "electron-vite build && electron-builder --publish never",
+    "package:win": "electron-vite build && electron-builder --win nsis --publish never",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "start": "electron ."
+  },
+  "build": {
+    "appId": "com.vinhublabs.ghostbrain",
+    "productName": "GhostBrain",
+    "npmRebuild": false,
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://updates.ghostbrain.app"
+      }
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "out/**/*",
+      "build/icon.ico",
+      "build/icon.png",
+      "resources/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/node_modules/better-sqlite3-multiple-ciphers/**",
+      "**/node_modules/node-llama-cpp/**",
+      "out/main/workers/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "mac": {
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
+    }
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
@@ -19,6 +69,7 @@
     "better-sqlite3": "^13.0.3",
     "better-sqlite3-multiple-ciphers": "^13.0.3",
     "chokidar": "^5.0.0",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^1.16.0",
     "mammoth": "^1.13.0",
     "node-llama-cpp": "^3.22.2",
@@ -38,6 +89,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.6.1",
     "electron": "35.7.5",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^3.0.0",
     "postcss": "^8.5.30",
     "tailwindcss": "^4.3.3",

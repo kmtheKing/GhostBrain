@@ -1,0 +1,79 @@
+[
+  {
+    "name": "browser_has_no_node",
+    "pass": true
+  },
+  {
+    "name": "official_logo_ratios",
+    "pass": true,
+    "detail": [
+      {
+        "natural": [
+          1024,
+          409
+        ],
+        "rendered": [
+          190,
+          75.88750457763672
+        ]
+      },
+      {
+        "natural": [
+          1024,
+          1024
+        ],
+        "rendered": [
+          40,
+          40
+        ]
+      }
+    ]
+  },
+  {
+    "name": "dark_contrast",
+    "pass": true,
+    "detail": {
+      "text": 16.268153974805738,
+      "muted": 8.381790881086824,
+      "actionText": 8.083042564477376,
+      "success": 10.52812960098224,
+      "warning": 12.404784915693005,
+      "error": 8.844115184379527,
+      "focus": 8.614206396996488,
+      "border": 3.6871698790064387
+    }
+  },
+  {
+    "name": "light_contrast",
+    "pass": true,
+    "detail": {
+      "text": 17.31346302517989,
+      "muted": 7.151994064213005,
+      "actionText": 6.111283593108177,
+      "success": 7.127648232696449,
+      "warning": 6.953856790987729,
+      "error": 6.610650949046875,
+      "focus": 6.111283593108177,
+      "border": 3.867029386362098
+    }
+  },
+  {
+    "name": "light_keyboard_focus_ring",
+    "pass": true,
+    "detail": {
+      "html": "<button role=\"tab\" class=\"gb-tab\" id=\"_r_9_overview\" aria-controls=\"_r_9_overview-panel\" aria-selected=\"true\" tabindex=\"0\">Overview</button>",
+      "style": "solid",
+      "width": "2.4px",
+      "visible": true
+    }
+  },
+  {
+    "name": "light_dialog_opens_keyboard",
+    "pass": false
+  },
+  {
+    "name": "failure",
+    "pass": false,
+    "error": "Error: light_dialog_opens_keyboard failed: undefined\n    at check (C:\\Users\\kamal\\Documents\\Codex\\2026-10-25\\c-users-kamal-gemini-config-skills\\work\\ux-v2-phase02\\verify-controls.cjs:6:92)\n    at C:\\Users\\kamal\\Documents\\Codex\\2026-10-25\\c-users-kamal-gemini-config-skills\\work\\ux-v2-phase02\\verify-controls.cjs:33:2"
+  }
+]

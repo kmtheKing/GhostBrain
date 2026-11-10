@@ -1,0 +1,166 @@
+[
+  {
+    "name": "interrupted_setup_survives_process_restart",
+    "status": "PASS"
+  },
+  {
+    "name": "no_model_and_real_catalog",
+    "status": "PASS"
+  },
+  {
+    "name": "empty_knowledge_can_skip",
+    "status": "PASS"
+  },
+  {
+    "name": "no_automatic_invitation_on_settings_open",
+    "status": "PASS"
+  },
+  {
+    "name": "theme_saves_real_storage",
+    "status": "PASS"
+  },
+  {
+    "name": "failed_theme_save_rollback",
+    "status": "NOT EXERCISED",
+    "detail": "Electron file-origin storage accepted the bounded 32 Mi-character probe; no storage exception was induced."
+  },
+  {
+    "name": "storage_quota_failure_probe",
+    "status": "PASS",
+    "detail": {
+      "boundedProbeAccepted": true
+    }
+  },
+  {
+    "name": "system_theme_tracks_os_preference",
+    "status": "PASS"
+  },
+  {
+    "name": "partial_model_discovery_and_failed_removal",
+    "status": "PASS"
+  },
+  {
+    "name": "stored_invalid_weights_do_not_claim_ready",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_800_General_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_800_Appearance_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_800_AI & Performance_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_800_Knowledge & Indexing_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_800_Devices & Connections_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_800_Privacy & Security_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_800_Advanced_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_1280_General_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_1280_Appearance_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_1280_AI & Performance_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_1280_Knowledge & Indexing_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_1280_Devices & Connections_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_1280_Privacy & Security_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Dark_1280_Advanced_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_800_General_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_800_Appearance_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_800_AI & Performance_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_800_Knowledge & Indexing_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_800_Devices & Connections_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_800_Privacy & Security_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_800_Advanced_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_1280_General_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_1280_Appearance_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_1280_AI & Performance_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_1280_Knowledge & Indexing_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_1280_Devices & Connections_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_1280_Privacy & Security_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "Light_1280_Advanced_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "settings_keyboard_containment_and_escape",
+    "status": "PASS"
+  },
+  {
+    "name": "existing_source_does_not_reopen_setup",
+    "status": "PASS"
+  }
+]

@@ -115,7 +115,8 @@ export async function translateFileToMarkdown(filePath) {
     }
 
     case '.xlsx':
-    case '.xls': {
+    case '.xls':
+    case '.xlsb': {
       try {
         const xlsx = (await import('xlsx')).default;
         const workbook = xlsx.read(buffer, { type: 'buffer' });

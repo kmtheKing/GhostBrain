@@ -1,0 +1,627 @@
+[
+  {
+    "Algorithm": "SHA256",
+    "Hash": "B2FCE52172A0E7B9C940722F0F702B49811C84FF77CC14AF803D1FBEFF877C3B",
+    "Path": "D:\\My Projects\\GhostBrain\\assets\\logo.png"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "CC68AA63AF9BA09FE9D945A60877D4783ED1ACE23CAFB7376B5FB7365D5ED1B9",
+    "Path": "D:\\My Projects\\GhostBrain\\assets\\ghostbrain-horizontal-lockup.png"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "0C85F1573458CE269CCA32B367F0378DB0592196666A398C922CDF187D62290F",
+    "Path": "D:\\My Projects\\GhostBrain\\assets\\e144534b-089e-484b-8e62-5cf340658caa.png"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "5C52FA34C653C8C11A9EEAAFFC886AEB37B49F272437F41A0BFDFD5E1D066840",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\shared-types\\tsconfig.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "5C52FA34C653C8C11A9EEAAFFC886AEB37B49F272437F41A0BFDFD5E1D066840",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\tsconfig.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "3F7265490C8658FEF73E1E92BE9AE743F891781D36878542EC18CF607CAC9893",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\wrangler.toml"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "62E554CB5961B22A49C677AF833B2D3C9A3F3341A877F78BB1FF84F51184622B",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\vite.config.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "DA61FA3B4B4FFB39A63B2F15693AB20E34BB45D441CF7C0CAC82F2BFE12908F7",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\tsconfig.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "D4BEBC44B26D4FADCDD854BB8EC924ECAA693F874F36791A4D8E14ED92BF9365",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\shared-types\\src\\relay.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "7A32FF13AF918700CDED205510C19FE5F703402C6E1CD27D6BA398570746579A",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\shared-types\\src\\ipc.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "FF42B15E1F5BAFC7A0B77416430353185ED08B23388B7AD3B60A5528D2B818EB",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\shared-types\\src\\index.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "C68A94D7048DBD4F3C06CDC8C55B4DE1133393C330ED0A25C75EB7C2CA49ADD1",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\shared-types\\package.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "EEF4852BA7B866D998959407FD7BF63117DCD0A8744E60DB4429390B7C93D541",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\design-system.html"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "FE703E6569F7C50BFC18A21E22D9B8366E240BC70F0B61CA4978769251F9415B",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\crypto.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "10EFD810C25AB09197965039BC1C7B0CBBB16CD175EEFDEC7068950CDF85159D",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\chunker.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "C9EEB09F8D0F58809D25B4C0797E8A42BE46AC59E1CDFF6ECE2EA69D46BD7301",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\chunker.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "B646891F6018534917857AAE33BA6BB9664E942EFBFA0A6F3990257A811706DD",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\package.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "D94CEA571F2B3D26BA17C31DC70F83C51CE9986E8E85D29F7BC61716B9A696F1",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\hash.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "88AD4A475C6EBFB09B6FF2EADB423E99A378EACD85C8F7A1B625999BC6ACC670",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\index.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "3B3AB6164045AEC47EDA95205338C1383B5BF477702943530769F1E259FDE97F",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\crypto.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "22FF82FE69555DB7CA467E7F3EDB67AB4F6F48F62E393FDF19BF580C292B349A",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\sanitizer.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "885EF87DE36B6C2C70C68CCBD15BA2C548F52769463A05F0DE40281D659A3DEB",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\sanitizer.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "72AF45B9C76DB99C968C1C33DD8CC940127BEE3068E3AAF6DB96FF8BE99F5607",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\rrf.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "2E84193A0C077BD845A1CB577D85E9785C235B0D0BDD0ACEE1A1962BF4FE06A3",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\rrf.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "33F1DB55FFF86C76D0097E095CD9D30484D0CC4D86F8346DE132491FD8B6DD1C",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\prompt.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "62621A951F83434271A8BC6958D136E4DE25C442313614B6AAAA3D3D13E3BECA",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\prompt.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "2311E0D6DA63CB48284B0D305658F8BB7BBEFB622B52A32AE8530745A811BE6E",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\parser.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "98137D08D21034D2DDFBBCCDD29AC6B75AF8077FBBED933E3D64F0F300C4BADA",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\parser.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "772053F7AE89BB91A0CD10562B76AA6E3910529777515E0C769BFE608833EC7A",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\App.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "ABAE8209D5A5DBC243EF99A3E63AF67341943AF03C9E78D1FCCBC095978C46E8",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\relay\\wrangler.toml"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "90600A1A378EFEE15FB542D710C868F7F377543A201886BE3584CC7B5FC61A2B",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\public\\manifest.webmanifest"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "5424A7A4A32E27256682028126592AEA0EF4BC97ABCBF1B3E85100ED6DF491C7",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\llm\\provider.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "54A7E9573F6971030B00842F1840E2296C923FC11CD3D78574F92DEA37EC23DA",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\relay\\worker-configuration.d.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "9D52989514FDE5D1A36B7007F96509C78995AF9C33E5056A290D643E38BECE82",
+    "Path": "D:\\My Projects\\GhostBrain\\packages\\core\\src\\llm\\ollama.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "0C6CBB3186EE2A535F9FC73EE5A0BD6B0502838D78C26B25C6C5476BBC6762C6",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\relay\\tsconfig.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "3C985AC57510D7E1958257B2D699848512EDD234874E4737BFECCC14ECB9FEAE",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\index.html"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "A546E6741AB27CEAF2C27A17263D01CA2C1AEAA08CC69B6905E7859A4687E150",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\package.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "C953BB5F2B81D68B0F7DF7C92065961C9B989FA6D1BD74DFBBB9AE3C03D79A87",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\relay\\package.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "704A02916E1CA26A17DBD26512671849F601B3EA42136AA135DECCD5943AF766",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\tokens.css"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "7F2486FB6DDCE3445CAC6B4ABD4DB2FD5D749AE15651C4B92FEF5B7A5BD8E211",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Overlays.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "7DD4FBC9708544E6B341BFBCA5F96D14D68DAC1278ADC739D890AD2AC10BD6DE",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Navigation.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "BAF38A69846FC9373E40CCF5B2F8FB5F859C706F140066DF6FEFA155AD8FE468",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\index.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "E39D01969B081B44D23E743EA4067FDA219E6F112AB2BE3B03792C9116759902",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Fields.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "7D9BED9C29EE0FDF2D20C93952A35D1E8CA4BA7109DC7C3539240576460542A6",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Feedback.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "9412D5BA2AECFC9C70223E5B8C5B8FF3AA5231321FDE120E64950DBB9869F361",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Button.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "1F04434FD887191455941E866639DE58A15596CA4BFD95527BD60A303E0798E3",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\ui\\Brand.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "087065A26BE90558553718FF7AFBB4B2C7FD6557B7013CC2C4B2D82B7C18D494",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\main.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "4423FF5E22F911121BBDC5C65107F70CC01ECBBAF6D74B125BBDC10194493FEC",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\design-system.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "7F17A470E25500756C55A9332F04B755D75793DFE6B2F77AEE7023D2ACBE1256",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\tsconfig.web.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "25221EF6CDB7278E932FF5DCED052C9C0DE0F957922813D13DA1BAFE064692AF",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\tsconfig.node.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "6B1E35B987D2A608CEE3FB9B70512417A544C5E30ED1BB5FA39DF52FCC7393A6",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\tsconfig.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "BFE9A5009201CCB6FAEB61B38A69A782894B448D3DC82B1274F65C78806AF57B",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\tailwind.config.js"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "E39EF3261A4ABD5AA40C5B980520FC285EE4DDC9C06DE03439E6EA3747896006",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\public\\assets\\workstation_demo.jpg"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "B2FCE52172A0E7B9C940722F0F702B49811C84FF77CC14AF803D1FBEFF877C3B",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\public\\assets\\logo.png"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "0742A44E8A337E61DF2B020BA7240B87ABB8E733A7FB75C050A4A7DE31952F03",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\public\\assets\\hero_neural_core.jpg"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "1892CEA0619A55273903749A0BD5DAA56D8329736C96A8702DFB6AA1ED4268C4",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\lib\\relay-client.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "1EE32EB65F70C14A433FF0642689429E15F757F5BC5052061D365DA551F2EE30",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\index.css"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "40679347B31A92DA895222C53BC85F4B3AA7587316735685EFCBA25C7BF9ADAC",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\package.json"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "AD34028B749D112D3C36DE9B3C4E30C89E6F2B6388015813E18003F44EB01C04",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\electron.vite.config.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "B23C43C2C076B1E07F219E6893B3F4D975ABC137D60A57F883096EEE8AEEB18B",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\relay\\src\\relay.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "B51CAFE5A6A7B2407724272D1732F781F21FBFA44D663308BE694A68AEDC8420",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\relay\\src\\index.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "CC024EF09F0ADCD4553B1E8F63330CE643A360F9AF81A2EB14DCC809740E87FF",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\hooks\\useRelayClient.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "1E70E7BFED437FC203AE2F5D1BEF3C0D2307050ABF68436963AB6F1F0D1834A1",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\postcss.config.js"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "1DE0B0D30B3BA20D7AB49589C7238151361441A8931B62EA86906D685ED940E4",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\components\\remote\\MobileRemote.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "C49F55A1BDE181D33A16EC4A2C3637DB333BCB2FC079AE97D75F589130B5405B",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\types\\better-sqlite3-multiple-ciphers.d.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "B2FCE52172A0E7B9C940722F0F702B49811C84FF77CC14AF803D1FBEFF877C3B",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\resources\\icon.png"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "0D83CC1280CE2CFC0EEDBC5E8A70F1E6F194877BD4605018E4E6E8954140601C",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\components\\landing\\LandingPage.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "7C5791315EFF0DE2508A1DCB9F1DAEB4787F85D7313A738C89EFF89C9D0FA187",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\components\\landing\\ConnectModal.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "357F17F9676AB076E44169CE279DD51535C48B874228A86989BCDE5DE7B4FD1A",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\components\\demo\\DemoSandbox.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "7C167C6B6671AC68DB28B79637950F5B7EA62EA25F182A1A07F80D5E2B56DD09",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\preload\\index.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "81959B5E76BC512B6C70C5C309379C46AF750D137C012B92940CA53B79444C0F",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\scripts\\audit-core-runtime.mjs"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "DD78597CC7E3B511810CEAEC5B2E73603102221AB75BFFB952F408567DBD366D",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\index.html"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "7888E4CD75FE9CFC4D3C0ACFC32256698F62F363AB3B923A7934A21084123527",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\scripts\\verify-privacy-files.mjs"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "87600BDFEAF40424D7B94A9C008D9DCC44095BE545812ACA55DC7884ED87B451",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\scripts\\verify-physical-proof.mjs"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "E953B5CF0A354C8457B0B15B7976D223C91A1D433EACCBDC258F5D693E8539A2",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\scripts\\verify-live-ui.mjs"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "22E1AE222BAF0766E64C51075D16F739037B46D1BEFE49F9A219520FDF1FFEB0",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\scripts\\verify-ipc-worker-pipeline.mts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "95DF84B700F97636EBC4CC2FDD8702A99A2119F67DB4FEA85DE39B8D3F366C7D",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\web\\src\\components\\3d\\DioramaHero.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "FEAC93BCB4AF8952F50796B371FD53F21D0E87BE8E1E0C339B4A9758BDA931BC",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\types.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "CFEC0408EEA4077FB2127BC99DEE7257D9CCF38038B9A49537B22757E3C1733E",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\shell.css"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "2F01BAF273358FEE2C81FF11460D812A085069FF9A40004A0F096EE72F50FD30",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\main.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "A7AA5A94E6982A7DEAAE355E3B22602F932ECD05D6F7DC7EBDFB48789212BB40",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\index.css"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "C57A30ECAD507541630B66590636A9A1AB4B43D103C8C569D97D049586DC0A16",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\env.d.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "5AB335E4480634C822B51CC2D8729CC8EBD406731E56CE73DB1FFD61E424FBCE",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\worker-manager.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "3FF018989F56F499CDAE274061FB6DA706C196DC2BA37B3EA28285C58368CE72",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\safe-write.js"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "A2D3941C08BD58763FD8D7B2DEF8721BDD3E4E3DA0AEF0C9D1CBD7C09EB78B28",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\safe-write.d.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "BF7A4B627F1821CA51F9177CF08CEAFBB1EA469AAE95F72660DE705E2F7C74FC",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\rag-worker.js"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "CBB9BD69CE7F7F395B8A829F091C8FBD38487B08CA3B3F910BAA720B52FBAAB0",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\rag-worker.d.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "E045399521D54C892CD28C2E73C398BD68E03BD3AFFE963BD136C6E4B586F716",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\rag-foundation.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "DF78123ACD4EFF7AA196D8700289054255C4DDCE4D9E4B28FF2C54FC326B6735",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\model-installer.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "C7C1954D256BC6D23B361518945E7D14C9C0C49E9F5311113C815B8D16AFB5EC",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\model-installer.js"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "14ACDFCBC23023AACA4F9ED7141C1901F4D4C242C34A818782590E33A63513B8",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\model-installer.d.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "507A5437338C79DD82069E74F15677695A858C8ED8F9EA569D755D26BCA78F9A",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\hardware-profiler.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "BB89F516A5F19BBABE7AA178CD273DEC57FE50E28A786C8195CA0E35A8263FE2",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\hardware-profiler.js"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "42E4711A1CA6D275E3A484CA2C041AE099A7BBD9922E675EBAE1E5E1EB918753",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\components\\TitleBar.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "9783EED33FB38D91B23BFE5578E7259F9B80206C5995EE5EB663A2B3569504F4",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\hardware-profiler.d.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "3454A483F5C8F3787709084D8A3AF20F866F788ABABBC51C4C4AD8C372FADA29",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\components\\StatusBar.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "7C74215129DCB9AEC2238648F2C3795EDBB9170E2528A66F645C5C962ABB4F2A",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\file-translator.js"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "27FCA997A8C27C6FEC61979EFEEE82F1D534B1879CED81B415078CE8698A2F99",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\components\\SettingsModal.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "21F1E42D28927C3A03082210171085A342D9675EA86C54CC7185A80AE8107E9D",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\file-translator.d.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "73CBBC8D16E318FFD890B2916F8EEB7A325479FBC39758164C6FBF964C64A73C",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\components\\RecentActivity.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "FAE3B37CFDFDF82D1DA685DC4D4C61FF28AF5134BE4597DA5B725D37DD11817C",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\fallback-installer.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "F1E4EAB499592BE17E46CC00DB8D933DA5440C76F37DF476025484E12A4EDC35",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\components\\Onboarding.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "E68749532E48D0E9647DBB0850CF8772E3C83E8D6ABA80A1685CC4085F352D89",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\workers\\assistant-brain.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "DFA4071C23067D22260A69170254B5018D7F4CA82F326C0635A09022A954579D",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\components\\NavigationSidebar.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "B74CEDA2E0BFDF271CD3EA0FCFC62C5083E266980022A662C9E4E16357E116C7",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\components\\MainSearchArea.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "D45BA310C5C69FEDC7584D2548852BE729398FCB850CA23927E1BE1203CC7818",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\components\\LeftSidebar.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "691DEE5DF518EE81BF70785F886AAB16F28F9CA4B722B5BFA1AAC2C359199B92",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\components\\KnowledgeManagement.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "CFAC2544CFC4FC2FCC3E78EC7841F094CF52B14887948EC667A25F3DE1312428",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\tray.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "C1F0F0E04FE852CEB49E36F7EF6C546C8E21937451C19D402E874C5E0FBFC799",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\components\\ContextPanel.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "CE1043A5924427099A16161F12401EB79AAEA2C6B77C069499B83A6ADBEA1ED0",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\relay-pairing.test.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "E851C9C15AF4A0D5E5912368A11FF3CBB9C85DBFBC8C674C927234D3B9396919",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\components\\AddDirectoryModal.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "D861895DCD0934830BDD32E43A0B45ACECC6EADB87D07EB216BCF1B08BF5502B",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\relay-client.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "C92CFC0BE9DFEA21B3D800AE5C52E380656EC74B88CB0A320575C08407C702AF",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\ipc.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "14AAA1BE6A094F4F7627536A419FD251EF47346DA9772BA0FC0D6F52266B26F9",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\indexer\\watcher.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "BCF550DAAE882A38A36CD517EF0C05F547F031C1860E3048FB960309CBE2E559",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\indexer\\pipeline.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "F9328178BEAAC6C29CAFBA138C58DA42DF5C59AC10EC17F6FD3268FE385C991F",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\index.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "B2FCE52172A0E7B9C940722F0F702B49811C84FF77CC14AF803D1FBEFF877C3B",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\assets\\logo.png"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "CC68AA63AF9BA09FE9D945A60877D4783ED1ACE23CAFB7376B5FB7365D5ED1B9",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\assets\\ghostbrain-horizontal-lockup.png"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "C0AE3076F9B7CA747B757B59F8067998124EEAC1C43178E789C3A4C15EA64556",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\renderer\\src\\App.tsx"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "71623B64A84E2B8DBEA195DBFE01BE1D36A17558B2E449C759EC206B2DD1AC5D",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\db\\vector-store.js"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "9D6385C25AC894495A922D65C7999B27A538F0AB6909EC92A6BD9BBC8F674D14",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\db\\vector-store.d.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "0FA56B746B22DE2B3F75D1CA43AD60F5A34BA9441A2A2C3F665581FAAF7FAD1E",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\db\\search.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "93B879C7D153AD99A2F935D12D970CA052A03BE1BBD3D80E06EC9EF80B380B60",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\db\\schema.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "29D891D75AA802172AB528FDEA20399D9111EF710B15EDEF734A2229D187F4D3",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\db\\index.ts"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "4037267D2795A37F7B0C01CE0E20E12D3FCED1D41C8A27A1914E450BDACC71B0",
+    "Path": "D:\\My Projects\\GhostBrain\\apps\\desktop\\src\\main\\db\\chat-timeline.test.ts"
+  }
+]

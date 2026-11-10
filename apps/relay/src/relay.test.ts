@@ -274,6 +274,47 @@ describe('End-to-End Zero-Knowledge Simulated Relay Loop', () => {
     const parsedAnswer = JSON.parse(decryptedAnswerJson);
     expect(parsedAnswer.citations.length).toBe(2);
     expect(parsedAnswer.citations[0].docPath).toBe('Reports/2026_Q3_Forecast.pdf');
-    expect(parsedAnswer.tier).toBe('CPU_LITE');
+        expect(parsedAnswer.tier).toBe('CPU_LITE');
+  });
+
+  it('enforces MAX_CLIENTS_PER_SESSION, role validation, and fingerprint validation on upgrade', async () => {
+    const sockets: MockWebSocket[] = [];
+    const mockCtx = {
+      storage: { sql: { exec: vi.fn() } },
+      acceptWebSocket: (ws: MockWebSocket, tags: string[]) => {
+        ws.tags = tags;
+        sockets.push(ws);
+      },
+      getWebSockets: (tag?: string) => {
+        if (!tag) return sockets.filter(s => s.readyState === 1);
+        return sockets.filter(s => s.readyState === 1 && s.tags.includes(tag));
+      }
+    };
+
+    const relayDO = new RelaySessionDO(mockCtx, {
+      ENVIRONMENT: 'test',
+      MAX_CLIENTS_PER_SESSION: 2,
+      RELAY_SESSION: {} as any
+    });
+
+    const badRoleReq = new Request('https://relay.ghostbrain.local/session/room1?role=attacker&fingerprint=ABCDEFGHIJKLMNOPQRST', {
+      headers: { Upgrade: 'websocket' }
+    });
+    expect((await relayDO.fetch(badRoleReq)).status).toBe(400);
+
+    const badFpReq = new Request('https://relay.ghostbrain.local/session/room1?role=mobile&fingerprint=bad!fp', {
+      headers: { Upgrade: 'websocket' }
+    });
+    expect((await relayDO.fetch(badFpReq)).status).toBe(400);
+
+    mockCtx.acceptWebSocket(new MockWebSocket(), ['desktop', 'fp:DESKTOP_FP_1234567890']);
+    mockCtx.acceptWebSocket(new MockWebSocket(), ['mobile', 'fp:MOBILE_FP_12345678901']);
+
+    const overflowReq = new Request('https://relay.ghostbrain.local/session/room1?role=mobile&fingerprint=MOBILE_FP_OVERFLOW999', {
+      headers: { Upgrade: 'websocket' }
+    });
+    expect((await relayDO.fetch(overflowReq)).status).toBe(429);
   });
 });
+
+

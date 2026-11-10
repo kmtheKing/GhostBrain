@@ -1,17 +1,43 @@
-import { useState, useEffect, useCallback } from 'react';
+import {ConnectedDevices} from './components/ConnectedDevices';
+import { NavigationSidebar, type Destination } from './components/NavigationSidebar';
+import { ContextPanel, type SourcePreview } from './components/ContextPanel';
+import { RecentActivity } from './components/RecentActivity';
+import { KnowledgeManagement } from './components/KnowledgeManagement';
+import { Button, IconButton, EmptyState, Badge } from '../../../../web/src/ui';
+import { PanelRight } from 'lucide-react';
+import './shell.css';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { NetworkMode, WatchedDirectory, TelemetryState, PairedClient } from './types';
 import { TitleBar } from './components/TitleBar';
 import { LeftSidebar } from './components/LeftSidebar';
 import { MainSearchArea } from './components/MainSearchArea';
 import { StatusBar } from './components/StatusBar';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type ThemePreference, type SettingsSection } from './components/SettingsModal';
 import { AddDirectoryModal } from './components/AddDirectoryModal';
+import { Onboarding, shouldShowOnboarding } from './components/Onboarding';
 
 export function App() {
+  const [destination,setDestination]=useState<Destination>('assistant');
+  const [sidebarCollapsed,setSidebarCollapsed]=useState(window.innerWidth<960);
+  const [contextOpen,setContextOpen]=useState(false);
+  const sourceRequest=useRef(0);
+  const sourceTrigger=useRef<HTMLElement|null>(null);
+  const closeContext=()=>{sourceRequest.current++;setContextOpen(false);setSourcePreview(null);if(sourceTrigger.current?.isConnected)sourceTrigger.current.focus()};
+  useEffect(()=>{const toggle=(event:KeyboardEvent)=>{if(event.defaultPrevented||event.altKey||!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='b')return;if(event.target instanceof Element&&event.target.closest('input,textarea,select,[contenteditable="true"]'))return;event.preventDefault();setSidebarCollapsed(value=>!value)};window.addEventListener('keydown',toggle);return()=>window.removeEventListener('keydown',toggle)},[]);
+
   const [lastResponseMs, setLastResponseMs] = useState(0);
   const [relayConnected, setRelayConnected] = useState(false);
-  const [sourcePreview, setSourcePreview] = useState<{ path: string; content?: string; error?: string } | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+  const [sourcePreview, setSourcePreview] = useState<SourcePreview | null>(null);
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() => {
+    try { const value=localStorage.getItem('ghostbrain_theme'); return value==='light'||value==='system'?value:'dark'; }
+    catch { return 'dark'; }
+  });
+  const [systemDark,setSystemDark]=useState(()=>window.matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(()=>{const media=window.matchMedia('(prefers-color-scheme: dark)');const update=()=>setSystemDark(media.matches);media.addEventListener('change',update);return()=>media.removeEventListener('change',update)},[]);
+  const theme=themePreference==='system'?(systemDark?'dark':'light'):themePreference;
+  const setTheme=(value:ThemePreference):boolean=>{try{localStorage.setItem('ghostbrain_theme',value);setThemePreference(value);return true}catch{return false}};
+  const [setupOpen,setSetupOpen]=useState(false);
+  useEffect(()=>{let active=true;void Promise.all([window.ghostbrain?.listFolders(),window.ghostbrain?.getSystemTelemetry()]).then(([folders,sys])=>{if(active&&folders&&sys)setSetupOpen(shouldShowOnboarding(folders.length,Boolean(sys.isModelOnline),sys.installedModels||[]))}).catch(()=>{});return()=>{active=false}},[]);
   const [networkMode, setNetworkMode] = useState<NetworkMode>('cloud-relay');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAddDirOpen, setIsAddDirOpen] = useState(false);
@@ -29,21 +55,44 @@ export function App() {
     return () => { clearInterval(timer); unsubscribe?.(); };
   }, []);
 
+  useEffect(()=>{if(destination!=='assistant'||isSettingsOpen){sourceRequest.current++;setContextOpen(false);setSourcePreview(null)}},[destination,isSettingsOpen]);
+  useEffect(()=>{const resize=()=>{if(window.innerWidth<960)setSidebarCollapsed(true)};window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize)},[]);
   const openSource = async (target: string) => {
-    setSourcePreview({ path: target });
+    if(isSettingsOpen||!target)return;
+    if(destination!=='assistant')setDestination('assistant');
+    sourceTrigger.current=document.activeElement as HTMLElement;
+    const request=++sourceRequest.current;
+    setContextOpen(true);setSourcePreview({path:target});
     try {
-      if (!window.ghostbrain?.readRagFile) throw new Error('Desktop file bridge unavailable');
-      const file = await window.ghostbrain.readRagFile(target);
-      setSourcePreview({ path: file.path, content: file.content });
-    } catch (error) { setSourcePreview({ path: target, error: error instanceof Error ? error.message : String(error) }); }
+      if(!window.ghostbrain?.readRagFile)throw new Error('Unavailable');
+      const file=await window.ghostbrain.readRagFile(target);
+      if(request===sourceRequest.current){
+        setSourcePreview({
+          path: file.path,
+          content: file.content,
+          type: file.type,
+          isBinary: file.isBinary,
+          sheets: file.sheets,
+          sheetNames: file.sheetNames,
+          pages: file.pages,
+          pageCount: file.pageCount,
+          rawText: file.rawText,
+          htmlContent: file.htmlContent
+        });
+      }
+    } catch {
+      if(request===sourceRequest.current)setSourcePreview({path:target,error:'Source unavailable'});
+    }
   };
 
   // Sync dark class on documentElement and body for Tailwind class-based dark mode
   useEffect(() => {
     if (theme === 'dark') {
+      document.documentElement.dataset.theme = 'dark';
       document.documentElement.classList.add('dark');
       document.body.classList.add('dark');
     } else {
+      document.documentElement.dataset.theme = 'light';
       document.documentElement.classList.remove('dark');
       document.body.classList.remove('dark');
     }
@@ -211,7 +260,7 @@ export function App() {
             type: d.kind
           }));
           setPairedClients(mapped);
-          showToast('Paired client connected');
+          showToast('Device authorization updated.');
         }
       });
     }
@@ -234,11 +283,12 @@ export function App() {
     };
   }, [reloadFolders, reloadPairedClients, refreshTelemetry]);
 
-  const handleAddDirectory = async (newDir: Omit<WatchedDirectory, 'id'>) => {
+  const handleAddDirectory = async (newDir?: Partial<WatchedDirectory> | string) => {
     if (!window.ghostbrain?.addFolder) throw new Error('Desktop engine connection unavailable. Restart GhostBrain.');
     if (window.ghostbrain?.addFolder) {
       try {
-        const added = await window.ghostbrain.addFolder(newDir.path);
+        const targetPath = typeof newDir === 'string' ? newDir : newDir?.path;
+        const added = await window.ghostbrain.addFolder(targetPath);
         if (added) {
           await reloadFolders();
           showToast(`Started watching ${added.absPath}`);
@@ -246,49 +296,30 @@ export function App() {
         }
       } catch (err) {
         console.error('Failed to add folder via IPC:', err);
+        if ((err as any)?.message?.includes('Free Starter tier is limited to 1 watched folder')) {
+          setSettingsTab('license');
+          setIsSettingsOpen(true);
+        }
         throw err;
       }
     }
-    throw new Error('The directory was not registered by the engine.');
+    return;
   };
 
   const handleRemoveFolder = async (id: string, folderPath: string) => {
-    const numericId = parseInt(id.replace(/^folder-|^dir-/, ''), 10);
-    if (!isNaN(numericId) && window.ghostbrain?.removeFolder) {
-      try {
-        await window.ghostbrain.removeFolder(numericId);
-        await reloadFolders();
-        showToast(`Removed folder: ${folderPath.split(/[\\/]/).pop()}`);
-        return;
-      } catch (err) {
-        console.error('Failed to remove folder via IPC:', err);
-      }
-    }
-    await reloadFolders();
+    const numericId=Number(id.replace(/^folder-|^dir-/,''));
+    if(!Number.isFinite(numericId)||!window.ghostbrain)throw new Error('Unavailable');
+    if(!await window.ghostbrain.removeFolder(numericId))throw new Error('Remove failed');
+    await reloadFolders();showToast('Source removed. Original files were preserved.');
   };
-
   const handleReindexFolder = async (folderPath: string) => {
-    showToast(`Re-indexing ${folderPath.split(/[\\/]/).pop()}...`);
-    if (window.ghostbrain?.reindexFolder) {
-      try {
-        await window.ghostbrain.reindexFolder(folderPath);
-        await reloadFolders();
-        showToast(`Finished re-indexing ${folderPath.split(/[\\/]/).pop()}`);
-      } catch (err) {
-        console.error('Failed to reindex folder:', err);
-      }
-    } else if (window.ghostbrain?.indexRagFolder) {
-      try {
-        await window.ghostbrain.indexRagFolder(folderPath);
-        await reloadFolders();
-        showToast(`Finished re-indexing ${folderPath.split(/[\\/]/).pop()}`);
-      } catch (err) {
-        console.error('Failed to index folder:', err);
-      }
-    }
+    if(!window.ghostbrain?.reindexFolder)throw new Error('Unavailable');
+    const result=await window.ghostbrain.reindexFolder(folderPath);
+    if(!result.success)throw new Error('Re-index failed');
+    await reloadFolders();showToast('Source re-indexed.');
   };
 
-  const [settingsTab, setSettingsTab] = useState<'network' | 'llm' | 'search' | 'security' | 'indexing'>('llm');
+  const [settingsTab, setSettingsTab] = useState<SettingsSection>('general');
 
   const handleInstallModelFromSidebar = () => {
     setSettingsTab('llm');
@@ -296,22 +327,20 @@ export function App() {
     window.dispatchEvent(new CustomEvent('ghostbrain:open-settings', { detail: { tab: 'llm' } }));
   };
 
-  const handleSaveSettings = (newMode: NetworkMode, newModel: string) => {
-    setNetworkMode(newMode);
+  const handleSaveSettings = (_newMode: NetworkMode, _newModel: string) => {
     refreshTelemetry();
-    showToast(
-      `Updated settings: ${newMode === 'cloud-relay' ? 'Cloud Relay Mode' : 'AirGap LAN Host Mode'}`
-    );
+    showToast('Model status refreshed.');
   };
 
   const totalChunks = directories.reduce((acc, curr) => acc + curr.chunks, 0);
+  const showOnboarding = setupOpen;
 
   return (
     <div
       id="app-root"
       className={`${
         theme === 'dark' ? 'dark' : ''
-      } h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-zinc-950 font-mono text-xs select-none transition-colors duration-200`}
+      } gb-ui gb-desktop-shell h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-zinc-950 font-sans text-sm select-none transition-colors duration-200`}
     >
       {/* Toast Notification */}
       {toastMessage && (
@@ -330,7 +359,7 @@ export function App() {
         relayConnected={relayConnected}
         isMaximized={isMaximized}
         onOpenSettings={() => {
-          setSettingsTab('network');
+          setSettingsTab('general');
           setIsSettingsOpen(true);
         }}
         onMinimize={() => {
@@ -355,36 +384,22 @@ export function App() {
         }}
       />
 
-      {/* Main Desktop Workstation Body (Edge-to-Edge) */}
-      <div
-        className="flex-1 flex flex-col md:flex-row overflow-hidden divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-zinc-800 transition-colors duration-200"
-        data-purpose="desktop-body"
-      >
-        {/* Left Sidebar */}
-        <LeftSidebar
-          directories={directories}
-          telemetry={telemetry}
-          pairedClients={pairedClients}
-          onAddDirectoryClick={() => setIsAddDirOpen(true)}
-          onDirectoryClick={(dir) => showToast(`Active scope: ${dir.path}`)}
-          onRemoveFolder={handleRemoveFolder}
-          onReindexFolder={handleReindexFolder}
-          onOpenSettings={() => {
-            setSettingsTab('llm');
-            setIsSettingsOpen(true);
-          }}
-          onInstallModel={handleInstallModelFromSidebar}
-        />
-
-        {/* Main Content Area */}
-        <MainSearchArea
-          onOpenSettings={handleInstallModelFromSidebar}
-          onCitationClick={openSource}
-        />
+      <div className="gb-shell-body" data-purpose="desktop-body">
+        <NavigationSidebar collapsed={sidebarCollapsed} onToggle={()=>setSidebarCollapsed(value=>!value)} active={isSettingsOpen?'settings':destination} onNavigate={id=>{if(id==='settings'){setSettingsTab('general');setIsSettingsOpen(true)}else{setDestination(id)}}}/>
+        <div className="gb-workspace">
+          {destination!=='assistant'&&<header className="gb-workspace-toolbar"><h1>{({assistant:'Assistant',knowledge:'My Knowledge',activity:'Recent Activity',devices:'Connected Devices',settings:'Settings'})[destination]}</h1></header>}
+          <div className="gb-route" hidden={destination!=='assistant'}><MainSearchArea indexedChunks={totalChunks} contextToggle={<IconButton label={contextOpen?'Hide context panel':'Show context panel'} variant="ghost" aria-expanded={contextOpen} aria-controls="context-panel" onClick={()=>{if(contextOpen)closeContext();else{sourceTrigger.current=document.activeElement as HTMLElement;setContextOpen(true)}}}><PanelRight size={18}/></IconButton>} onAddFolder={()=>{void window.ghostbrain?.addFolder().then(()=>reloadFolders()).catch(()=>showToast('Could not add the folder. Try again from My Knowledge.'))}} onOpenSettings={handleInstallModelFromSidebar} onCitationClick={openSource}/></div>
+          <div className="gb-route" hidden={destination!=='knowledge'}><KnowledgeManagement directories={directories} onAddDirectory={async path => { await handleAddDirectory(path); }} onRemoveFolder={async (id, path) => { await handleRemoveFolder(id, path); }} onReindexFolder={async path => { await handleReindexFolder(path); }} onOpenFile={path => void openSource(path)} /></div>
+          <div className="gb-route" hidden={destination!=='activity'}><RecentActivity active={destination==='activity'} onOpenMessage={id=>{setDestination('assistant');requestAnimationFrame(()=>{const item=Array.from(document.querySelectorAll<HTMLElement>('[data-purpose]')).find(el=>el.dataset.purpose==='message-bubble-'+id);if(item){item.tabIndex=-1;item.focus();item.scrollIntoView({block:'center'})}else showToast('Open the Assistant to view your saved timeline.')})}}/></div>
+          <div className="gb-route" hidden={destination!=='devices'}><ConnectedDevices active={destination==='devices'} relayConnected={relayConnected}/></div>
+        </div>
+        {contextOpen&&destination==='assistant'&&!isSettingsOpen&&<ContextPanel source={sourcePreview} onClose={closeContext} onSelectFile={path=>void openSource(path)}/>}
       </div>
 
       {/* Bottom Status Bar */}
       <StatusBar
+        engineAvailable={Boolean(window.ghostbrain)}
+        relayConnected={relayConnected}
         totalChunks={totalChunks}
         vectorModel="all-MiniLM-L6-v2"
         latencyMs={lastResponseMs}
@@ -397,13 +412,6 @@ export function App() {
         hostRamTotalMB={telemetry.hostTotalRamMB}
       />
 
-      {sourcePreview && <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-5">
-        <section role="dialog" aria-modal="true" aria-label="Source document" className="bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 rounded-xl border border-zinc-600 w-full max-w-3xl max-h-[85vh] flex flex-col p-4 gap-3">
-          <header className="flex items-center gap-3 justify-between"><span className="break-all font-mono text-xs">{sourcePreview.path}</span><button type="button" onClick={() => setSourcePreview(null)} className="border rounded px-3 py-1">Close source</button></header>
-          {sourcePreview.error ? <p role="alert" className="text-red-500 break-words">{sourcePreview.error}</p> : <pre className="overflow-auto whitespace-pre-wrap break-words text-xs select-text">{sourcePreview.content ?? 'Reading source file...'}</pre>}
-        </section>
-      </div>}
-
       {/* Settings Modal (Full Screen Workstation Dialog) */}
       <SettingsModal
         isOpen={isSettingsOpen}
@@ -412,6 +420,9 @@ export function App() {
         currentModel={telemetry.activeModel}
         telemetry={telemetry}
         initialTab={settingsTab}
+        themePreference={themePreference}
+        onThemeChange={setTheme}
+        onNavigate={id=>{setIsSettingsOpen(false);setDestination(id)}}
         onSave={handleSaveSettings}
       />
 
@@ -421,8 +432,11 @@ export function App() {
         onClose={() => setIsAddDirOpen(false)}
         onAdd={handleAddDirectory}
       />
+      {showOnboarding && <Onboarding folders={directories.length} modelReady={Boolean(telemetry.isModelOnline)} installedModels={telemetry.installedModels || []} onComplete={() => {setSetupOpen(false);setToastMessage('Workspace opened.')}} />}
     </div>
   );
 }
 
 export default App;
+
+

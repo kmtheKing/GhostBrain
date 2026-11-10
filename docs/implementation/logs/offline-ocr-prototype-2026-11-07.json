@@ -1,0 +1,240 @@
+{
+  "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+  "traineddataSha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+  "renderer": "PyMuPDF 1.28.2",
+  "pdfBytes": 685413,
+  "cpu": "11th Gen Intel(R) Core(TM) i5-11400H @ 2.70GHz",
+  "logicalCores": 12,
+  "ramBytes": 16889200640,
+  "ompThreadLimit": "1",
+  "pilot": {
+    "dpi200": {
+      "ms": 6523.1416,
+      "accuracy": {
+        "clean": {
+          "pages": 24,
+          "recognized": 24,
+          "exactFields": 24,
+          "characterErrorRate": 0
+        },
+        "degraded": {
+          "pages": 6,
+          "recognized": 6,
+          "exactFields": 1,
+          "characterErrorRate": 0.016937669376693765
+        },
+        "embedded": {
+          "pages": 1,
+          "recognized": 1,
+          "exactFields": 1,
+          "characterErrorRate": 0
+        },
+        "blank": {
+          "pages": 1,
+          "recognized": 0,
+          "exactFields": 0,
+          "characterErrorRate": null
+        }
+      }
+    },
+    "dpi300": {
+      "ms": 11136.4953,
+      "accuracy": {
+        "clean": {
+          "pages": 24,
+          "recognized": 24,
+          "exactFields": 24,
+          "characterErrorRate": 0
+        },
+        "degraded": {
+          "pages": 6,
+          "recognized": 6,
+          "exactFields": 4,
+          "characterErrorRate": 0.01964769647696477
+        },
+        "embedded": {
+          "pages": 1,
+          "recognized": 1,
+          "exactFields": 1,
+          "characterErrorRate": 0
+        },
+        "blank": {
+          "pages": 1,
+          "recognized": 0,
+          "exactFields": 0,
+          "characterErrorRate": null
+        }
+      }
+    }
+  },
+  "index": {
+    "ms": 34.81920000000173,
+    "chunks": 31,
+    "blankIndexed": false
+  },
+  "citationChecks": [
+    {
+      "name": "Nimbus",
+      "page": 2,
+      "field": "84143",
+      "searchPage": 2,
+      "searchExact": true,
+      "answerExact": true,
+      "generated": false,
+      "citedPages": [
+        1,
+        2
+      ],
+      "returnedPages": [
+        1,
+        2
+      ],
+      "answer": "[GhostBrain Fast Search Results - Vault Search]\nFound 2 relevant document excerpt(s) in 2ms:\n\n[S1] **Scan.pdf** (# PDF page 1):\n\"# PDF page 1\nArchive 01 project reimbursement record The approved reimbursement limit for the Archive 01 project is $84130. The finance office reviewed the original documents on 12 October 2026. Keep this page with the supporting records fo...\"\n\n[S2] **Scan.pdf** (# PDF page 2):\n\"# PDF page 2\nNimbus project reimbursement record The approved reimbursement limit for the Nimbus project is $84143. The finance office reviewed the original documents on 12 October 2026. Keep this page with the supporting records for the an...\"\n\nLocal inference is unavailable. Install a local model in Settings to generate answers. Cloud inference is disabled."
+    },
+    {
+      "name": "Cobalt",
+      "page": 3,
+      "field": "84156",
+      "searchPage": 3,
+      "searchExact": true,
+      "answerExact": false,
+      "generated": false,
+      "citedPages": [
+        2,
+        1
+      ],
+      "returnedPages": [
+        2,
+        1
+      ],
+      "answer": "[GhostBrain Fast Search Results - Vault Search]\nFound 2 relevant document excerpt(s) in 1ms:\n\n[S1] **Scan.pdf** (# PDF page 2):\n\"# PDF page 2\nNimbus project reimbursement record The approved reimbursement limit for the Nimbus project is $84143. The finance office reviewed the original documents on 12 October 2026. Keep this page with the supporting records for the an...\"\n\n[S2] **Scan.pdf** (# PDF page 1):\n\"# PDF page 1\nArchive 01 project reimbursement record The approved reimbursement limit for the Archive 01 project is $84130. The finance office reviewed the original documents on 12 October 2026. Keep this page with the supporting records fo...\"\n\nLocal inference is unavailable. Install a local model in Settings to generate answers. Cloud inference is disabled."
+    },
+    {
+      "name": "Harbor",
+      "page": 7,
+      "field": "84208",
+      "searchPage": 7,
+      "searchExact": true,
+      "answerExact": false,
+      "generated": false,
+      "citedPages": [
+        1,
+        2
+      ],
+      "returnedPages": [
+        1,
+        2
+      ],
+      "answer": "[GhostBrain Fast Search Results - Vault Search]\nFound 2 relevant document excerpt(s) in 1ms:\n\n[S1] **Scan.pdf** (# PDF page 1):\n\"# PDF page 1\nArchive 01 project reimbursement record The approved reimbursement limit for the Archive 01 project is $84130. The finance office reviewed the original documents on 12 October 2026. Keep this page with the supporting records fo...\"\n\n[S2] **Scan.pdf** (# PDF page 2):\n\"# PDF page 2\nNimbus project reimbursement record The approved reimbursement limit for the Nimbus project is $84143. The finance office reviewed the original documents on 12 October 2026. Keep this page with the supporting records for the an...\"\n\nLocal inference is unavailable. Install a local model in Settings to generate answers. Cloud inference is disabled."
+    }
+  ],
+  "persistedCitationPages": {
+    "ocr-Nimbus": [
+      1,
+      2
+    ],
+    "ocr-Cobalt": [
+      2,
+      1
+    ],
+    "ocr-Harbor": [
+      1,
+      2
+    ]
+  },
+  "negativeSearchHits": 0,
+  "trials": [
+    {
+      "trial": 1,
+      "idle": {
+        "firstTokenMs": 452.2016000000003,
+        "chatMs": 452.2498000000014,
+        "searchMs": [
+          4.045299999997951,
+          0.7968999999975495,
+          0.7723999999980151,
+          0.4980000000032305,
+          0.878499999998894
+        ]
+      },
+      "busy": {
+        "firstTokenMs": 649.8968999999997,
+        "chatMs": 649.9425999999985,
+        "searchMs": [
+          5.717700000001059,
+          0.7272999999986496,
+          0.7721999999994296,
+          0.5578999999997905,
+          2.2299000000020897
+        ],
+        "overlapMs": 648.8378999999986,
+        "scanMs": 7161.817500000001
+      }
+    },
+    {
+      "trial": 2,
+      "idle": {
+        "firstTokenMs": 412.53779999999824,
+        "chatMs": 412.58380000000034,
+        "searchMs": [
+          3.3117999999958556,
+          0.5443000000013853,
+          0.6952999999994063,
+          0.6215999999985797,
+          0.4794000000038068
+        ]
+      },
+      "busy": {
+        "firstTokenMs": 402.1864000000023,
+        "chatMs": 402.2316000000028,
+        "searchMs": [
+          2.780399999999645,
+          0.3894000000000233,
+          0.36530000000129803,
+          0.3758000000016182,
+          0.7314000000005763
+        ],
+        "overlapMs": 401.7293000000027,
+        "scanMs": 6620.7966000000015
+      }
+    },
+    {
+      "trial": 3,
+      "idle": {
+        "firstTokenMs": 392.37830000000395,
+        "chatMs": 392.4225000000006,
+        "searchMs": [
+          2.6319000000003143,
+          0.5449999999982538,
+          0.7431999999971595,
+          0.435299999997369,
+          0.5687000000034459
+        ]
+      },
+      "busy": {
+        "firstTokenMs": 400.1670000000013,
+        "chatMs": 400.21190000000206,
+        "searchMs": [
+          2.68579999999929,
+          0.3852000000042608,
+          0.36740000000281725,
+          0.349900000001071,
+          0.5100999999995111
+        ],
+        "overlapMs": 399.4109000000026,
+        "scanMs": 6542.974399999999
+      }
+    }
+  ],
+  "observedAppNetworkAttempts": 0,
+  "sourceUnchanged": true,
+  "metrics": {
+    "ocrUnderChatMedianMs": 6620.7966000000015,
+    "idleFirstTokenMedianMs": 412.53779999999824,
+    "busyFirstTokenMedianMs": 402.1864000000023,
+    "idleFirstTokenP95Ms": 452.2016000000003,
+    "busyFirstTokenP95Ms": 649.8968999999997,
+    "idleSearchP95Ms": 4.045299999997951,
+    "busySearchP95Ms": 5.717700000001059
+  }
+}

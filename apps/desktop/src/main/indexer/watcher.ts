@@ -2,6 +2,7 @@ import chokidar, { type FSWatcher } from 'chokidar';
 import type { Database } from 'better-sqlite3-multiple-ciphers';
 import { relative } from 'path';
 import { WorkerManager } from '../workers/worker-manager.js';
+import { authorizeSourcePath } from './path-authorizer.js';
 
 export interface WatcherEvent {
   type: 'add' | 'change' | 'unlink';
@@ -65,6 +66,13 @@ export class FolderWatcherManager {
     this.watchers.set(folderId, watcher);
     const changed = (type: WatcherEvent['type']) => (filePath: string) => {
       if (this.isPaused) return;
+      if (type !== 'unlink' && filePath !== absPath) {
+        const auth = authorizeSourcePath(filePath, absPath);
+        if (!auth.authorized) {
+          console.warn(`[Watcher] Ingestion rejected unauthorized path ${filePath}: ${auth.reason}`);
+          return;
+        }
+      }
       void this.synchronize(folderId, absPath, type, filePath, onProgress).catch(error => console.error(`[Watcher] ${type} failed:`, error));
     };
     watcher.on('add', changed('add')).on('change', changed('change')).on('unlink', changed('unlink'));

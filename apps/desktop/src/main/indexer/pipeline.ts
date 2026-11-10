@@ -1,7 +1,29 @@
 import type { Database } from 'better-sqlite3-multiple-ciphers';
-import { computeFileBlake3, chunkMarkdown, defaultParserRouter } from '@ghostbrain/core';
+import { computeFileBlake3, chunkMarkdown, defaultParserRouter, type DocumentParser, type ParsedDocument } from '@ghostbrain/core';
 import { promises as fs } from 'fs';
-import { join, relative } from 'path';
+import { join, relative, extname } from 'path';
+import { authorizeSourcePath, isDirectoryTraversable } from './path-authorizer.js';
+
+class OfficeDocumentParser implements DocumentParser {
+  private supported = new Set(['.pdf', '.docx', '.xlsx', '.xls', '.xlsb', '.csv', '.html', '.htm']);
+
+  supports(filePath: string): boolean {
+    return this.supported.has(extname(filePath).toLowerCase());
+  }
+
+  async parse(filePath: string): Promise<ParsedDocument> {
+    const ext = extname(filePath).toLowerCase();
+    const { translateFileToMarkdown } = await import('../workers/file-translator.js');
+    const translated = await translateFileToMarkdown(filePath);
+    return {
+      text: translated.markdown,
+      mime: ext === '.pdf' ? 'application/pdf' : ext === '.docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/vnd.ms-excel',
+      parser: `office-${ext.slice(1)}`
+    };
+  }
+}
+
+defaultParserRouter.register(new OfficeDocumentParser());
 
 export interface IndexingResult {
   status: 'indexed' | 'skipped_unchanged' | 'renamed' | 'error';
@@ -34,6 +56,12 @@ export class IngestionPipeline {
     const fullPath = join(folderAbsPath, relPath);
 
     try {
+      // 0. Enforce source authorization (hardlink, symlink, junction escape checks)
+      const auth = authorizeSourcePath(fullPath, folderAbsPath);
+      if (!auth.authorized) {
+        return { status: 'skipped_unchanged', relPath, error: auth.reason };
+      }
+
       // 1. Check if parser supports this file format
       if (!defaultParserRouter.findParser(fullPath)) {
         return { status: 'skipped_unchanged', relPath };
@@ -212,17 +240,26 @@ export class IngestionPipeline {
     const diskRelPaths = new Set<string>();
 
     async function walk(dir: string) {
+      if (!isDirectoryTraversable(dir, folderAbsPath)) {
+        return;
+      }
       const entries = await fs.readdir(dir, { withFileTypes: true });
       for (const entry of entries) {
         // Skip ignored directories
+        if (entry.name === 'node_modules' || entry.name === '.git' || entry.name.startsWith('.')) {
+          continue;
+        }
+        const full = join(dir, entry.name);
         if (entry.isDirectory()) {
-          if (entry.name === 'node_modules' || entry.name === '.git' || entry.name.startsWith('.')) {
-            continue;
+          if (isDirectoryTraversable(full, folderAbsPath)) {
+            await walk(full);
           }
-          await walk(join(dir, entry.name));
         } else if (entry.isFile()) {
-          const rel = relative(folderAbsPath, join(dir, entry.name)).replace(/\\/g, '/');
-          diskRelPaths.add(rel);
+          const auth = authorizeSourcePath(full, folderAbsPath);
+          if (auth.authorized) {
+            const rel = relative(folderAbsPath, full).replace(/\\/g, '/');
+            diskRelPaths.add(rel);
+          }
         }
       }
     }

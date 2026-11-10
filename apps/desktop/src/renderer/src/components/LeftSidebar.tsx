@@ -3,6 +3,7 @@ import { Folder, Activity, Link2, Plus, AlertCircle, CheckCircle2, RefreshCw, Ha
 import type { WatchedDirectory, TelemetryState, PairedClient } from '../types';
 
 interface LeftSidebarProps {
+  onlyKnowledge?: boolean;
   directories: WatchedDirectory[];
   telemetry: TelemetryState;
   pairedClients: PairedClient[];
@@ -15,6 +16,7 @@ interface LeftSidebarProps {
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
+  onlyKnowledge = false,
   directories,
   telemetry,
   pairedClients,
@@ -197,6 +199,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </button>
       </section>
 
+      {!onlyKnowledge && <>
       {/* Section 2: Real System Telemetry */}
       <section className="p-3.5 border-b border-slate-200 dark:border-zinc-800 flex-1" data-purpose="system-telemetry-section">
         <div className="flex items-center space-x-1.5 text-slate-800 dark:text-zinc-200 font-bold uppercase tracking-wider text-xs mb-3 font-mono">
@@ -339,6 +342,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           )}
         </div>
       </section>
+      </>}
     </aside>
   );
 };

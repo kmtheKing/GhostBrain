@@ -79,9 +79,11 @@ const api: GhostBrainApi = {
   getModelCatalog: () => ipcRenderer.invoke('llm:get-catalog'),
   installRecommendedModel: () => ipcRenderer.invoke('llm:install-recommended'),
   installModel: (modelName: string) => ipcRenderer.invoke('llm:install-model', modelName),
+  activateModel: (modelName: string) => ipcRenderer.invoke('llm:activateModel', modelName),
   cancelInstallModel: (modelName: string) => ipcRenderer.invoke('llm:cancel-install', modelName),
   cancelInstall: (modelName: string) => ipcRenderer.invoke('llm:cancel-install', modelName),
   deleteModel: (modelName: string) => ipcRenderer.invoke('llm:delete-model', modelName),
+  unloadModel: () => ipcRenderer.invoke('llm:unload-model'),
   onModelInstallProgress: (callback: (progress: any) => void) => {
     const handler = (_: IpcRendererEvent, p: any) => callback(p);
     ipcRenderer.on('llm:download-progress', handler);
@@ -112,6 +114,7 @@ const api: GhostBrainApi = {
   indexRagFolder: (folderPath: string) => ipcRenderer.invoke('rag:index-folder', folderPath),
   indexFolder: (folderPath: string) => ipcRenderer.invoke('rag:index-folder', folderPath),
   ragSearch: (query: string, limit?: number) => ipcRenderer.invoke('rag:search', { query, limit }),
+  listWorkspaceFiles: () => ipcRenderer.invoke('rag:list-files'),
   readRagFile: (targetPath: string) => ipcRenderer.invoke('rag:read-file', targetPath),
   writeRagFile: (targetPath: string, content: string) => ipcRenderer.invoke('rag:write-file', targetPath, content),
   onRagIndexProgress: (callback: (progress: any) => void) => {
@@ -129,6 +132,7 @@ const api: GhostBrainApi = {
   getChatHistory: (conversationId?: string) => ipcRenderer.invoke('chat:get-history', conversationId),
   saveChatMessage: (msg: any) => ipcRenderer.invoke('chat:save-message', msg),
   clearChatHistory: (conversationId?: string) => ipcRenderer.invoke('chat:clear-history', conversationId),
+  resetAppData: (options?: { keepModels?: boolean }) => ipcRenderer.invoke('system:reset-data', options),
   onThoughtStep: (callback: (step: string) => void) => {
     const handler = (_: IpcRendererEvent, step: string): void => callback(step);
     ipcRenderer.on('rag:thought-step', handler);

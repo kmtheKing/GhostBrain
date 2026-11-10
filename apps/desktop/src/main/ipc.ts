@@ -21,6 +21,7 @@ import type {
 } from '@ghostbrain/shared-types';
 
 import { FolderWatcherManager } from './indexer/watcher.js';
+import { getActiveLicenseStatus, saveLicenseToken, assertCanAddWatchedFolder } from './licensing.js';
 import { WorkerManager } from './workers/worker-manager.js';
 import { RelayClient } from './relay-client.js';
 import {
@@ -54,7 +55,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         name: r.name,
         kind: r.kind || 'mobile',
         fingerprint: r.fingerprint,
-        connectionType: r.connectionType || 'Zero-Knowledge Relay',
+        connectionType: relay.isPeerOnline(r.fingerprint) ? 'Encrypted Relay (Connected)' : (r.connectionType || 'Encrypted Relay'),
         ip: r.ip || '-',
         permissions: r.permissions || 'Full Query + Clip',
         status: r.status || 'active',
@@ -73,6 +74,10 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   relay.on('device_paired', () => {
+    broadcastDevices();
+  });
+
+  relay.on('session_established', () => {
     broadcastDevices();
   });
 
@@ -236,6 +241,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     try {
       const targetPath = fs.realpathSync.native(rawPath);
       if (!fs.statSync(targetPath).isDirectory()) throw new Error(`Not a directory: ${targetPath}`);
+      assertCanAddWatchedFolder(db, targetPath);
       const folderLabel = path.basename(targetPath) || targetPath;
       const now = Date.now();
 
@@ -432,6 +438,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   ipcMain.handle('rag:index-folder', async (_event, folderPath: string): Promise<any> => {
     try {
       const targetPath = path.resolve(folderPath).replace(/[\/\\]+$/, '');
+      assertCanAddWatchedFolder(db, targetPath);
       const folderLabel = path.basename(targetPath) || targetPath;
       const now = Date.now();
       const insert = db.prepare(
@@ -460,6 +467,15 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     } catch (err: any) {
       console.error('[IPC] rag:index-folder failed:', err);
       throw err;
+    }
+  });
+
+  ipcMain.handle('rag:list-files', async (): Promise<any[]> => {
+    try {
+      return await WorkerManager.getInstance().listFiles();
+    } catch (err: any) {
+      console.error('[IPC] rag:list-files error:', err);
+      return [];
     }
   });
 
@@ -493,6 +509,21 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
   // Licensing
   ipcMain.handle('license:status', (): LicenseStatus => {
+    return getActiveLicenseStatus(db) as LicenseStatus;
+  });
+
+  ipcMain.handle('license:activate', (_event, key: string): boolean => {
+    const res = saveLicenseToken(key, db);
+    if (!res.success) {
+      throw new Error(res.error || 'Invalid or expired license key.');
+    }
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('license:updated', res.status);
+    }
+    return true;
+  });
+
+  ipcMain.handle('license:status:legacy_unused', (): LicenseStatus => {
     return {
       tier: 'PERSONAL',
       status: 'active',
@@ -557,7 +588,9 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       INSERT INTO pairing_sessions (user_code, device_code_hash, fingerprint, expires_at, created_at)
       VALUES (?, ?, ?, ?, ?)
     `).run(session.userCode, session.deviceCodeHash, identity.fingerprint, session.expiresAt, Date.now());
-    const qrPayload = `ghostbrain://pair?code=${encodeURIComponent(session.userCode)}&fp=${encodeURIComponent(identity.fingerprint)}`;
+    const companionBase = (process.env.COMPANION_URL || 'https://ghostbrain.kamalmoayed.workers.dev/remote').replace(/\/$/, '');
+    const qrParams = new URLSearchParams({ code: session.userCode, session: relay.getSessionId(), fp: identity.fingerprint });
+    const qrPayload = `${companionBase}#${qrParams.toString()}`;
 
     return {
       userCode: session.userCode,
@@ -581,7 +614,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         name: r.name,
         kind: r.kind || 'mobile',
         fingerprint: r.fingerprint,
-        connectionType: r.connectionType || 'Direct Wi-Fi P2P',
+        connectionType: relay.isPeerOnline(r.fingerprint) ? 'Encrypted Relay (Connected)' : (r.connectionType || 'Encrypted Relay'),
         ip: r.ip || '-',
         permissions: r.permissions || 'Full Query + Clip',
         status: r.status || 'active',
@@ -618,7 +651,9 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     const processRssMB = Math.round(memUsage.rss / (1024 * 1024));
     const processHeapMB = Math.round(memUsage.heapUsed / (1024 * 1024));
 
+    const status = await WorkerManager.getInstance().getRuntimeStatus();
     const hw = await getActiveHardwareStatus();
+    const gov = status.governor;
 
     return {
       cpuLoad,
@@ -634,8 +669,42 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       hostname: os.hostname(),
       uptimeSec: Math.round(os.uptime()),
       isModelOnline: hw.isOnline,
-      installedModels: [...new Set([...getModelCatalog(getDefaultModelsDir(), WorkerManager.getInstance().getProfile()?.tier || 'CPU_LITE').filter((entry: any) => entry.isInstalled).map((entry: any) => entry.name), ...(hw.model ? [hw.model] : [])])]
+      hasOpenRouter: status.hasOpenRouter,
+      activeModelName: hw.model,
+      installedModels: [...new Set([...getModelCatalog(getDefaultModelsDir(), WorkerManager.getInstance().getProfile()?.tier || 'CPU_LITE').filter((entry: any) => entry.isInstalled).map((entry: any) => entry.name), ...(hw.model ? [hw.model] : [])])],
+      operatingState: gov?.operatingState || 'OPTIMAL',
+      ladderLevel: gov?.ladderLevel || 1,
+      ladderLabel: gov?.ladderLabel || 'Level 1 · Full Hybrid RAG',
+      protectedHeadroomMB: gov?.protectedHeadroomMB || 2048,
+      availableBudgetMB: gov?.availableBudgetMB || Math.max(0, freeRamMB - 2048),
+      governorReason: gov?.reason || 'Optimal system resources'
     };
+  });
+
+  // 1-Click Activate Model Channel
+  ipcMain.handle('llm:activateModel', async (_, modelName: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const modelsDir = getDefaultModelsDir();
+      const catalog = getModelCatalog(modelsDir, 'CPU_LITE');
+      const item = catalog.find((c: any) => c.name === modelName || c.id === modelName);
+      let targetPath = item?.installedPath;
+      if (!targetPath) {
+        const candidate = path.join(modelsDir, modelName);
+        if (fs.existsSync(candidate)) targetPath = candidate;
+      }
+      if (!targetPath || !fs.existsSync(targetPath)) {
+        return { success: false, error: `Model weights not found on disk: ${modelName}` };
+      }
+      const loadRes = await WorkerManager.getInstance().hotLoadModel(targetPath);
+      if (!loadRes.success) {
+        return { success: false, error: loadRes.reason || `Failed to activate ${modelName}` };
+      }
+      db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('custom_model_path', ?, ?)").run(JSON.stringify(targetPath), Date.now());
+      return { success: true };
+    } catch (err: any) {
+      console.error('[IPC] llm:activateModel error:', err);
+      return { success: false, error: err.message || String(err) };
+    }
   });
 
   // Native Model File Dialog
@@ -655,7 +724,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     const header = Buffer.alloc(4);
     try { fs.readSync(fd, header, 0, 4, 0); } finally { fs.closeSync(fd); }
     if (header.toString('ascii') !== 'GGUF') throw new Error('Selected file has no GGUF header');
-    if (!await WorkerManager.getInstance().hotLoadModel(modelPath)) throw new Error(`Local model failed to load: ${modelPath}. See the worker log for its native error.`);
+    const loadRes = await WorkerManager.getInstance().hotLoadModel(modelPath);
+    if (!loadRes.success) throw new Error(loadRes.reason || `Local model failed to load: ${modelPath}`);
     db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('custom_model_path', ?, ?)").run(JSON.stringify(modelPath), Date.now());
     return modelPath;
   });
@@ -738,7 +808,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
           console.warn('[IPC] Failed to save custom_model_path into settings:', e);
         }
 
-        if (!await WorkerManager.getInstance().hotLoadModel(downloadResult.path)) throw new Error('Model downloaded, but local inference failed to load.');
+        const loadRes = await WorkerManager.getInstance().hotLoadModel(downloadResult.path);
+        if (!loadRes.success) throw new Error(loadRes.reason || 'Model downloaded, but local inference failed to load.');
 
         if (profile) {
           profile.modelConfig.llmEnabled = true;
@@ -812,14 +883,33 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
           );
         } catch {}
 
-        if (!await WorkerManager.getInstance().hotLoadModel(res.path)) throw new Error('Model downloaded, but local inference failed to load.');
+        if (!mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('llm:download-progress', {
+            status: 'activating',
+            modelName,
+            percent: 100,
+            downloadedMB: Math.round(totalBytes / (1024 * 1024)),
+            totalMB: Math.round(totalBytes / (1024 * 1024)),
+            speedMBps: 0,
+            downloadedBytes: totalBytes,
+            totalBytes
+          });
+        }
+
+        const loadRes = await WorkerManager.getInstance().hotLoadModel(res.path);
         const profile = WorkerManager.getInstance().getProfile();
-        if (profile) {
+        if (loadRes.success && profile) {
           profile.modelConfig.llmEnabled = true;
           profile.modelConfig.model = modelName;
         }
 
-        return { success: true, modelName, path: res.path };
+        return {
+          success: true,
+          modelName,
+          path: res.path,
+          activated: Boolean(loadRes.success),
+          warning: loadRes.success ? undefined : (loadRes.reason || 'Model saved to disk; runtime activation deferred until memory headroom is available.')
+        };
       }
       return { success: false, modelName, error: res.error };
     } catch (err: any) {
@@ -832,13 +922,32 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     return cancelDownload(modelName);
   });
 
-  ipcMain.handle('llm:delete-model', async (_event, modelName: string) => {
+  ipcMain.handle('llm:unload-model', async () => {
     try {
-      const userData = app.getPath('userData');
+      console.log('[IPC] Hot-unloading loaded model weights...');
+      const ok = await WorkerManager.getInstance().unloadModel(false);
+      return ok;
+    } catch (err: any) {
+      console.error('[IPC] llm:unload-model failed:', err);
+      return false;
+    }
+  });
+
+  const inFlightDeletes = new Set<string>();
+  ipcMain.handle('llm:delete-model', async (_event, modelName: string) => {
+    if (inFlightDeletes.has(modelName)) {
+      return { success: true, modelName, freedBytes: 0 };
+    }
+    inFlightDeletes.add(modelName);
+    try {
       const modelsDir = getDefaultModelsDir();
       const runtime = await WorkerManager.getInstance().getRuntimeStatus();
-      if (runtime.modelLoaded && runtime.modelPath && path.basename(runtime.modelPath) === modelName) throw new Error('This model is loaded. Restart GhostBrain before deleting its weights.');
-      const res = deleteModel(modelName, modelsDir);
+      const loadedBasename = runtime.modelPath ? path.basename(runtime.modelPath) : null;
+      if (runtime.modelLoaded || (loadedBasename && (loadedBasename === modelName || MODEL_CATALOG[loadedBasename]?.id === modelName))) {
+        console.log(`[IPC] Unloading model ${modelName} and recycling worker isolate before deleting weights...`);
+        await WorkerManager.getInstance().unloadModel(true);
+      }
+      const res = await deleteModel(modelName, modelsDir);
 
       try {
         const row = db.prepare("SELECT value_json FROM settings WHERE key = 'custom_model_path'").get() as any;
@@ -863,6 +972,30 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     } catch (err: any) {
       console.error('[IPC] llm:delete-model failed:', err);
       return { success: false, modelName, freedBytes: 0, error: err.message };
+    } finally {
+      inFlightDeletes.delete(modelName);
+    }
+  });
+
+  ipcMain.removeHandler('system:reset-data');
+  ipcMain.handle('system:reset-data', async () => {
+    try {
+      await watcherManager.stopAll();
+      db.prepare('DELETE FROM chat_messages').run();
+      db.prepare('DELETE FROM chunks').run();
+      db.prepare('DELETE FROM documents').run();
+      db.prepare('DELETE FROM watched_folders').run();
+      db.prepare("DELETE FROM schema_meta WHERE key = 'quickstart_seeded'").run();
+      try {
+        db.exec('DELETE FROM fts_chunks');
+      } catch {}
+      try {
+        db.exec('DELETE FROM vec_chunks');
+      } catch {}
+      return { success: true };
+    } catch (err: any) {
+      console.error('[IPC] system:reset-data failed:', err);
+      return { success: false, error: err?.message || 'Failed to reset application data' };
     }
   });
 

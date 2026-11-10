@@ -1,0 +1,264 @@
+[
+  {
+    "name": "marketing_has_no_public_chat_or_pairing",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_navigation_and_download_truth",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_dark_320_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "marketing_dark_360_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "marketing_dark_390_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "marketing_dark_430_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "marketing_dark_768_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "marketing_dark_1280_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "marketing_light_320_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "marketing_light_360_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "marketing_light_390_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "marketing_light_430_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "marketing_light_768_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "marketing_light_1280_layout",
+    "status": "FAIL",
+    "error": "Small header target"
+  },
+  {
+    "name": "official_logos_not_distorted",
+    "status": "PASS"
+  },
+  {
+    "name": "anonymous_chat_disabled_no_history",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_320_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_320_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_320_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_320_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_360_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_360_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_360_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_360_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_390_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_390_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_390_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_390_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_430_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_430_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_430_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_430_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_768_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_768_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_768_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_768_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_320_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_320_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_320_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_320_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_360_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_360_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_360_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_360_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_390_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_390_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_390_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_390_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_430_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_430_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_430_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_430_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_768_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_768_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_768_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_768_More",
+    "status": "PASS"
+  },
+  {
+    "name": "pairing_dialog_keyboard_and_invalid_code",
+    "status": "PASS"
+  },
+  {
+    "name": "authenticated_browser_chat_and_citations",
+    "status": "BLOCKED",
+    "detail": "Real native invitation reached the existing browser proof mismatch. No connected state was simulated."
+  },
+  {
+    "name": "real_desktop_invitation_browser_failure_is_safe",
+    "status": "PASS",
+    "detail": {
+      "safeError": "Could not pairThe desktop connection could not complete. Check the desktop and network, then retry.",
+      "plaintextSyncFrames": 0,
+      "localSocketConnections": 1
+    }
+  },
+  {
+    "name": "production_manifest_and_no_content_cache",
+    "status": "PASS"
+  },
+  {
+    "name": "web_theme_persists_reload",
+    "status": "PASS"
+  }
+]

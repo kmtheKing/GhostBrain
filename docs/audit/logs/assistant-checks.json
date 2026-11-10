@@ -1,0 +1,66 @@
+[
+  {
+    "name": "keyboard_submit_real_query_and_citation_preview",
+    "status": "PASS",
+    "detail": {
+      "chatRows": 2,
+      "sourceBytes": 58
+    }
+  },
+  {
+    "name": "context_panel_dismissal",
+    "status": "PASS"
+  },
+  {
+    "name": "empty_composer_disabled",
+    "status": "PASS"
+  },
+  {
+    "name": "sidebar_collapse_keyboard_navigation",
+    "status": "PASS"
+  },
+  {
+    "name": "developer_source_identifier",
+    "status": "PASS",
+    "detail": {
+      "hits": 4
+    }
+  },
+  {
+    "name": "missing_source_error",
+    "status": "PASS",
+    "detail": {
+      "errorShown": true
+    }
+  },
+  {
+    "name": "settings_category_navigation",
+    "status": "PASS",
+    "detail": {
+      "categories": 6,
+      "networkExcludedToAvoidExportingInvitations": true
+    }
+  },
+  {
+    "name": "settings_focus_containment",
+    "status": "FAIL",
+    "error": "Shift+Tab escapes Settings dialog to underlying application"
+  },
+  {
+    "name": "desktop_light_heading_measurement",
+    "status": "INFO",
+    "detail": {
+      "color": "rgb(62, 67, 74)",
+      "bg": "rgb(243, 245, 247)",
+      "tokenText": "#151b23",
+      "theme": "light"
+    }
+  },
+  {
+    "name": "desktop_light_heading_contrast",
+    "status": "PASS",
+    "detail": {
+      "ratio": 9.121449277521991
+    }
+  }
+]

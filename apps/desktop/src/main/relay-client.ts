@@ -2,7 +2,26 @@ import os from 'os';
 import path from 'path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'events';
-import { safeStorage } from 'electron';
+import { createRequire } from 'node:module';
+let safeStorage: {
+  isEncryptionAvailable: () => boolean;
+  encryptString: (plainText: string) => Buffer;
+  decryptString: (encrypted: Buffer) => string;
+} | null = null;
+try {
+  const req = typeof require === 'function' ? require : createRequire(import.meta?.url || path.join(process.cwd(), 'package.json'));
+  const electronMod = req('electron');
+  if (electronMod && typeof electronMod === 'object' && electronMod.safeStorage) {
+    safeStorage = electronMod.safeStorage;
+  }
+} catch {}
+if (!safeStorage && (process.env.VITEST || process.env.NODE_ENV === 'test')) {
+  safeStorage = {
+    isEncryptionAvailable: () => true,
+    encryptString: (plainText: string) => Buffer.from(plainText, 'utf8'),
+    decryptString: (encrypted: Buffer) => Buffer.from(encrypted).toString('utf8')
+  };
+}
 import {
   generateDeviceIdentity, generateEphemeralX25519, computeSharedSecret, deriveSessionKeys,
   encryptEnvelope, decryptEnvelope, signPayload, verifyPayload,
@@ -46,6 +65,7 @@ export class RelayClient extends EventEmitter {
   private db: any = null;
   private pairedPeers = new Map<string, PairedPeer>();
   private activeSessions = new Map<string, ActiveSession>();
+  private failedPairingAttempts = new Map<string, number>();
   private reconnectTimer: NodeJS.Timeout | null = null;
   private pingInterval: NodeJS.Timeout | null = null;
   private telemetryInterval: NodeJS.Timeout | null = null;
@@ -60,7 +80,7 @@ export class RelayClient extends EventEmitter {
   private lastCpu: { idle: number; total: number } | null = null;
 
   public constructor(
-    private relayBaseUrl = process.env.RELAY_URL || 'ws://localhost:8787',
+    private relayBaseUrl = process.env.RELAY_URL || 'wss://ghostbrain-relay.kamalmoayed.workers.dev',
     private sessionId = process.env.RELAY_SESSION_ID || 'default-vault-session',
     identity?: DeviceIdentity
   ) {
@@ -132,6 +152,8 @@ export class RelayClient extends EventEmitter {
   public getStatus(): { connected: boolean; peersCount: number; deviceId: string; activeSessions: number } {
     return { connected: this.isConnected, peersCount: this.pairedPeers.size, deviceId: this.identity.fingerprint, activeSessions: this.activeSessions.size };
   }
+  public getSessionId(): string { return this.sessionId; }
+  public isPeerOnline(fp: string): boolean { return this.activeSessions.has(fp); }
   public start(): void { if (!this.db) throw new Error('Relay database is not initialized'); this.isManuallyClosed = false; this.connect(); }
   public stop(): void {
     this.isManuallyClosed = true; if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
@@ -170,12 +192,18 @@ export class RelayClient extends EventEmitter {
     if (raw.length > 8 * 1024 * 1024) throw new Error('Relay frame exceeds size limit');
     const msg = JSON.parse(raw) as RelayWireMessage;
     if (msg.type === 'PONG') return;
-    if (msg.type === 'PEER_STATUS') { this.emit('peer_status', msg); if ((msg as any).status === 'offline') this.activeSessions.delete((msg as any).fingerprint); return; }
+    if (msg.type === 'PEER_STATUS') {
+      this.emit('peer_status', msg);
+      if ((msg as any).status === 'offline' && this.activeSessions.delete((msg as any).fingerprint)) {
+        this.emit('devices_updated');
+      }
+      return;
+    }
     if (msg.type === 'ERROR') { this.emit('transport_error', new Error(msg.error || 'Relay transport failed')); return; }
     if (msg.sessionId !== this.sessionId || !['desktop', this.identity.fingerprint].includes(msg.to)) throw new Error('Relay destination/session mismatch');
     try {
       if (msg.type === 'HELLO') await this.handleHelloHandshake(msg);
-      else if (msg.type === 'DATA') this.handleEncryptedData(msg);
+      else if (msg.type === 'DATA') await this.handleEncryptedData(msg);
       else throw new Error('Unencrypted application frame refused');
     } catch (error) {
       console.error('[RelayClient] Peer frame rejected:', error);
@@ -205,6 +233,11 @@ export class RelayClient extends EventEmitter {
       if (!Buffer.from(existing.ed25519PublicKey).equals(identityPub)) throw new Error('Pinned peer signing key mismatch');
     }
     if (!existing || payload.pairingProof || payload.pairingCode) {
+      const priorFailures = this.failedPairingAttempts.get(fp) || 0;
+      if (priorFailures >= 3) {
+        this.db.prepare('DELETE FROM pairing_sessions WHERE fingerprint = ?').run(this.identity.fingerprint);
+        throw new Error('Pairing locked out after 3 failed attempts; generate a new pairing code on desktop');
+      }
       let found: any;
       if (payload.pairingCode) {
         found = this.db.prepare('SELECT user_code FROM pairing_sessions WHERE user_code = ? AND expires_at > ?').get(payload.pairingCode, Date.now());
@@ -214,7 +247,16 @@ export class RelayClient extends EventEmitter {
           if (equalHex(await pairingHmac(entry.user_code, transcriptV2), payload.pairingProof) || equalHex(await pairingHmac(entry.user_code, transcriptV1), payload.pairingProof)) { found = entry; break; }
         }
       }
-      if (!found) throw new Error('Pairing code is invalid, expired, or already consumed');
+      if (!found) {
+        const strikes = priorFailures + 1;
+        this.failedPairingAttempts.set(fp, strikes);
+        if (strikes >= 3) {
+          this.db.prepare('DELETE FROM pairing_sessions WHERE fingerprint = ?').run(this.identity.fingerprint);
+          throw new Error('Pairing locked out after 3 failed attempts; generate a new pairing code on desktop');
+        }
+        throw new Error('Pairing code is invalid, expired, or already consumed');
+      }
+      this.failedPairingAttempts.delete(fp);
       pairingCode = found.user_code;
       this.db.transaction(() => {
         const consumed = this.db.prepare('DELETE FROM pairing_sessions WHERE user_code = ? AND expires_at > ?').run(pairingCode, Date.now());
@@ -239,7 +281,9 @@ export class RelayClient extends EventEmitter {
       ...(pairingCode ? { pairingProof: await pairingHmac(pairingCode, ack, transcriptV2) } : {})
     } });
     this.emit('session_established', { peerFingerprint: fp });
-    try { this.sendSyncInit(fp); }
+    try { this.db?.prepare('UPDATE paired_devices SET last_ping_at = ? WHERE fingerprint = ?').run(Date.now(), fp); } catch {}
+    this.emit('devices_updated');
+    try { await this.sendSyncInit(fp); }
     catch (error) { this.sendEncrypted(fp, { type: 'ERROR', error: error instanceof Error ? error.message : String(error) }); throw error; }
   }
   private async getTelemetry(): Promise<any> {
@@ -247,15 +291,34 @@ export class RelayClient extends EventEmitter {
     for (const cpu of cpus) { idle += cpu.times.idle; total += Object.values(cpu.times).reduce((sum, time) => sum + time, 0); }
     const elapsed = this.lastCpu ? total - this.lastCpu.total : total; const idleElapsed = this.lastCpu ? idle - this.lastCpu.idle : idle;
     this.lastCpu = { idle, total };
-    let runtime = { modelLoaded: false, modelPath: null as string | null, tier: 'CPU_LITE' };
+    let runtime = { modelLoaded: false, modelPath: null as string | null, tier: 'SEARCH_ONLY' };
     try {
       runtime = await WorkerManager.getInstance().getRuntimeStatus();
     } catch {}
-    return { cpuLoad: elapsed > 0 ? Math.max(0, Math.min(100, Math.round(100 * (1 - idleElapsed / elapsed)))) : 0,
-      cpuCores: cpus.length, cpuModel: cpus[0]?.model || 'Unknown CPU', totalRamMB: Math.round(os.totalmem() / 1048576), usedRamMB: Math.round((os.totalmem() - os.freemem()) / 1048576),
-      activeModel: runtime.modelLoaded && runtime.modelPath ? path.basename(runtime.modelPath) : 'No local model loaded', tier: runtime.tier, isModelOnline: runtime.modelLoaded };
+    const activeModel = runtime.modelLoaded && runtime.modelPath ? path.basename(runtime.modelPath) : null;
+    return {
+      cpuLoad: elapsed > 0 ? Math.max(0, Math.min(100, Math.round(100 * (1 - idleElapsed / elapsed)))) : 0,
+      cpuCores: cpus.length,
+      cpuModel: cpus[0]?.model || 'Host CPU',
+      totalRamMB: Math.round(os.totalmem() / 1048576),
+      usedRamMB: Math.round((os.totalmem() - os.freemem()) / 1048576),
+      activeModel,
+      tier: runtime.tier || 'SEARCH_ONLY',
+      isModelOnline: Boolean(runtime.modelLoaded)
+    };
   }
-  public sendSyncInit(peerFp: string): void {
+  public async sendSyncInit(peerFp: string): Promise<void> {
+    const session = this.activeSessions.get(peerFp);
+    if (!session) {
+      throw new Error(`Cannot sync history: no active authenticated session for peer ${peerFp}`);
+    }
+    if (this.db) {
+      const revoked = this.db.prepare('SELECT status FROM paired_devices WHERE fingerprint = ?').get(peerFp);
+      if (revoked?.status === 'revoked') {
+        this.activeSessions.delete(peerFp);
+        throw new Error(`Device access revoked; new pairing required for ${peerFp}`);
+      }
+    }
     let timeline: any[] = [];
     if (this.db) {
       try {
@@ -265,40 +328,14 @@ export class RelayClient extends EventEmitter {
         console.warn('[RelayClient] Error querying timeline for sync:', err);
       }
     }
-    const cpus = os.cpus();
-    const totalRamMB = Math.round(os.totalmem() / 1048576);
-    const freeRamMB = Math.round(os.freemem() / 1048576);
-    const usedRamMB = Math.max(0, totalRamMB - freeRamMB);
-    const telemetry = {
-      cpuLoad: 14,
-      cpuCores: cpus.length || 8,
-      cpuModel: cpus[0]?.model || 'Host CPU',
-      totalRamMB,
-      usedRamMB,
-      activeModel: 'Qwen 2.5 / Gemma Local',
-      tier: 'GPU_HIGH',
-      isModelOnline: true
-    };
-    this.sendWireMessage({
+    const telemetry = await this.getTelemetry();
+    this.sendEncrypted(peerFp, {
       type: 'SYNC_INIT',
-      sessionId: this.sessionId,
-      from: this.identity.fingerprint,
-      to: peerFp,
-      payload: {
-        timeline,
-        telemetry,
-        timestamp: Date.now()
-      }
+      conversationId: 'default',
+      timeline,
+      telemetry,
+      timestamp: Date.now()
     });
-    if (this.activeSessions.has(peerFp)) {
-      this.sendEncrypted(peerFp, {
-        type: 'SYNC_INIT',
-        conversationId: 'default',
-        timeline,
-        telemetry,
-        timestamp: Date.now()
-      });
-    }
   }
   private fromRow(row: any): any {
     return { id: row.id, conversationId: row.conversation_id || 'default', role: row.role, content: row.content,
@@ -310,8 +347,16 @@ export class RelayClient extends EventEmitter {
       VALUES (?,?,?,?,?,'[]',?,0,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,thoughts=excluded.thoughts,citations=excluded.citations`)
       .run(message.id, message.conversationId || 'default', message.role, message.content, JSON.stringify(message.thoughts || []), JSON.stringify(message.citations || []), message.createdAt || message.timestamp);
   }
-  private handleEncryptedData(msg: RelayWireMessage): void {
+  private async handleEncryptedData(msg: RelayWireMessage): Promise<void> {
     const session = this.activeSessions.get(msg.from); if (!session) throw new Error('No authenticated session for peer');
+    if (this.db) {
+      const revoked = this.db.prepare('SELECT status FROM paired_devices WHERE fingerprint = ?').get(msg.from);
+      if (revoked?.status === 'revoked') {
+        this.sendEncrypted(msg.from, { type: 'ERROR', code: 'REVOKED', error: 'Desktop revoked this device' });
+        this.activeSessions.delete(msg.from);
+        throw new Error(`Device access revoked for ${msg.from}`);
+      }
+    }
     if (msg.to !== this.identity.fingerprint) throw new Error('Encrypted application frame must address the pinned desktop');
     const envelope = msg.payload as EncryptedEnvelope;
     if (!Number.isSafeInteger(envelope?.counter) || envelope.counter < 1 || msg.ctr !== envelope.counter) throw new Error('Invalid encrypted frame counter');
@@ -324,7 +369,7 @@ export class RelayClient extends EventEmitter {
       this.broadcastClearToPeers('default'); this.emit('timeline_cleared', { conversationId: 'default' }); return;
     }
     if (command.type === 'SYNC_REQUEST') {
-      try { this.sendSyncInit(msg.from); } catch (error) { this.sendEncrypted(msg.from, { type: 'ERROR', error: String(error) }); }
+      try { await this.sendSyncInit(msg.from); } catch (error) { this.sendEncrypted(msg.from, { type: 'ERROR', error: String(error) }); }
       return;
     }
     if (command.type !== 'QUERY' || typeof command.query !== 'string' || !command.query.trim() || command.query.length > 32000 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(command.requestId || '')) throw new Error('Invalid encrypted query command');
@@ -332,7 +377,7 @@ export class RelayClient extends EventEmitter {
     const previous = this.db.prepare('SELECT content FROM chat_messages WHERE id = ?').get(userId);
     if (previous) {
       if (previous.content !== command.query.trim()) throw new Error('Request ID already belongs to another query');
-      try { this.sendSyncInit(msg.from); } catch (error) { this.sendEncrypted(msg.from, { type: 'ERROR', error: String(error) }); }
+      try { await this.sendSyncInit(msg.from); } catch (error) { this.sendEncrypted(msg.from, { type: 'ERROR', error: String(error) }); }
       return;
     }
     if (this.queryBusy) throw new Error('The desktop is still processing a query; retry after its current response finishes');
@@ -375,6 +420,13 @@ export class RelayClient extends EventEmitter {
   }
   private sendEncrypted(fp: string, payload: any): boolean {
     const session = this.activeSessions.get(fp); if (!session) return false;
+    if (this.db && payload?.code !== 'REVOKED') {
+      const revoked = this.db.prepare('SELECT status FROM paired_devices WHERE fingerprint = ?').get(fp);
+      if (revoked?.status === 'revoked') {
+        this.activeSessions.delete(fp);
+        return false;
+      }
+    }
     const envelope = encryptEnvelope(JSON.stringify(payload), session.keys.serverToClientKey, ++session.sendCounter, 's2c');
     return this.sendWireMessage({ type: 'DATA', sessionId: this.sessionId, from: this.identity.fingerprint, to: fp, payload: envelope, ctr: envelope.counter });
   }

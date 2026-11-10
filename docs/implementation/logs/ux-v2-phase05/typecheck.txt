@@ -1,0 +1,10 @@
+packages/shared-types typecheck$ tsc --noEmit
+packages/shared-types typecheck: Done
+packages/core typecheck$ tsc --noEmit
+apps/web typecheck$ tsc --noEmit
+packages/core typecheck: Done
+apps/desktop typecheck$ tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json
+apps/relay typecheck$ tsc --noEmit
+apps/web typecheck: Done
+apps/relay typecheck: Done
+apps/desktop typecheck: Done

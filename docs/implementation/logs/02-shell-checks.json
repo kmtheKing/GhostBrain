@@ -1,0 +1,169 @@
+[
+  {
+    "name": "real_preload_bridge",
+    "pass": true
+  },
+  {
+    "name": "unchanged_security_configuration",
+    "pass": true,
+    "detail": {
+      "sandbox": false,
+      "contextIsolation": true,
+      "nodeIntegration": false
+    }
+  },
+  {
+    "name": "real_sqlite_io",
+    "pass": true
+  },
+  {
+    "name": "assistant_mounted",
+    "pass": true
+  },
+  {
+    "name": "navigate_knowledge",
+    "pass": true
+  },
+  {
+    "name": "navigate_activity",
+    "pass": true
+  },
+  {
+    "name": "navigate_devices",
+    "pass": true
+  },
+  {
+    "name": "activity_from_real_database",
+    "pass": true
+  },
+  {
+    "name": "settings_accessible",
+    "pass": true
+  },
+  {
+    "name": "expanded_sidebar",
+    "pass": true
+  },
+  {
+    "name": "collapsed_sidebar",
+    "pass": true
+  },
+  {
+    "name": "navigation_arrow_key",
+    "pass": true
+  },
+  {
+    "name": "collapsed_tooltip",
+    "pass": true
+  },
+  {
+    "name": "ctrl_b_expands",
+    "pass": true
+  },
+  {
+    "name": "ctrl_b_ignored_in_input",
+    "pass": true
+  },
+  {
+    "name": "context_opens",
+    "pass": true
+  },
+  {
+    "name": "context_dismisses",
+    "pass": true
+  },
+  {
+    "name": "layout_1280x720_zoom1",
+    "pass": true,
+    "detail": {
+      "width": 1280,
+      "height": 720,
+      "scroll": 1280,
+      "sidebar": 240,
+      "workspace": 992
+    }
+  },
+  {
+    "name": "layout_1366x768_zoom1",
+    "pass": true,
+    "detail": {
+      "width": 1367,
+      "height": 768,
+      "scroll": 1367,
+      "sidebar": 240,
+      "workspace": 1079.2000732421875
+    }
+  },
+  {
+    "name": "layout_1920x1080_zoom1",
+    "pass": true,
+    "detail": {
+      "width": 1920,
+      "height": 1080,
+      "scroll": 1920,
+      "sidebar": 240,
+      "workspace": 1632
+    }
+  },
+  {
+    "name": "layout_1280x720_zoom1.25",
+    "pass": true,
+    "detail": {
+      "width": 1024,
+      "height": 576,
+      "scroll": 1024,
+      "sidebar": 240,
+      "workspace": 736
+    }
+  },
+  {
+    "name": "layout_1280x720_zoom1.5",
+    "pass": true,
+    "detail": {
+      "width": 853,
+      "height": 480,
+      "scroll": 853,
+      "sidebar": 240.00001525878906,
+      "workspace": 565.3333740234375
+    }
+  },
+  {
+    "name": "layout_800x600_zoom1",
+    "pass": true,
+    "detail": {
+      "width": 800,
+      "height": 600,
+      "scroll": 800,
+      "sidebar": 240,
+      "workspace": 512
+    }
+  },
+  {
+    "name": "narrow_panel_fits",
+    "pass": true
+  },
+  {
+    "name": "native_minimize",
+    "pass": true
+  },
+  {
+    "name": "native_maximize",
+    "pass": true
+  },
+  {
+    "name": "native_restore",
+    "pass": true
+  },
+  {
+    "name": "native_close_hides",
+    "pass": true
+  },
+  {
+    "name": "no_primary_diagnostics",
+    "pass": true
+  },
+  {
+    "name": "database_integrity",
+    "pass": true
+  }
+]

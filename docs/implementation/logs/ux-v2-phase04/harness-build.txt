@@ -1,0 +1,1 @@
+QA bundles use current source; only native dependencies are external.

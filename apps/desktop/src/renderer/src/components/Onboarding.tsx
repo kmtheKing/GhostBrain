@@ -1,0 +1,96 @@
+import {useCallback,useEffect,useRef,useState} from 'react';
+import type {LicenseStatus,SystemTelemetry} from '@ghostbrain/shared-types';
+import {Alert, Badge, Button, Input, Progress} from '../../../../../web/src/ui';
+import {Brand} from '../../../../../web/src/ui/Brand';
+import {ModelSetupPanel} from './ModelSetupPanel';
+import './settings.css';
+
+type Step='welcome'|'system'|'ai'|'knowledge'|'ready';
+const steps:Step[]=['welcome','system','ai','knowledge','ready'];
+const titles:Record<Step,string>={welcome:'Welcome',system:'System check',ai:'AI setup',knowledge:'Add knowledge',ready:'Review'};
+export function shouldShowOnboarding(folders:number,modelReady:boolean,installedModels:string[]):boolean{
+  if(modelReady||installedModels.length>0||folders>0)return false;
+  try{return localStorage.getItem('ghostbrain_onboarding_complete')!=='1'}catch{return true}
+}
+interface Props{folders:number;modelReady:boolean;installedModels:string[];onComplete:()=>void}
+export function Onboarding({onComplete}:Props){
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [step,setStep]=useState<Step>(()=>{try{const value=localStorage.getItem('ghostbrain_onboarding_step') as Step;return steps.includes(value)?value:'welcome'}catch{return 'welcome'}});
+  const [system,setSystem]=useState<SystemTelemetry|null>(null);
+  const [folders,setFolders]=useState<number|null>(null);
+  const [license,setLicense]=useState<(LicenseStatus&{effectiveTier?:string;email?:string;folderLimit?:number|null;checkoutUrl?:string})|null>(null);
+  const [showKeyInput,setShowKeyInput]=useState(false);
+  const [licenseKey,setLicenseKey]=useState('');
+  const [licenseSuccess,setLicenseSuccess]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [checking,setChecking]=useState(false);
+  const [error,setError]=useState('');
+  const [progress,setProgress]=useState<any>(null);
+  const index=steps.indexOf(step);
+  const refresh=useCallback(async()=>{const [sys,sources,lic]=await Promise.all([window.ghostbrain.getSystemTelemetry(),window.ghostbrain.listFolders(),window.ghostbrain.getLicenseStatus().catch(()=>null)]);setSystem(sys);setFolders(sources.length);setLicense(lic as any);return {sys,sources,lic}},[]);
+  useEffect(()=>{const node=dialog.current!;node.showModal();return()=>node.close()},[]);
+  useEffect(()=>{setChecking(true);void refresh().catch(()=>setError('Setup status could not be checked. Try again.')).finally(()=>setChecking(false))},[step,refresh]);
+  useEffect(()=>{const unsub=window.ghostbrain.onRagIndexProgress?.(setProgress);return()=>unsub?.()},[]);
+  const go=(value:Step)=>{try{localStorage.setItem('ghostbrain_onboarding_step',value);setError('');setStep(value)}catch{setError('Setup progress could not be saved. Try again.')}};
+  const addFolder=async()=>{setBusy(true);setError('');setProgress(null);try{const folder=await window.ghostbrain.addFolder();if(folder)await refresh()}catch(err:any){setError(err?.message||'The folder could not be added or indexed. Check access and retry.')}finally{setBusy(false);setProgress(null)}};
+  const handleActivateLicense=async()=>{
+    if(!licenseKey.trim())return;
+    setBusy(true);
+    setError('');
+    setLicenseSuccess('');
+    try{
+      await window.ghostbrain.activateLicense(licenseKey.trim());
+      const updated=await window.ghostbrain.getLicenseStatus();
+      setLicense(updated as any);
+      setLicenseKey('');
+      setLicenseSuccess(`License activated: ${(updated as any).effectiveTier||updated.tier}`);
+    }catch(err:any){
+      setError(err?.message||'License key could not be verified.');
+    }finally{
+      setBusy(false);
+    }
+  };
+  const finish=async()=>{setBusy(true);setError('');try{await refresh();localStorage.setItem('ghostbrain_onboarding_complete','1');localStorage.removeItem('ghostbrain_onboarding_step');onComplete()}catch{setError('Setup could not be checked or saved. Your sources and models have not been removed. Try again.')}finally{setBusy(false)}};
+  const activeTierLabel=license?.effectiveTier|| (license?.status==='active'?license.tier:'FREE_STARTER');
+  return <dialog ref={dialog} className="gb-setup-dialog gb-ui" aria-labelledby="onboarding-title" onCancel={event=>event.preventDefault()}><section className="gb-onboarding">
+    <aside className="gb-onboarding-rail"><Brand kind="lockup"/><ol>{steps.map((item,i)=><li key={item} aria-current={item===step?'step':undefined}><span>{i+1}</span>{titles[item]}</li>)}</ol><p>Your place in setup is saved on this computer. Models and sources are checked again when needed.</p></aside>
+    <main className="gb-onboarding-main"><header><Badge>GhostBrain setup</Badge><span className="gb-code">Step {index+1} of {steps.length}</span></header>{error&&<Alert title="Setup needs attention" tone="error">{error}</Alert>}{licenseSuccess&&<Alert title="License verified" tone="success">{licenseSuccess}</Alert>}
+      <div className="gb-onboarding-content">
+      {step==='welcome'&&<>
+        <h1 id="onboarding-title">Your knowledge.<br/>Your AI.</h1>
+        <p>Search local files and use a supported local model for answers. Choose what becomes searchable. Current plan: <strong>{activeTierLabel}</strong>.</p>
+        <div className="gb-settings-card" style={{marginBottom:'1rem'}}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'0.75rem'}}>
+            <span>Have a license key?</span>
+            <Button variant="ghost" onClick={()=>setShowKeyInput(v=>!v)} aria-expanded={showKeyInput}>
+              {showKeyInput?'Hide license key':'Have a license key?'}
+            </Button>
+          </div>
+          {showKeyInput&&(
+            <div style={{marginTop:'0.75rem',display:'grid',gap:'0.75rem'}}>
+              <Input
+                id="onboarding-license-key"
+                label="Offline Ed25519 license key (GB1...)"
+                value={licenseKey}
+                onChange={e=>setLicenseKey(e.target.value)}
+                placeholder="GB1.eyJ0aWVyIjoiUEVSU09OQUwi..."
+                spellCheck={false}
+              />
+              <div>
+                <Button variant="secondary" disabled={busy||!licenseKey.trim()} onClick={()=>void handleActivateLicense()}>
+                  Activate license
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+        <Button onClick={()=>go('system')}>Get started</Button>
+      </>}
+      {step==='system'&&<><h1 id="onboarding-title">Check this computer</h1><p>Detected hardware is separate from the active inference runtime.</p><div className="gb-check-grid"><div><span>CPU</span><strong>{system?.cpuModel||'Unavailable'}</strong></div><div><span>Memory</span><strong>{system?`${(system.totalRamMB/1024).toFixed(1)} GB total · ${(system.freeRamMB/1024).toFixed(1)} GB free`:'Unavailable'}</strong></div><div><span>Model readiness</span><strong>{checking?'Checking':system?.isModelOnline?'Loaded model reported':'No loaded model verified'}</strong></div><div><span>Active plan</span><strong>{activeTierLabel}</strong></div></div></>}
+      {step==='ai'&&<><h1 id="onboarding-title">Set up your local AI</h1><p>You can continue without generation and add a model later. Downloads and loading use the existing desktop service.</p><ModelSetupPanel compact onChanged={()=>{void refresh().catch(()=>setError('Could not refresh setup status.'))}}/></>}
+      {step==='knowledge'&&<><h1 id="onboarding-title">Connect your knowledge</h1><p>{folders?`${folders} folder${folders===1?'':'s'} configured. Review indexing results in My Knowledge.`:'Add a folder for local search, or continue without knowledge sources.'}</p><Button disabled={busy} onClick={()=>void addFolder()}>Add folder</Button>{busy&&<div className="gb-setup-progress"><Progress label="Indexing selected folder" value={progress?.total>0?Math.round(((progress.indexed||0)+(progress.skipped||0))/progress.total*100):undefined}/></div>}<p>Free Starter tier includes 1 watched folder. Upgrade your license in Settings to watch unlimited folders.</p></>}
+      {step==='ready'&&<><h1 id="onboarding-title">Your workspace</h1><p>Open the workspace with the capabilities currently available. Setup completion does not mean a model is ready.</p><div className="gb-ready-checks"><span>{checking?'Checking model…':system?.isModelOnline?'Local model: ready':'Local model: not ready'}</span><span>Knowledge folders: {folders??'Not verified'}</span><span>Plan tier: {activeTierLabel}</span></div><Button disabled={busy||checking} onClick={()=>void finish()}>Open GhostBrain</Button><p>Optional device access can be reviewed later in Connected Devices.</p></>}
+      </div>
+      {step!=='welcome'&&<footer className="gb-onboarding-actions"><Button variant="secondary" disabled={busy} onClick={()=>go(steps[index-1])}>Back</Button>{step!=='ready'&&<Button disabled={busy||checking} onClick={()=>go(steps[index+1])}>{step==='knowledge'&&!folders?'Skip for now':'Continue'}</Button>}{error&&<Button variant="secondary" disabled={busy} onClick={()=>{setError('');setChecking(true);void refresh().catch(()=>setError('Setup status could not be checked. Try again.')).finally(()=>setChecking(false))}}>Check again</Button>}</footer>}
+    </main></section></dialog>;
+}

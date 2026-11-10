@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../../../../web/src/ui/tokens.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -53,3 +54,5 @@
 .no-drag {
   -webkit-app-region: no-drag;
 }
+
+@theme inline { --font-sans:var(--gb-font-ui); --font-mono:var(--gb-font-code); }

@@ -1,0 +1,21 @@
+vite v6.4.4 building for production...
+
+(!) outDir C:\Users\kamal\Documents\Codex\2026-10-25\c-users-kamal-gemini-config-skills\work\ux-v2-phase07\web-out is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+✓ 1952 modules transformed.
+rendering chunks...
+computing gzip size...
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/web-out/design-system.html                                  0.53 kB │ gzip:  0.32 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/web-out/index.html                                          0.79 kB │ gzip:  0.44 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/web-out/assets/logo-YPFZyaDq.png                          531.48 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/web-out/assets/ghostbrain-horizontal-lockup-CbX4mg30.png  548.85 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/web-out/assets/main-AUjWq2VI.css                            7.92 kB │ gzip:  2.06 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/web-out/assets/index-D5pxq_Ze.css                          32.61 kB │ gzip:  7.11 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/web-out/assets/Overlays-qlwvPaH3.js                         1.94 kB │ gzip:  0.80 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/web-out/assets/designSystem-Ckiicvk-.js                     9.62 kB │ gzip:  3.25 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/web-out/assets/main-CAJEhhaJ.js                            17.28 kB │ gzip:  5.98 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/web-out/assets/RemoteExperience-gGvXxojE.js                29.03 kB │ gzip:  9.77 kB
+C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/web-out/assets/index-so6oRcBB.js                          224.74 kB │ gzip: 69.93 kB
+✓ built in 2.78s

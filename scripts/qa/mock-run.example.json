@@ -1,0 +1,8 @@
+{
+  "WARNING": "ILLUSTRATIVE FICTION ONLY. These values are not executed results and must never be imported into rag_triad_baseline.json.",
+  "mode": "illustrative-generated-answer",
+  "exampleScores": { "contextRelevanceProxy": 0.5, "targetFactGroundednessProxy": 0, "targetAnswerRelevanceProxy": 1 },
+  "exampleHistoricalComparison": { "previousContextRelevanceProxy": 0.75, "delta": -0.25 },
+  "interpretation": "The answer includes the expected target, but that target was absent from the injected context. This is distinct from missing retrieval or a faithful abstention.",
+  "exampleRecommendation": "Inspect context assembly evidence and preserve query-relevant spans within a tokenizer-based budget. Do not blindly change chunking based on character position alone."
+}

@@ -5,7 +5,7 @@ import os from 'os';
 import Database from 'better-sqlite3-multiple-ciphers';
 import { SCHEMA_V1, SCHEMA_V2 } from './db/schema.js';
 import { RelayClient } from './relay-client.js';
-import { generateDeviceIdentity, generateEphemeralX25519, signPayload } from '@ghostbrain/core';
+import { generateDeviceIdentity, generateEphemeralX25519, signPayload, deriveSessionKeys, decryptEnvelope } from '@ghostbrain/core';
 import type { RelayWireMessage, RelayHelloPayload } from '@ghostbrain/shared-types';
 
 describe('Sub-Agent 4: Live Web Relay Pairing & Bidirectional Timeline Sync Suite', () => {
@@ -122,22 +122,33 @@ describe('Sub-Agent 4: Live Web Relay Pairing & Bidirectional Timeline Sync Suit
       return true;
     });
 
+    const sessionKeys = deriveSessionKeys(new Uint8Array(32).fill(1));
+    (relayClient as any).activeSessions.set('peer_mob_123', {
+      peerFingerprint: 'peer_mob_123',
+      keys: sessionKeys,
+      receiveState: { lastCounter: 0 },
+      sendCounter: 0,
+      establishedAt: Date.now()
+    });
+
     // Directly trigger sendSyncInit for peer
-    relayClient.sendSyncInit('peer_mob_123');
+    await relayClient.sendSyncInit('peer_mob_123');
 
-    const syncFrame = sentFrames.find((f) => f.type === 'SYNC_INIT');
-    expect(syncFrame).toBeDefined();
-    expect(syncFrame?.payload).toBeDefined();
+    const dataFrame = sentFrames.find((f) => f.type === 'DATA');
+    expect(dataFrame).toBeDefined();
+    expect(dataFrame?.payload).toBeDefined();
 
-    // Verify continuous timeline was extracted from SQLite
-    const timeline = syncFrame?.payload?.timeline;
+    // Verify continuous timeline was extracted from SQLite and encrypted inside DATA envelope
+    const decrypted = JSON.parse(decryptEnvelope(dataFrame!.payload, sessionKeys.serverToClientKey, 's2c'));
+    expect(decrypted.type).toBe('SYNC_INIT');
+    const timeline = decrypted.timeline;
     expect(timeline).toHaveLength(2);
     expect(timeline[0].content).toBe('What is the corporate severance policy?');
     expect(timeline[1].role).toBe('assistant');
     expect(timeline[1].citations).toHaveLength(1);
 
     // Verify host telemetry is populated
-    const telemetry = syncFrame?.payload?.telemetry;
+    const telemetry = decrypted.telemetry;
     expect(telemetry).toBeDefined();
     expect(telemetry.totalRamMB).toBeGreaterThan(0);
     expect(telemetry.usedRamMB).toBeGreaterThan(0);
@@ -178,5 +189,54 @@ describe('Sub-Agent 4: Live Web Relay Pairing & Bidirectional Timeline Sync Suit
     expect(content).not.toContain('TechCorp_Apex_MSA_v3.pdf');
     expect(content).not.toContain('Section 14.2 of the Master Service Agreement');
     expect(content).toContain('useRelayClient');
+  });
+
+  it('locks out pairing and deletes active pairing_sessions after 3 failed pairing attempts (IR-06)', async () => {
+    const desktopId = generateDeviceIdentity();
+    const relayClient = new RelayClient('wss://relay.ghostbrain.local', 'test-session', desktopId);
+    relayClient.setDatabase(testDb);
+
+    const userCode = 'GB-2222-ABCD';
+    testDb.prepare(`
+      INSERT INTO pairing_sessions (user_code, device_code_hash, fingerprint, expires_at, created_at)
+      VALUES (?, 'hash_999', ?, ?, ?)
+    `).run(userCode, desktopId.fingerprint, Date.now() + 300000, Date.now());
+
+    const sentFrames: RelayWireMessage[] = [];
+    relayClient.sendWireMessage = vi.fn((msg: RelayWireMessage) => {
+      sentFrames.push(msg);
+      return true;
+    });
+
+    const attackerId = generateDeviceIdentity();
+    const attackerEph = generateEphemeralX25519();
+    const attackerEphHex = Buffer.from(attackerEph.publicKey).toString('hex');
+    const transcript = `GHOSTBRAIN_RELAY_HANDSHAKE:test-session:${attackerId.fingerprint}:${attackerEphHex}`;
+    const sig = signPayload(transcript, attackerId.ed25519PrivateKey);
+
+    const makeBadHello = (badCode: string): RelayWireMessage => ({
+      type: 'HELLO',
+      sessionId: 'test-session',
+      from: attackerId.fingerprint,
+      to: desktopId.fingerprint,
+      payload: {
+        ephPub: attackerEphHex,
+        sig: Buffer.from(sig).toString('hex'),
+        identityPub: Buffer.from(attackerId.ed25519PublicKey).toString('hex'),
+        fingerprint: attackerId.fingerprint,
+        pairingCode: badCode,
+        clientName: 'BruteForce Bot'
+      } as RelayHelloPayload
+    });
+
+    await relayClient.handleIncomingMessage(JSON.stringify(makeBadHello('GB-0000-AAAA')));
+    await relayClient.handleIncomingMessage(JSON.stringify(makeBadHello('GB-0000-BBBB')));
+    await relayClient.handleIncomingMessage(JSON.stringify(makeBadHello('GB-0000-CCCC')));
+
+    const lastError = sentFrames.filter((f) => f.type === 'ERROR').pop();
+    expect(lastError?.error).toMatch(/Pairing locked out after 3 failed attempts/);
+
+    const remainingSessions = testDb.prepare('SELECT COUNT(1) as c FROM pairing_sessions WHERE fingerprint = ?').get(desktopId.fingerprint) as any;
+    expect(remainingSessions.c).toBe(0);
   });
 });

@@ -1,0 +1,409 @@
+@import "tailwindcss";
+@import "./ui/tokens.css";
+
+@theme {
+  --color-obsidian: #06070a;
+  --color-slate-surface: #11141c;
+  --color-slate-elevated: #181c27;
+  --color-alabaster: #f4f5f7;
+  --color-slate-muted: #9ca3b2;
+  --color-crimson: #ef1a2d;
+  --color-crimson-bright: #ff2e40;
+  --font-display: var(--gb-display);
+  --font-sans: var(--gb-sans);
+  --font-mono: var(--gb-mono);
+}
+
+/* =========================================================================
+ * SHARED SHELL & /REMOTE PRESERVATION
+ * ========================================================================= */
+.gb-web {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(960px 440px at 14% -8%, rgba(239, 26, 45, 0.14), transparent 62%),
+    radial-gradient(760px 360px at 88% 0%, rgba(244, 245, 247, 0.05), transparent 60%),
+    var(--gb-bg);
+}
+
+.gb-shell {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.gb-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  border-bottom: 1px solid var(--gb-border);
+  background: var(--gb-glass);
+  backdrop-filter: blur(16px);
+}
+
+.gb-header-row {
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.gb-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gb-nav a,
+.gb-nav button {
+  padding: 8px 13px;
+  border-radius: var(--gb-r-2);
+  color: var(--gb-text-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: color var(--gb-fast), background var(--gb-fast), border-color var(--gb-fast);
+}
+
+.gb-nav a:hover,
+.gb-nav button:hover,
+.gb-nav a[aria-current="page"],
+.gb-nav button[aria-current="page"] {
+  color: var(--gb-text);
+  background: var(--gb-surface);
+  border-color: var(--gb-border);
+}
+
+.gb-hero {
+  padding: clamp(44px, 7vw, 88px) 0 40px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  gap: 28px;
+  align-items: center;
+}
+
+.gb-title {
+  margin: 12px 0;
+  font-family: var(--gb-display);
+  font-size: clamp(2.25rem, 4.8vw, 3.85rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  font-weight: 700;
+}
+
+.gb-lead {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--gb-text-2);
+  font-size: clamp(1rem, 1.35vw, 1.14rem);
+  line-height: 1.65;
+}
+
+.gb-section {
+  padding: 36px 0;
+}
+
+.gb-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.gb-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.gb-kpi {
+  font-family: var(--gb-display);
+  font-size: 1.65rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.gb-footer {
+  margin-top: auto;
+  border-top: 1px solid var(--gb-border);
+  padding: 48px 0 36px;
+  color: var(--gb-text-2);
+  font-size: 0.875rem;
+  background: rgba(11, 13, 19, 0.65);
+}
+
+/* Preserved /remote Companion Shell Styles */
+.gb-remote-shell {
+  flex: 1;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 16px;
+  gap: 14px;
+}
+
+.gb-chat {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  overflow: auto;
+  padding: 4px;
+}
+
+.gb-msg {
+  max-width: min(680px, 92%);
+  border-radius: var(--gb-r-3);
+  border: 1px solid var(--gb-border);
+  background: var(--gb-surface);
+  padding: 12px 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.gb-msg[data-role="user"] {
+  justify-self: end;
+  background: var(--gb-action-soft);
+  border-color: rgba(239, 26, 45, 0.35);
+}
+
+.gb-cite {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--gb-r-pill);
+  border: 1px solid rgba(239, 26, 45, 0.35);
+  background: var(--gb-brand-soft);
+  font-size: 0.75rem;
+  color: var(--gb-text);
+  font-family: var(--gb-mono);
+  cursor: pointer;
+  transition: background var(--gb-fast), border-color var(--gb-fast), transform var(--gb-fast);
+}
+
+.gb-cite:hover {
+  background: rgba(239, 26, 45, 0.24);
+  border-color: var(--gb-brand);
+  transform: translateY(-1px);
+}
+
+.gb-composer {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--gb-r-3);
+  border: 1px solid var(--gb-border-strong);
+  background: var(--gb-glass);
+  backdrop-filter: blur(14px);
+}
+
+/* =========================================================================
+ * STUDIO COMMERCIAL WEBSITE ARCHITECTURE (60-30-10 STRICT PALETTE)
+ * ========================================================================= */
+.gb-display-font {
+  font-family: var(--gb-display);
+}
+
+.gb-mono-font {
+  font-family: var(--gb-mono);
+}
+
+/* Subtle isometric grid & crimson atmospheric focal light */
+.gb-canvas-backdrop {
+  background-color: var(--gb-color-1-canvas);
+  background-image:
+    radial-gradient(circle at 18% 8%, rgba(239, 26, 45, 0.13) 0%, transparent 46%),
+    radial-gradient(circle at 84% 16%, rgba(244, 245, 247, 0.04) 0%, transparent 42%),
+    linear-gradient(to right, rgba(244, 245, 247, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(244, 245, 247, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 56px 56px, 56px 56px;
+}
+
+/* Structural panels (30% Slate Graphite & Alabaster) */
+.gb-panel {
+  background: var(--gb-color-2-surface);
+  border: 1px solid var(--gb-border);
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  transition: border-color var(--gb-fast), transform var(--gb-fast);
+}
+
+.gb-panel-interactive:hover {
+  border-color: var(--gb-border-strong);
+  transform: translateY(-2px);
+}
+
+.gb-panel-crimson {
+  background:
+    linear-gradient(165deg, rgba(239, 26, 45, 0.11) 0%, rgba(17, 20, 28, 0.96) 48%),
+    var(--gb-color-2-surface);
+  border: 1px solid rgba(239, 26, 45, 0.42);
+  border-radius: 16px;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(239, 26, 45, 0.14);
+}
+
+/* Crimson Isometric Diamond Marker (Direct homage to the GhostBrain G Logo) */
+.gb-diamond {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: var(--gb-color-3-crimson);
+  transform: rotate(45deg);
+  box-shadow: 0 0 12px rgba(239, 26, 45, 0.65);
+  flex-shrink: 0;
+}
+
+.gb-crimson-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(239, 26, 45, 0.12);
+  border: 1px solid rgba(239, 26, 45, 0.32);
+  color: #f4f5f7;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Primary Crimson CTA Button (10% Bold Accent Pop) */
+.gb-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 12px;
+  background: var(--gb-color-3-crimson);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 32px rgba(239, 26, 45, 0.34);
+  cursor: pointer;
+  transition: transform var(--gb-fast), background var(--gb-fast), box-shadow var(--gb-fast);
+}
+
+.gb-cta-primary:hover {
+  background: var(--gb-color-3-crimson-bright);
+  transform: translateY(-2px);
+  box-shadow: 0 16px 40px rgba(239, 26, 45, 0.46);
+}
+
+.gb-cta-primary:active {
+  transform: translateY(0);
+}
+
+/* Secondary Structural Slate Button */
+.gb-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 12px;
+  background: var(--gb-color-2-surface);
+  color: var(--gb-color-2-ink);
+  font-weight: 600;
+  font-size: 0.95rem;
+  border: 1px solid var(--gb-border-strong);
+  cursor: pointer;
+  transition: transform var(--gb-fast), background var(--gb-fast), border-color var(--gb-fast);
+}
+
+.gb-cta-secondary:hover {
+  background: var(--gb-color-2-elevated);
+  border-color: rgba(244, 245, 247, 0.32);
+  transform: translateY(-2px);
+}
+
+/* Interactive Desktop Workbench Frame */
+.gb-workbench {
+  border-radius: 18px;
+  border: 1px solid var(--gb-border-strong);
+  background: #0a0c12;
+  box-shadow:
+    0 32px 80px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(244, 245, 247, 0.05);
+  overflow: hidden;
+}
+
+.gb-workbench-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  background: #11141c;
+  border-bottom: 1px solid var(--gb-border);
+}
+
+/* Animated pulse along capability lines */
+@keyframes gb-pulse-line {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.gb-pulse-node {
+  animation: gb-pulse-line 2.8s ease-in-out infinite;
+}
+
+/* Legal & Technical Documentation Prose */
+.gb-legal-prose h2 {
+  font-family: var(--gb-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--gb-color-2-ink);
+  margin: 28px 0 10px;
+  letter-spacing: -0.02em;
+}
+
+.gb-legal-prose p,
+.gb-legal-prose li {
+  color: var(--gb-color-2-muted);
+  font-size: 0.96rem;
+  line-height: 1.7;
+}
+
+.gb-legal-prose ul {
+  padding-left: 20px;
+  margin: 10px 0 18px;
+  display: grid;
+  gap: 8px;
+}
+
+.gb-legal-prose strong {
+  color: var(--gb-color-2-ink);
+}
+
+@media (max-width: 920px) {
+  .gb-hero,
+  .gb-grid-3,
+  .gb-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .gb-shell {
+    padding: 0 16px;
+  }
+  .gb-header-row {
+    padding: 10px 0;
+  }
+}

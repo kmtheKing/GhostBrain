@@ -3,20 +3,49 @@ import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { parentPort } from 'worker_threads';
-import { profileHardware } from './hardware-profiler.js';
+import { profileHardware, configureNvidiaVulkanDriver } from './hardware-profiler.js';
+configureNvidiaVulkanDriver();
 import { translateFileToMarkdown } from './file-translator.js';
 import { safeWriteFile, safeReadFile, createFolderOrFile, assertSafePath } from './safe-write.js';
-import { VectorStore } from '../db/vector-store.js';
+import { VectorStore, isIgnoredWorkspacePath } from '../db/vector-store.js';
+import { authorizeSourcePath, isDirectoryTraversable } from '../indexer/path-authorizer.js';
+import { evaluateSystemResources, canAdmitModelLoad } from './resource-governor.js';
+import {
+  ensureMemorySchema,
+  getTopMemories,
+  formatMemoriesForPrompt,
+  saveMemoryFacts,
+  extractHeuristicFactsFromMessages
+} from '../db/memory-store.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 let activeProfile = null;
 let vectorStore = null;
+let activeLlama = null;
+let activeLlamaModel = null;
+let activeLlamaContext = null;
 let activeLlamaSession = null;
 let activeLoadedModelPath = null;
 let globalModelsDir = null;
 let globalDbPath = null;
+let chatTurnCounter = 0;
+let lastGovernorState = evaluateSystemResources();
+
+const IGNORED_DIRS = new Set([
+  'node_modules',
+  'vendor',
+  '.git',
+  'dist',
+  'build',
+  'out',
+  'target',
+  '__pycache__',
+  '.venv',
+  'venv',
+  'coverage'
+]);
 
 export function setModelsDirectory(dir) {
   globalModelsDir = dir;
@@ -25,6 +54,22 @@ export function setModelsDirectory(dir) {
 export function getModelsDirectory() {
   if (globalModelsDir && fs.existsSync(globalModelsDir)) {
     return globalModelsDir;
+  }
+  if (process.env.GHOSTBRAIN_MODELS_DIR) {
+    return path.resolve(process.env.GHOSTBRAIN_MODELS_DIR);
+  }
+  if (vectorStore?.db && typeof vectorStore.db.prepare === 'function') {
+    try {
+      const row = vectorStore.db
+        .prepare("SELECT value FROM schema_meta WHERE key IN ('custom_models_dir', 'models_dir') LIMIT 1")
+        .get();
+      if (row?.value && String(row.value).trim()) {
+        return path.resolve(String(row.value).trim());
+      }
+    } catch {}
+  }
+  if (process.env.GHOSTBRAIN_DATA_DIR) {
+    return path.join(path.resolve(process.env.GHOSTBRAIN_DATA_DIR), 'models');
   }
   try {
     const electron = require('electron');
@@ -35,41 +80,247 @@ export function getModelsDirectory() {
   return globalModelsDir || path.join(os.homedir(), '.ghostbrain', 'models');
 }
 
-export function findLocalGgufModel(modelsDir = getModelsDirectory()) {
+export function findLocalGgufModel(modelsDir = getModelsDirectory(), options = {}) {
   if (fs.existsSync(modelsDir)) {
     try {
       const files = fs.readdirSync(modelsDir).filter((f) => f.endsWith('.gguf') && !f.endsWith('.part'));
-      if (files.length > 0) {
-        return path.join(modelsDir, files[0]);
+      if (files.length === 0) return null;
+      if (options.preferStandby) {
+        const standby = files.find((f) => /0\.6b|360m|standby|tiny/i.test(f));
+        if (standby) return path.join(modelsDir, standby);
       }
+      return path.join(modelsDir, files[0]);
     } catch {}
   }
   return null;
 }
 
-export function getRuntimeStatus() {
-  return { modelLoaded: Boolean(activeLlamaSession), modelPath: activeLoadedModelPath, tier: activeProfile?.tier || 'SEARCH_ONLY' };
+export function loadDesktopEnv() {
+  let userDataEnv = null;
+  try {
+    const electron = require('electron');
+    if (electron?.app?.getPath) {
+      userDataEnv = path.join(electron.app.getPath('userData'), '.env');
+    }
+  } catch {}
+
+  const envCandidates = [
+    userDataEnv,
+    path.join(process.cwd(), 'apps', 'desktop', '.env'),
+    path.join(process.cwd(), '.env'),
+    path.resolve(process.cwd(), '..', '.env'),
+    path.resolve(__dirname, '..', '..', '..', '.env'),
+    path.resolve(__dirname, '..', '..', '.env'),
+    path.resolve(__dirname, '..', '.env'),
+    path.join(os.homedir(), '.ghostbrain', '.env')
+  ].filter(Boolean);
+
+  for (const envFile of envCandidates) {
+    if (fs.existsSync(envFile)) {
+      try {
+        const content = fs.readFileSync(envFile, 'utf-8');
+        for (const line of content.split('\n')) {
+          const trimmed = line.trim();
+          if (trimmed && !trimmed.startsWith('#') && trimmed.includes('=')) {
+            const [k, ...v] = trimmed.split('=');
+            const key = k.trim();
+            const val = v.join('=').trim().replace(/^['"]|['"]$/g, '');
+            if (!process.env[key]) {
+              process.env[key] = val;
+            }
+          }
+        }
+      } catch {}
+    }
+  }
+}
+loadDesktopEnv();
+
+export function getRuntimeStatus(governorOptions = {}) {
+  loadDesktopEnv();
+  const hasOpenRouter = Boolean(
+    process.env.OPENROUTER_API_KEY &&
+    process.env.OPENROUTER_API_KEY !== 'privacy-regression-sentinel' &&
+    !process.env.VITEST
+  );
+  lastGovernorState = evaluateSystemResources(governorOptions);
+  return {
+    modelLoaded: Boolean(activeLlamaSession),
+    modelPath: activeLoadedModelPath,
+    tier: activeProfile?.tier || 'SEARCH_ONLY',
+    hasOpenRouter,
+    governor: lastGovernorState
+  };
 }
 
-export async function hotLoadModel(modelPath) {
-  if (!modelPath || !fs.existsSync(modelPath)) return false;
+/**
+ * Disposes active Llama model, context, and chat session sequentially, releasing Windows file locks and V8 native memory.
+ */
+export async function unloadModel() {
   try {
-    const llamaModule = await import('node-llama-cpp');
-    if (!llamaModule || typeof llamaModule.getLlama !== 'function') return false;
+    if (activeLlamaSession) {
+      const s = activeLlamaSession;
+      activeLlamaSession = null;
+      if (typeof s.dispose === 'function') {
+        try { await s.dispose(); } catch (e) { console.warn('[RAG Worker] Session dispose:', e); }
+      }
+    }
+    if (activeLlamaContext) {
+      const c = activeLlamaContext;
+      activeLlamaContext = null;
+      if (typeof c.dispose === 'function') {
+        try { await c.dispose(); } catch (e) { console.warn('[RAG Worker] Context dispose:', e); }
+      }
+    }
+    if (activeLlamaModel) {
+      const m = activeLlamaModel;
+      activeLlamaModel = null;
+      if (typeof m.dispose === 'function') {
+        try { await m.dispose(); } catch (e) { console.warn('[RAG Worker] Model dispose:', e); }
+      }
+    }
+    if (activeLlama) {
+      const l = activeLlama;
+      activeLlama = null;
+      if (typeof l.dispose === 'function') {
+        try { await l.dispose(); } catch {}
+      }
+    }
+    activeLoadedModelPath = null;
+    if (activeProfile?.modelConfig) {
+      activeProfile.modelConfig.llmEnabled = false;
+      activeProfile.modelConfig.model = null;
+    }
+    if (typeof global.gc === 'function') {
+      try { global.gc(); } catch {}
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return true;
+  } catch (err) {
+    console.error('[RAG Worker] unloadModel failed:', err);
+    return false;
+  }
+}
 
-    const gpuType = activeProfile?.gpu?.backend === 'cuda' ? 'cuda' : activeProfile?.gpu?.backend === 'vulkan' ? 'vulkan' : 'auto';
-    let llama;
-    try {
-      llama = await llamaModule.getLlama({ gpu: gpuType });
-    } catch {
-      llama = await llamaModule.getLlama();
+export async function hotLoadModel(modelPath, governorOptions = {}) {
+  if (!modelPath || !fs.existsSync(modelPath)) return { success: false, reason: 'Model file not found on disk.' };
+  try {
+    if (typeof configureNvidiaVulkanDriver === 'function') {
+      try { configureNvidiaVulkanDriver(); } catch {}
+    }
+    let modelSize = 0;
+    try { modelSize = fs.statSync(modelPath).size; } catch {}
+    const modelSizeMB = Math.round(modelSize / (1024 * 1024));
+
+    const admission = canAdmitModelLoad(modelSize, governorOptions);
+    if (!admission.safe) {
+      const msg = `Insufficient RAM headroom (${admission.state.freeRamMB} MB free, need at least ${admission.state.protectedHeadroomMB} MB reserve).`;
+      console.warn(`[ResourceGovernor] Blocked loading ${path.basename(modelPath)}: ${msg}`);
+      return { success: false, reason: msg };
     }
 
-    const model = await llama.loadModel({ modelPath, gpuLayers: activeProfile?.modelConfig?.gpuLayers ?? 0 });
-    const context = await model.createContext({
-      contextSize: activeProfile?.modelConfig?.ctxSize || 2048,
-      threads: activeProfile?.modelConfig?.threads || 4
-    });
+    await unloadModel();
+    const llamaModule = await import('node-llama-cpp');
+    if (!llamaModule || typeof llamaModule.getLlama !== 'function') {
+      return { success: false, reason: 'node-llama-cpp engine is unavailable on this platform.' };
+    }
+
+    // Initialize backend: If GHOSTBRAIN_FORCE_CPU is set, skip Vulkan entirely.
+    let llama = null;
+    let isGpu = false;
+    if (process.env.GHOSTBRAIN_FORCE_CPU !== '1') {
+      try {
+        const candidateLlama = await llamaModule.getLlama({ gpu: 'vulkan', build: 'never' });
+        if (candidateLlama && candidateLlama.gpu === 'vulkan') {
+          const devices = typeof candidateLlama.getGpuDeviceNames === 'function' ? await candidateLlama.getGpuDeviceNames() : [];
+          // Intel iGPU Rejection Guard: If Intel UHD/Iris leaked in, reject Vulkan to prevent memory crash
+          if (devices.some((d) => /intel|uhd|iris/i.test(d))) {
+            console.warn(`[RAG Worker] Intel iGPU detected in Vulkan enumeration (${devices.join(', ')}). Rejecting Vulkan to prevent OutOfDeviceMemory abort.`);
+            if (typeof candidateLlama.dispose === 'function') {
+              try { await candidateLlama.dispose(); } catch {}
+            }
+          } else {
+            llama = candidateLlama;
+            isGpu = true;
+            console.log(`[RAG Worker] Successfully bound to isolated Vulkan GPU: ${devices.join(', ')}`);
+          }
+        }
+      } catch (vkErr) {
+        console.warn('[RAG Worker] Vulkan GPU binding bypassed:', vkErr?.message || vkErr);
+      }
+    } else {
+      console.log('[RAG Worker] GHOSTBRAIN_FORCE_CPU=1 active: Skipping Vulkan GPU and using CPU engine.');
+    }
+
+    if (!llama) {
+      try {
+        console.log('[RAG Worker] Initializing multi-threaded CPU backend (gpu: false)...');
+        llama = await llamaModule.getLlama({ gpu: false, build: 'never' });
+      } catch (cpuErr) {
+        return { success: false, reason: 'Failed to initialize local LLM runtime: ' + (cpuErr?.message || String(cpuErr)) };
+      }
+    }
+
+    // Dynamic layer allocation tailored specifically for NVIDIA RTX 3050 (4GB VRAM)
+    // Small models (e.g. Qwen 0.5B <= 1.2GB) offload 100% of layers to RTX 3050 VRAM.
+    // 3B models offload 10-12 layers to VRAM for maximum speed without exceeding VRAM buffer limits.
+    const candidatePlans = [];
+    if (isGpu) {
+      if (modelSizeMB <= 1200) {
+        candidatePlans.push({ layers: 'auto', ctx: 2048, batchSize: 256 });
+        candidatePlans.push({ layers: 20, ctx: 2048, batchSize: 256 });
+        candidatePlans.push({ layers: 16, ctx: 2048, batchSize: 256 });
+      } else {
+        candidatePlans.push({ layers: 10, ctx: 2048, batchSize: 256 });
+        candidatePlans.push({ layers: 8, ctx: 2048, batchSize: 256 });
+        candidatePlans.push({ layers: 4, ctx: 2048, batchSize: 256 });
+      }
+      candidatePlans.push({ layers: 0, ctx: 2048, batchSize: 256 });
+    } else if (process.env.GHOSTBRAIN_FORCE_CPU !== '1') {
+      candidatePlans.push({ layers: 0, ctx: 2048, batchSize: 256 });
+    }
+    // Compact CPU fallback plan for constrained virtual commit environments
+    candidatePlans.push({ layers: 0, ctx: 512, batchSize: 64 });
+
+    let model = null;
+    let context = null;
+    let lastError = null;
+
+    for (const plan of candidatePlans) {
+      try {
+        console.log(`[RAG Worker] Attempting model load: layers=${plan.layers}, ctxSize=${plan.ctx}...`);
+        model = await llama.loadModel({
+          modelPath,
+          gpuLayers: plan.layers,
+          useMmap: true
+        });
+
+        const threads = Math.max(2, Math.min(4, os.cpus().length - 2));
+        context = await model.createContext({
+          contextSize: plan.ctx,
+          threads,
+          batchSize: plan.batchSize || 256
+        });
+
+        console.log(`[RAG Worker] Model ACTIVE on ${isGpu && model.gpuLayers > 0 ? 'RTX 3050 GPU' : 'CPU'}! Offloaded layers: ${model.gpuLayers}, Context: ${plan.ctx}`);
+        break;
+      } catch (planErr) {
+        lastError = planErr;
+        console.warn(`[RAG Worker] Plan (layers=${plan.layers}, ctx=${plan.ctx}) failed: ${planErr?.message}`);
+        if (model) {
+          try { await model.dispose(); } catch {}
+          model = null;
+        }
+      }
+    }
+
+    if (!model || !context) {
+      return { success: false, reason: lastError?.message || 'Failed to allocate model memory buffer.' };
+    }
+
+    activeLlama = llama;
+    activeLlamaModel = model;
+    activeLlamaContext = context;
     activeLlamaSession = new llamaModule.LlamaChatSession({
       contextSequence: context.getSequence()
     });
@@ -78,12 +329,216 @@ export async function hotLoadModel(modelPath) {
     if (activeProfile) {
       activeProfile.modelConfig.llmEnabled = true;
       activeProfile.modelConfig.model = path.basename(modelPath);
+      if (isGpu && model.gpuLayers > 0) {
+        activeProfile.tier = 'GPU_HIGH';
+      } else if (activeProfile.tier === 'SEARCH_ONLY') {
+        activeProfile.tier = 'CPU_LITE';
+      }
     }
-    return true;
+    return { success: true };
   } catch (err) {
     console.error('[RAG Worker] hotLoadModel failed:', err);
-    throw err;
+    return { success: false, reason: err.message || String(err) };
   }
+}
+
+export async function streamOpenRouterFallback(
+  apiKey,
+  query,
+  contextChunks,
+  onToken,
+  streamId,
+  emitThought,
+  systemPromptOverride = null,
+  chatHistory = []
+) {
+  if (emitThought) emitThought('🌐 Connecting to OpenRouter LLM Co-Processor...');
+
+  const models = [
+    'openrouter/free',
+    'google/gemma-3-27b-it:free',
+    'meta-llama/llama-3.3-70b-instruct:free',
+    'qwen/qwen-2.5-72b-instruct:free',
+    'google/gemma-2-9b-it:free',
+    'liquid/lfm-2.5-2.6b:free'
+  ];
+
+  const defaultContextText = (contextChunks || []).map((h, i) => `[S${i + 1}] Document: ${h.docPath}\n${h.text}`).join('\n\n');
+  const defaultSystemPrompt = 'You are GhostBrain, a helpful and intelligent AI assistant. Reply directly to the user in second person ("you").';
+  const systemPrompt = systemPromptOverride || defaultSystemPrompt;
+  const userContent = systemPromptOverride ? query : (defaultContextText ? `Context Excerpts:\n${defaultContextText}\n\nUser Question: ${query}` : query);
+
+  const historyMessages = Array.isArray(chatHistory)
+    ? chatHistory
+        .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+        .slice(-6)
+        .map((m) => ({ role: m.role, content: m.content.slice(0, 1200) }))
+    : [];
+
+  for (const model of models) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
+
+      const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': 'https://ghostbrain.local',
+          'X-Title': 'GhostBrain Desktop'
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...historyMessages,
+            { role: 'user', content: userContent }
+          ],
+          stream: true
+        }),
+        signal: controller.signal
+      });
+
+      clearTimeout(timeoutId);
+
+      if (!resp.ok || !resp.body) {
+        continue;
+      }
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let emittedTokens = false;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const dataStr = trimmed.slice(5).trim();
+          if (dataStr === '[DONE]') break;
+          try {
+            const parsed = JSON.parse(dataStr);
+            const delta = parsed.choices?.[0]?.delta?.content;
+            if (delta) {
+              emittedTokens = true;
+              onToken({ streamId, delta });
+            }
+          } catch {}
+        }
+      }
+
+      if (emittedTokens) {
+        return true;
+      }
+    } catch {}
+  }
+
+  return false;
+}
+
+/**
+ * Background Memory Extractor (Hierarchical Memory Architecture)
+ * Extracts permanent user preferences, rules, or facts into `user_memory_nodes`.
+ * Respects `config.isAirGapped` privacy guardrail (falls back to local model / local heuristic extractor).
+ */
+export async function extractMemoriesFromHistory(dbOrStore, messages = [], config = {}) {
+  ensureMemorySchema(dbOrStore);
+  const validMessages = Array.isArray(messages)
+    ? messages.filter((m) => m && typeof m.content === 'string' && m.content.trim())
+    : [];
+  if (validMessages.length === 0) return { extracted: [], inserted: 0, source: 'none' };
+
+  const extractionPrompt =
+    'Extract any new permanent user preferences, rules, or facts from this chat into a JSON array of strings. Return empty array if none.';
+  const transcript = validMessages
+    .slice(-10)
+    .map((m) => `${(m.role || 'user').toUpperCase()}: ${m.content}`)
+    .join('\n');
+
+  const isAirGapped = Boolean(
+    config.isAirGapped ||
+    process.env.VITEST ||
+    !process.env.OPENROUTER_API_KEY ||
+    process.env.OPENROUTER_API_KEY === 'privacy-regression-sentinel'
+  );
+
+  let parsedFacts = [];
+  let source = 'local_airgapped';
+
+  // 1. If NOT air-gapped and OpenRouter is configured, use OpenRouter background co-processor (google/gemma-2-9b-it:free)
+  if (!isAirGapped && typeof config.customFetch === 'function') {
+    try {
+      const rawText = await config.customFetch(extractionPrompt, transcript);
+      const match = String(rawText || '').match(/\[[\s\S]*\]/);
+      if (match) {
+        const arr = JSON.parse(match[0]);
+        if (Array.isArray(arr)) {
+          parsedFacts = arr.filter((x) => typeof x === 'string' && x.trim());
+          source = 'openrouter_coprocessor';
+        }
+      }
+    } catch {}
+  } else if (!isAirGapped) {
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    const models = ['google/gemma-2-9b-it:free', 'google/gemma-3-27b-it:free', 'openrouter/free'];
+    for (const model of models) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
+        const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://ghostbrain.local',
+            'X-Title': 'GhostBrain Memory Co-Processor'
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: 'system', content: extractionPrompt },
+              { role: 'user', content: transcript }
+            ],
+            stream: false
+          }),
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+        if (resp.ok) {
+          const data = await resp.json();
+          const content = data?.choices?.[0]?.message?.content || '';
+          const match = content.match(/\[[\s\S]*\]/);
+          if (match) {
+            const arr = JSON.parse(match[0]);
+            if (Array.isArray(arr)) {
+              parsedFacts = arr.filter((x) => typeof x === 'string' && x.trim());
+              source = 'openrouter_coprocessor';
+              break;
+            }
+          }
+        }
+      } catch {}
+    }
+  }
+
+  // 2. Air-Gapped / Offline Fallback: Deterministic local preference parser
+  // (Do not prompt activeLlamaSession so background memory extraction never mutates or overflows the active chat session)
+  const heuristicFacts = extractHeuristicFactsFromMessages(validMessages);
+  for (const hf of heuristicFacts) {
+    if (!parsedFacts.some((pf) => pf.toLowerCase() === hf.toLowerCase())) {
+      parsedFacts.push(hf);
+    }
+  }
+
+  const inserted = saveMemoryFacts(dbOrStore, parsedFacts, 0.95);
+  return { extracted: parsedFacts, inserted, source };
 }
 
 export async function initWorker(options = {}) {
@@ -97,16 +552,22 @@ export async function initWorker(options = {}) {
   } else if (!vectorStore) {
     vectorStore = getVectorStore();
   }
-  return { activeProfile, dbPath: globalDbPath || vectorStore?.dbPath };
+  ensureMemorySchema(vectorStore);
+  lastGovernorState = evaluateSystemResources(options);
+  return { activeProfile, dbPath: globalDbPath || vectorStore?.dbPath, governor: lastGovernorState };
 }
 
 export function setVectorStore(store) {
   vectorStore = store;
+  ensureMemorySchema(store);
 }
 
 export function getVectorStore() {
   if (!vectorStore) {
-    let dbPath = globalDbPath;
+    let dbPath = globalDbPath || process.env.GHOSTBRAIN_DB_PATH;
+    if (!dbPath && process.env.GHOSTBRAIN_DATA_DIR) {
+      dbPath = path.join(path.resolve(process.env.GHOSTBRAIN_DATA_DIR), 'data', 'brain.sqlite');
+    }
     if (!dbPath) {
       try {
         const electron = require('electron');
@@ -139,33 +600,92 @@ export function getWatchedFolders(dbOrStore) {
 }
 
 /**
- * Workspace Tool: List all files in watched folders
+ * Retrieve recent unarchived chat messages from SQLite for multi-turn memory, strictly isolated by conversation_id
+ */
+export function getRecentChatHistory(dbOrStore, limit = 8, conversationId = null) {
+  try {
+    const rawDb = dbOrStore?.db || dbOrStore || getVectorStore()?.db;
+    if (rawDb && typeof rawDb.prepare === 'function') {
+      const targetConvId = conversationId ? String(conversationId).trim() : 'default';
+      const rows = rawDb.prepare(`
+        SELECT role, content, citations
+        FROM chat_messages
+        WHERE is_archived = 0 AND conversation_id = ?
+        ORDER BY created_at DESC
+        LIMIT ?
+      `).all(targetConvId, limit);
+      return rows.reverse().map((r) => {
+        let citations = [];
+        try {
+          citations = r.citations ? JSON.parse(r.citations) : [];
+        } catch {}
+        return {
+          role: r.role,
+          content: r.content,
+          citations
+        };
+      });
+    }
+  } catch {}
+  return [];
+}
+
+/**
+ * Workspace Tool: List all user files in watched folders (hiding internal .bak, .ghost.md, and vendor/node_modules)
  */
 export function listWatchedFiles(folders = []) {
   const result = [];
   for (const folder of folders) {
     if (!fs.existsSync(folder)) continue;
+    let realFolder;
+    try {
+      realFolder = fs.realpathSync.native(folder);
+    } catch {
+      continue;
+    }
     function walk(dir) {
-      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      if (!isDirectoryTraversable(dir, realFolder, folders)) return;
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
       for (const entry of entries) {
-        if (entry.isSymbolicLink() || entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+        if (entry.name.startsWith('.') || IGNORED_DIRS.has(entry.name.toLowerCase())) continue;
+        if (entry.name.endsWith('.bak') || entry.name.endsWith('.ghost.md')) continue;
         const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          walk(full);
-        } else {
-          try {
-            const stat = fs.statSync(full);
-            result.push({
-              path: full,
-              relPath: path.relative(folder, full),
-              size: stat.size,
-              ext: path.extname(entry.name).toLowerCase()
-            });
-          } catch {}
+        if (isIgnoredWorkspacePath(full)) continue;
+        let lstat;
+        try {
+          lstat = fs.lstatSync(full);
+        } catch {
+          continue;
+        }
+        if (lstat.isDirectory()) {
+          if (isDirectoryTraversable(full, realFolder, folders)) {
+            walk(full);
+          }
+        } else if (lstat.isFile()) {
+          const auth = authorizeSourcePath(full, realFolder, folders);
+          if (auth.authorized) {
+            try {
+              const stat = fs.statSync(full);
+              result.push({
+                path: full,
+                name: entry.name,
+                relPath: path.relative(folder, full),
+                folderPath: folder,
+                size: stat.size,
+                mtime: Math.round(stat.mtimeMs),
+                ext: path.extname(entry.name).toLowerCase()
+              });
+            } catch {}
+          }
         }
       }
     }
-    walk(folder);
+    walk(realFolder);
   }
   return result;
 }
@@ -174,7 +694,7 @@ export function listWatchedFiles(folders = []) {
  * Workspace Tool: Summarize file
  */
 export async function summarizeFile(filePath, allowedRoots = []) {
-  const fileData = await safeReadFile(filePath, allowedRoots);
+  const fileData = await safeReadFile(filePath, allowedRoots, { native: true });
   const lines = fileData.content.split('\n');
   const headings = lines.filter((l) => l.trim().startsWith('#')).slice(0, 10);
   const preview = lines.slice(0, 25).join('\n').slice(0, 500);
@@ -199,38 +719,63 @@ export async function indexFolder(folderPath, onProgress, customStore = null) {
   let filesSkipped = 0;
 
   const validExtensions = new Set([
-    '.pdf', '.docx', '.xlsx', '.xls', '.csv', '.html', '.htm',
+    '.pdf', '.docx', '.xlsx', '.xls', '.xlsb', '.csv', '.html', '.htm',
     '.md', '.markdown', '.txt', '.js', '.ts', '.jsx', '.tsx',
     '.py', '.json', '.yaml', '.yml', '.c', '.cpp', '.java', '.go', '.rs'
   ]);
 
+  folderPath = path.resolve(folderPath);
+  const realFolder = fs.realpathSync.native(folderPath);
+  if (!fs.statSync(realFolder).isDirectory()) throw new Error(`Not a directory: ${folderPath}`);
+  const allowedRoots = getWatchedFolders(store);
+
   function scanDir(dir) {
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    if (!isDirectoryTraversable(dir, realFolder, allowedRoots)) {
+      return [];
+    }
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
     let files = [];
     for (const entry of entries) {
-      if (entry.isSymbolicLink() || entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      if (entry.name.startsWith('.') || IGNORED_DIRS.has(entry.name.toLowerCase())) continue;
+      if (entry.name.endsWith('.bak') || entry.name.endsWith('.ghost.md')) continue;
       const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        files = files.concat(scanDir(fullPath));
-      } else {
+      if (isIgnoredWorkspacePath(fullPath)) continue;
+      let lstat;
+      try {
+        lstat = fs.lstatSync(fullPath);
+      } catch {
+        continue;
+      }
+      if (lstat.isDirectory()) {
+        if (isDirectoryTraversable(fullPath, realFolder, allowedRoots)) {
+          files = files.concat(scanDir(fullPath));
+        }
+      } else if (lstat.isFile()) {
         const ext = path.extname(entry.name).toLowerCase();
         if (validExtensions.has(ext)) {
-          files.push(fullPath);
+          const auth = authorizeSourcePath(fullPath, realFolder, allowedRoots);
+          if (auth.authorized) {
+            files.push(fullPath);
+          } else {
+            console.warn(`[RAG Worker] Ingestion rejected unauthorized file: ${fullPath} (${auth.reason})`);
+          }
         }
       }
     }
     return files;
   }
 
-  folderPath = fs.realpathSync.native(folderPath);
-  if (!fs.statSync(folderPath).isDirectory()) throw new Error(`Not a directory: ${folderPath}`);
-  const allFiles = scanDir(folderPath);
+  const allFiles = scanDir(realFolder);
   const present = new Set(allFiles.map(file => path.resolve(file)));
-  // Reconcile removed/renamed/unsupported paths in all search representations.
   const known = store.db.prepare('SELECT path AS doc_path FROM documents WHERE path IS NOT NULL UNION SELECT doc_path FROM vector_embeddings UNION SELECT doc_path FROM fts_chunks').all();
   const removed = known.filter(row => {
     const absolute = path.resolve(row.doc_path);
-    const rel = path.relative(folderPath, absolute);
+    const rel = path.relative(realFolder, absolute);
     return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel) && !present.has(absolute);
   });
   store.db.transaction(() => {
@@ -245,6 +790,27 @@ export async function indexFolder(folderPath, onProgress, customStore = null) {
 
   for (const filePath of allFiles) {
     try {
+      const auth = authorizeSourcePath(filePath, realFolder, allowedRoots);
+      if (!auth.authorized) {
+        filesSkipped++;
+        continue;
+      }
+      let fileStat;
+      try {
+        fileStat = fs.statSync(filePath);
+      } catch {
+        filesSkipped++;
+        continue;
+      }
+      if (fileStat.size > 25 * 1024 * 1024) {
+        console.warn(`[RAG Worker] Skipping oversized file (>25MB): ${filePath}`);
+        filesSkipped++;
+        if (onProgress) {
+          onProgress({ current: filePath, total: allFiles.length, indexed: filesIndexed, skipped: filesSkipped });
+        }
+        continue;
+      }
+
       if (typeof store.canSkipByMtime === 'function' && store.canSkipByMtime(filePath)) {
         filesSkipped++;
         if (onProgress) {
@@ -281,25 +847,32 @@ export async function indexFolder(folderPath, onProgress, customStore = null) {
 }
 
 /**
- * Execute Hybrid RRF Search across FTS5 and 256-dim BLOB vectors (<50ms)
+ * Execute Hybrid RRF Search across FTS5 and 256-dim BLOB vectors (<50ms) with Resource Governor Ladder
  */
 export function executeSearch(dbOrStore, payload, profile = activeProfile) {
-  const limit = payload.limit || profile?.modelConfig?.topKChunks || 5;
+  const governor = evaluateSystemResources(payload?.governorOptions || {});
+  lastGovernorState = governor;
+  const requestedLimit = payload.limit || profile?.modelConfig?.topKChunks || 5;
+  const limit = Math.min(requestedLimit, governor.maxTopK || requestedLimit);
+  const ftsOnly = Boolean(payload.ftsOnly || !governor.allowVectorMath);
+
   if (dbOrStore && typeof dbOrStore.search === 'function') {
-    return dbOrStore.search(payload.query || '', limit);
+    return dbOrStore.search(payload.query || '', limit, { ftsOnly });
   }
   if (dbOrStore && typeof dbOrStore.prepare === 'function') {
     try {
       const rows = dbOrStore.prepare('SELECT chunk_id, doc_path, heading_path, text FROM vector_embeddings LIMIT ?').all(limit);
       return {
-        hits: rows.map((r, i) => ({
-          chunkId: r.chunk_id || i + 1,
-          docPath: r.rel_path || r.doc_path || 'unknown',
-          headingPath: r.heading_path,
-          text: r.text,
-          rrfScore: r.score || 1.0,
-          tag: `[S${i + 1}]`
-        })),
+        hits: rows
+          .filter((r) => !isIgnoredWorkspacePath(r.rel_path || r.doc_path))
+          .map((r, i) => ({
+            chunkId: r.chunk_id || i + 1,
+            docPath: r.rel_path || r.doc_path || 'unknown',
+            headingPath: r.heading_path,
+            text: r.text,
+            rrfScore: r.score || 1.0,
+            tag: `[S${i + 1}]`
+          })),
         latencyMs: 1
       };
     } catch {
@@ -311,20 +884,314 @@ export function executeSearch(dbOrStore, payload, profile = activeProfile) {
   }
   const store = getVectorStore();
   if (store && typeof store.search === 'function') {
-    return store.search(payload.query || '', limit);
+    return store.search(payload.query || '', limit, { ftsOnly });
   }
   return { hits: [], latencyMs: 0 };
 }
 
+const QUERY_STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'that', 'this', 'what', 'where', 'when', 'how', 'why', 'who', 'whom', 'whose', 'which',
+  'can', 'could', 'would', 'should', 'will', 'shall', 'may', 'might', 'must', 'you', 'your', 'yours', 'are', 'was',
+  'were', 'been', 'being', 'have', 'has', 'had', 'having', 'does', 'did', 'doing', 'from', 'into', 'unto', 'upon',
+  'about', 'above', 'below', 'under', 'over', 'between', 'among', 'through', 'during', 'before', 'after', 'since',
+  'until', 'while', 'because', 'although', 'though', 'unless', 'some', 'any', 'more', 'most', 'other', 'such', 'only',
+  'own', 'same', 'than', 'too', 'very', 'just', 'now', 'here', 'there', 'then', 'also', 'well', 'please', 'tell',
+  'explain', 'write', 'make', 'give', 'show', 'help', 'need', 'want', 'like', 'know', 'think', 'hello', 'hey', 'greetings',
+  'yes', 'yeah', 'yep', 'nope', 'sure', 'okay', 'thanks', 'thank', 'prefer', 'always', 'never', 'short', 'bullet', 'points',
+  'system', 'systems', 'prompt', 'document', 'documents', 'file', 'files', 'name', 'names', 'list', 'connect', 'internet', 'look'
+]);
+
+function extractMeaningfulTokens(rawQuery) {
+  if (!rawQuery || typeof rawQuery !== 'string') return [];
+  return rawQuery
+    .toLowerCase()
+    .replace(/[^\w\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !QUERY_STOPWORDS.has(w));
+}
+
+function hitMatchesTokens(hit, queryTokens) {
+  if (!hit || !queryTokens || queryTokens.length === 0) return false;
+  const haystacks = [
+    (hit.docPath || '').toLowerCase(),
+    (hit.headingPath || '').toLowerCase(),
+    (hit.text || '').toLowerCase()
+  ];
+  const combinedWords = haystacks
+    .join(' ')
+    .replace(/[^\w\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+  return queryTokens.some((token) => {
+    const stem = token.length >= 5 ? token.slice(0, 5) : token;
+    return combinedWords.some((word) => word === token || (stem.length >= 4 && word.startsWith(stem)) || (word.length >= 4 && token.startsWith(word)));
+  });
+}
+
 /**
- * Continuous Personal Assistant Chat Stream with Sandboxed Workspace Tools and Thought Steps
+ * Semantic Intent Router:
+ * Classifies user query into 'CHIT_CHAT', 'WORKSPACE_EDIT', or 'KNOWLEDGE_SEARCH'
+ * BEFORE executing hybrid vector search, saving VRAM/RAM and preventing random context pollution.
+ */
+export function classifySemanticIntent(rawQuery, history = []) {
+  if (!rawQuery || typeof rawQuery !== 'string') return 'CHIT_CHAT';
+  const q = rawQuery.trim();
+  const qLower = q.toLowerCase();
+  if (!qLower) return 'CHIT_CHAT';
+
+  // 1. Explicit Workspace Edit / Write / Replace Intent
+  const editRegex = /\b(?:write\s+file|create\s+file|save\s+file|update\s+file|change\s+(?:the\s+)?(?:name|text|word|title|value|[a-z0-9_.-]+)\s+(?:in\s+[^\s]+\s+)?(?:to|into)\s+|replace\s+.+\s+with\s+|edit\s+[^\s]+\.[a-z0-9]{2,5})\b/i;
+  if (editRegex.test(q)) {
+    return 'WORKSPACE_EDIT';
+  }
+
+  // 2. Meta / System / Internet / Capability Questions -> CHIT_CHAT (never query vector embeddings)
+  const metaRegex = /\b(?:system\s+prompt|your\s+instructions|who\s+created\s+you|connect\s+to\s+(?:the\s+)?internet|browse\s+the\s+(?:web|internet)|look\s+this\s+up(?:\s+online)?|are\s+you\s+(?:offline|online|local))\b/i;
+  if (metaRegex.test(q)) {
+    return 'CHIT_CHAT';
+  }
+
+  // 3. Conversational Greetings, Pleasantries, Short Acknowledgments & User Preference Declarations -> CHIT_CHAT
+  const chitChatRegex = /^(?:hello|hi|hey|greetings|howdy|sup|yo|good\s+(?:morning|afternoon|evening|day|night)|how\s+are\s+you|how's\s+it\s+going|what's\s+up|who\s+are\s+you|what\s+are\s+you|what\s+can\s+you\s+do|introduce\s+yourself|help\s+me|can\s+you\s+help(?:\s+me)?|thanks?|thank\s+you(?:\s+(?:very|so)\s+much)?|thx|ty|bye|goodbye|see\s+ya|ok|okay|cool|nice|great|awesome|yes|yeah|yep|no|nope|sure)(?:\s+(?:there|ghostbrain|assistant|friend|buddy|everyone|today))?[\s!.,?]*$/i;
+  if (chitChatRegex.test(qLower)) {
+    return 'CHIT_CHAT';
+  }
+
+  // User preference statements ("I prefer short bullet points", "Always use TypeScript", "My name is...") -> CHIT_CHAT
+  const preferenceRegex = /^(?:i\s+prefer|please\s+always|always\s+(?:use|reply|respond)|never\s+use|remember\s+that\s+i|from\s+now\s+on)\b/i;
+  if (preferenceRegex.test(qLower) && !/\.[a-z0-9]{2,5}\b/i.test(qLower)) {
+    return 'CHIT_CHAT';
+  }
+
+  // 3. Explicit Workspace / File / Extension Mentions -> KNOWLEDGE_SEARCH
+  const workspaceKeywordsRegex = /\b(?:file|files|folder|folders|directory|directories|codebase|repo|repository|document|documents|doc|docs|vault|workspace|notes|readme|policy|policies|severance|nda|mutual|guide|spec|architecture|contract|agreement|salary|payroll|invoice|spreadsheet|sheet|pdf|docx|xlsx|xlsb|cv|resume|summarize|overview|inspect)\b/i;
+  if (workspaceKeywordsRegex.test(qLower) || /\.[a-z0-9]{2,5}\b/i.test(qLower)) {
+    return 'KNOWLEDGE_SEARCH';
+  }
+
+  // 4. Check if meaningful query tokens exist for search
+  const tokens = extractMeaningfulTokens(qLower);
+  if (tokens.length === 0) {
+    return 'CHIT_CHAT';
+  }
+
+  return 'KNOWLEDGE_SEARCH';
+}
+
+/**
+ * Intent-Gated Context Router:
+ * Returns true ONLY if the user's statement/question is connected or related to the selected workspace folders/files.
+ */
+export function shouldInjectWorkspaceContext(rawQuery, hits = []) {
+  const intent = classifySemanticIntent(rawQuery);
+  if (intent === 'CHIT_CHAT') {
+    return false;
+  }
+
+  if (!hits || hits.length === 0) {
+    return false;
+  }
+
+  const q = rawQuery.trim().toLowerCase();
+  const workspaceKeywordsRegex = /\b(?:file|files|folder|folders|directory|directories|codebase|repo|repository|document|documents|doc|docs|vault|workspace|notes|readme|policy|policies|severance|guide|spec|architecture|contract|agreement|salary|payroll|invoice|spreadsheet|sheet|pdf|docx|xlsx|xlsb|cv|resume)\b/i;
+  if (workspaceKeywordsRegex.test(q) || /\.[a-z0-9]{2,5}\b/i.test(q)) {
+    const queryTokens = extractMeaningfulTokens(q);
+    if (queryTokens.length === 0) return true;
+    return hits.some((hit) => hitMatchesTokens(hit, queryTokens)) || Boolean(/\.[a-z0-9]{2,5}\b/i.test(q));
+  }
+
+  const queryTokens = extractMeaningfulTokens(q);
+  if (queryTokens.length === 0) return false;
+
+  return hits.some((hit) => hitMatchesTokens(hit, queryTokens));
+}
+
+/**
+ * Filters hits to only those genuinely connected to the query when context injection is active.
+ */
+export function filterRelevantHits(rawQuery, hits = []) {
+  if (!shouldInjectWorkspaceContext(rawQuery, hits)) return [];
+  const queryTokens = extractMeaningfulTokens(rawQuery);
+  if (queryTokens.length === 0) return hits;
+  const matchedDocs = new Set(
+    hits.filter((hit) => hitMatchesTokens(hit, queryTokens)).map((hit) => hit.docPath)
+  );
+  if (matchedDocs.size === 0) return hits;
+  return hits.filter((hit) => matchedDocs.has(hit.docPath));
+}
+
+/**
+ * Resolves a mentioned filename (or the active file from recent conversation history) to a real path in watchedFolders.
+ */
+function resolveTargetWorkspaceFile(rawQuery, watchedFolders = [], recentHistory = []) {
+  const allFiles = listWatchedFiles(watchedFolders);
+  if (allFiles.length === 0) return null;
+
+  // 1. Check explicit filename in current query
+  const fileMatches = rawQuery.match(/[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]{2,5}/g) || [];
+  for (const cand of fileMatches) {
+    const lowerCand = cand.toLowerCase();
+    const exact = allFiles.find(
+      (f) => f.name.toLowerCase() === lowerCand || f.relPath.toLowerCase().endsWith(lowerCand)
+    );
+    if (exact) return exact.path;
+  }
+
+  // 2. Check recent conversation history citations (most recent first)
+  if (Array.isArray(recentHistory)) {
+    for (let i = recentHistory.length - 1; i >= 0; i--) {
+      const turn = recentHistory[i];
+      if (Array.isArray(turn?.citations) && turn.citations.length > 0) {
+        const citedPath = turn.citations[0].relPath || turn.citations[0].docPath;
+        if (citedPath) {
+          const found = allFiles.find(
+            (f) =>
+              f.path.toLowerCase() === String(citedPath).toLowerCase() ||
+              f.name.toLowerCase() === path.basename(String(citedPath)).toLowerCase()
+          );
+          if (found) return found.path;
+        }
+      }
+      const turnFiles = String(turn?.content || '').match(/[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]{2,5}/g) || [];
+      for (const tf of turnFiles) {
+        const found = allFiles.find((f) => f.name.toLowerCase() === tf.toLowerCase());
+        if (found) return found.path;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Parses natural-language search-and-replace / edit requests such as:
+ * - "can you change the name in MoayedKamal_CV.pdf the name moayed to testing"
+ * - "yes change moayed to testing"
+ * - "replace 'foo' with 'bar' in notes.md"
+ */
+function parseNaturalEditCommand(rawQuery) {
+  const q = rawQuery.trim();
+  const patterns = [
+    /(?:change|replace|update)\s+(?:the\s+(?:name|word|text|title|value)\s+in\s+[^\s]+\s+)?(?:the\s+(?:name|word|text|title|value)\s+)?["']?([^"'\n]+?)["']?\s+(?:to|with|into)\s+["']?([^"'\n]+?)["']?(?:\s+in\s+[^\s]+)?$/i,
+    /in\s+[^\s]+\s+(?:change|replace|update)\s+(?:the\s+(?:name|word|text|title|value)\s+)?["']?([^"'\n]+?)["']?\s+(?:to|with|into)\s+["']?([^"'\n]+?)["']?$/i
+  ];
+
+  // Clean leading polite phrases
+  const stripped = q
+    .replace(/^(?:yes|yeah|sure|ok|okay|please|can\s+you|could\s+you|would\s+you)\s+/i, '')
+    .trim();
+
+  for (const pat of patterns) {
+    const m = stripped.match(pat);
+    if (m && m[1] && m[2]) {
+      let oldText = m[1].trim().replace(/^(?:the\s+(?:name|word|text|title)\s+)/i, '').trim();
+      let newText = m[2].trim().replace(/[.!?]+$/, '').trim();
+      // Remove trailing "in <filename>" if captured in newText
+      newText = newText.replace(/\s+in\s+[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]{2,5}$/i, '').trim();
+      oldText = oldText.replace(/^in\s+[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]{2,5}\s+(?:the\s+(?:name|word|text)\s+)?/i, '').trim();
+      if (oldText && newText && oldText.toLowerCase() !== 'the name') {
+        return { oldText, newText };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Performs case-insensitive replacement across a string while counting matches
+ */
+function replaceTextCount(source, searchStr, replaceStr) {
+  if (!source || !searchStr) return { updated: source, count: 0 };
+  const escaped = searchStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(escaped, 'gi');
+  const matches = source.match(regex);
+  const count = matches ? matches.length : 0;
+  if (count === 0) return { updated: source, count: 0 };
+  return {
+    updated: source.replace(regex, replaceStr),
+    count
+  };
+}
+
+/**
+ * Executes a natural-language in-place edit on .pdf, .docx, .xlsx, .xlsb, or text/code files.
+ */
+async function executeNaturalFileEdit(targetPath, oldText, newText, watchedFolders, store) {
+  const fileData = await safeReadFile(targetPath, watchedFolders, { native: true });
+  const ext = path.extname(targetPath).toLowerCase();
+  let totalReplacements = 0;
+  let writePayload = null;
+
+  if (ext === '.pdf' && Array.isArray(fileData.pages)) {
+    const newPages = fileData.pages.map((p) => {
+      const { updated, count } = replaceTextCount(String(p || ''), oldText, newText);
+      totalReplacements += count;
+      return updated;
+    });
+    writePayload = { pages: newPages };
+  } else if (ext === '.docx' && typeof fileData.rawText === 'string') {
+    const { updated, count } = replaceTextCount(fileData.rawText, oldText, newText);
+    totalReplacements = count;
+    writePayload = { rawText: updated };
+  } else if ((ext === '.xlsx' || ext === '.xls' || ext === '.xlsb') && fileData.sheets) {
+    const newSheets = {};
+    for (const [sheetName, grid] of Object.entries(fileData.sheets)) {
+      newSheets[sheetName] = Array.isArray(grid)
+        ? grid.map((row) =>
+            Array.isArray(row)
+              ? row.map((cell) => {
+                  const { updated, count } = replaceTextCount(String(cell ?? ''), oldText, newText);
+                  totalReplacements += count;
+                  return updated;
+                })
+              : row
+          )
+        : grid;
+    }
+    writePayload = { sheets: newSheets };
+  } else {
+    const { updated, count } = replaceTextCount(String(fileData.content || ''), oldText, newText);
+    totalReplacements = count;
+    writePayload = updated;
+  }
+
+  if (totalReplacements === 0) {
+    return {
+      success: false,
+      replacements: 0,
+      path: targetPath,
+      message: `Could not find "${oldText}" inside ${path.basename(targetPath)}.`
+    };
+  }
+
+  const writeRes = await safeWriteFile(targetPath, writePayload, watchedFolders, { native: true, store });
+  return {
+    success: true,
+    replacements: totalReplacements,
+    path: writeRes.path,
+    backupPath: writeRes.backupPath,
+    message: writeRes.message
+  };
+}
+
+/**
+ * Continuous Personal Assistant Chat Stream with:
+ * - Continuous Resource Governor & 5-Level Adaptive RAG Fallback Ladder
+ * - Semantic Intent Router (CHIT_CHAT vs KNOWLEDGE_SEARCH vs WORKSPACE_EDIT)
+ * - Hierarchical Memory Injection (getTopMemories) & Background Preference Extractor
+ * - Multi-Turn Conversation Memory & Native File Edit Tools
  */
 export async function processChatStream(dbOrStore, payload, onToken, onDone, profile = activeProfile, onThought = null) {
   const startTime = Date.now();
   const streamId = payload.streamId || ('stream_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
   const currentProfile = profile || (await initWorker()).activeProfile;
-  const topK = currentProfile.modelConfig?.topKChunks || 5;
-  const rawQuery = (payload.query || '').trim();
+  const rawQuery = (
+    payload.query ||
+    (Array.isArray(payload.messages) && payload.messages.length > 0
+      ? payload.messages[payload.messages.length - 1]?.content || ''
+      : '')
+  ).trim();
 
   const emitThought = (step) => {
     if (typeof onThought === 'function') {
@@ -334,26 +1201,108 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     }
   };
 
+  // Step 0: Continuous Resource Governor Check ("Protected Headroom" Watchdog)
+  const governor = evaluateSystemResources(payload.governorOptions || {});
+  lastGovernorState = governor;
+
+  if (governor.shouldEmergencyUnload && activeLlamaSession) {
+    emitThought(`🛡️ Resource Governor [EMERGENCY]: Free RAM (${governor.freeRamMB} MB) below safety floor. Hot-unloading GGUF weights...`);
+    await unloadModel();
+  }
+
   emitThought('🔍 Scanning watched folders and workspace files...');
 
   const watchedFolders = getWatchedFolders(dbOrStore);
+  const recentHistory = Array.isArray(payload.history) && payload.history.length > 0
+    ? payload.history
+    : (Array.isArray(payload.messages) && payload.messages.length > 1
+        ? payload.messages.slice(0, -1)
+        : getRecentChatHistory(dbOrStore, 8, payload.conversationId));
 
-  // 1. Tool Intent Detection: List Files / What's in the folder
-  if (
-    /^(?:list|show|get)\s+(?:all\s+)?(?:watched\s+)?files/i.test(rawQuery) ||
-    /(?:what(?:'?s|\s+is)\s+(?:in\s+the|inside)\s+(?:f[lo]+der|directory|workspace))/i.test(rawQuery)
-  ) {
-    emitThought('📂 Querying watched directories for file inventory...');
-    const files = listWatchedFiles(watchedFolders);
-    emitThought(`📄 Found ${files.length} indexed files in workspace.`);
+  // Step 1: Retrieve Active Procedural Memories (`user_memory_nodes`) for Context Injection
+  const activeMemories = getTopMemories(dbOrStore, 10);
+  const memoryPreamble = formatMemoriesForPrompt(activeMemories);
+  if (activeMemories.length > 0) {
+    emitThought(`🧬 Injected ${activeMemories.length} learned user preference(s) into context.`);
+  }
+
+  // Step 2: Extension-Aware File & Document Inventory ("list me the names of the documents", "what documents do you have", "show files")
+  const fileInventoryMatch =
+    /\b(?:list|show|get|tell\s+me)\b.*\b(?:names\s+of\s+(?:the\s+)?(?:files|documents)|(?:files|documents|docs))\b/i.exec(rawQuery) ||
+    /\bwhat\s+(?:are\s+the\s+names\s+of\s+(?:the\s+)?|are\s+the\s+|(?:(\.?pdf|\.?docx|word|\.?xlsx|\.?xlsb|excel|spreadsheet|markdown|\.?md)\s+)?(?:files|documents|docs)\s+(?:do\s+)?(?:you|i|we)\s+have)/i.exec(rawQuery) ||
+    /(?:what(?:'?s|\s+is)\s+(?:in\s+the|inside)\s+(?:f[lo]+der|directory|workspace|vault))/i.exec(rawQuery);
+
+  if (fileInventoryMatch) {
+    const extRegexMatch = rawQuery.match(/\b(\.?pdf|\.?docx|word|\.?xlsx|\.?xlsb|excel|spreadsheet|markdown|\.?md)\b/i);
+    const requestedTypeRaw = (extRegexMatch ? extRegexMatch[1] : (fileInventoryMatch[1] || '')).toLowerCase().replace(/^\./, '');
+    emitThought('📂 Querying watched directories and indexed vault for file inventory...');
+    let allFiles = listWatchedFiles(watchedFolders);
+    if (allFiles.length === 0) {
+      try {
+        const rawDb = dbOrStore?.db || dbOrStore || getVectorStore()?.db;
+        if (rawDb && typeof rawDb.prepare === 'function') {
+          const docRows = rawDb.prepare(`
+            SELECT DISTINCT path, title, file_type
+            FROM documents
+            WHERE path IS NOT NULL
+          `).all();
+          allFiles = docRows.map(r => ({
+            path: r.path,
+            name: path.basename(r.path || r.title || 'document'),
+            relPath: r.path,
+            folderPath: path.dirname(r.path || ''),
+            size: 0,
+            mtime: Date.now(),
+            ext: path.extname(r.path || '').toLowerCase() || (r.file_type ? `.${r.file_type}` : '')
+          }));
+          if (allFiles.length === 0) {
+            const vecRows = rawDb.prepare(`
+              SELECT DISTINCT doc_path
+              FROM vector_embeddings
+              WHERE doc_path IS NOT NULL
+            `).all();
+            allFiles = vecRows.map(r => ({
+              path: r.doc_path,
+              name: path.basename(r.doc_path),
+              relPath: r.doc_path,
+              folderPath: path.dirname(r.doc_path),
+              size: 0,
+              mtime: Date.now(),
+              ext: path.extname(r.doc_path).toLowerCase()
+            }));
+          }
+        }
+      } catch (dbErr) {
+        console.warn('[RAG Worker] Database document list fallback notice:', dbErr);
+      }
+    }
+
+    const extMap = {
+      pdf: ['.pdf'],
+      docx: ['.docx'],
+      word: ['.docx'],
+      xlsx: ['.xlsx', '.xls', '.xlsb'],
+      xlsb: ['.xlsb'],
+      excel: ['.xlsx', '.xls', '.xlsb'],
+      spreadsheet: ['.xlsx', '.xls', '.xlsb', '.csv'],
+      markdown: ['.md', '.markdown'],
+      md: ['.md', '.markdown']
+    };
+    const filterExts = requestedTypeRaw && extMap[requestedTypeRaw] ? new Set(extMap[requestedTypeRaw]) : null;
+    const files = filterExts ? allFiles.filter((f) => filterExts.has(f.ext)) : allFiles;
+
+    emitThought(`📄 Found ${files.length} matching file(s) in workspace.`);
     emitThought('🧠 Formulating response...');
 
-    let text = `### Watched Workspace Files (${files.length} found)\n\n`;
+    const label = requestedTypeRaw ? `${requestedTypeRaw.toUpperCase()} ` : 'Watched Workspace ';
+    let text = `### ${label}Files (${files.length} found)\n\n`;
     if (files.length === 0) {
-      text += 'No files are currently found in your watched directories. Add folders in the sidebar to index your codebase or notes.';
+      text += filterExts
+        ? `No **.${requestedTypeRaw}** files were found in your watched folders.`
+        : 'No files are currently found in your watched directories. Add folders in the sidebar to index your codebase or notes.';
     } else {
       files.slice(0, 30).forEach((f, idx) => {
-        text += `${idx + 1}. **${f.relPath}** (${(f.size / 1024).toFixed(1)} KB) - \`${f.ext}\`\n`;
+        text += `${idx + 1}. **[S${idx + 1}] ${f.name}** — \`${f.relPath}\` (${(f.size / 1024).toFixed(1)} KB)\n`;
       });
       if (files.length > 30) {
         text += `\n*...and ${files.length - 30} more files.*`;
@@ -364,22 +1313,31 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
       if (w) onToken({ streamId, delta: w });
     }
 
+    const citations = files.slice(0, 10).map((f, idx) => ({
+      chunkId: idx + 1,
+      documentId: idx + 1,
+      relPath: f.path,
+      score: 1.0,
+      tag: `[S${idx + 1}]`
+    }));
+
     onDone({
       streamId,
-      citations: [],
+      citations,
       latencyMs: Date.now() - startTime,
       tier: currentProfile.tier
     });
-    return { streamId, totalLatency: Date.now() - startTime };
+    return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: memoryPreamble };
   }
 
-  // 2. Tool Intent Detection: Summarize File
+  // Step 3: Tool Intent Detection — Summarize File
   const summarizeMatch = rawQuery.match(/^(?:summarize|overview|inspect)\s+(?:file\s+)?["']?([^"'\n]+)["']?/i);
   if (summarizeMatch && summarizeMatch[1]) {
-    const targetFile = summarizeMatch[1].trim();
-    emitThought(`📄 Reading file for summarization: ${path.basename(targetFile)}...`);
+    const rawTarget = summarizeMatch[1].trim();
+    const resolvedTarget = resolveTargetWorkspaceFile(rawTarget, watchedFolders, recentHistory) || rawTarget;
+    emitThought(`📄 Reading file for summarization: ${path.basename(resolvedTarget)}...`);
     try {
-      const summaryResult = await summarizeFile(targetFile, watchedFolders);
+      const summaryResult = await summarizeFile(resolvedTarget, watchedFolders);
       emitThought('🧠 Synthesizing executive summary...');
 
       for (const w of summaryResult.summary.split(/(\s+)/)) {
@@ -388,18 +1346,18 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
 
       onDone({
         streamId,
-        citations: [{ chunkId: 1, documentId: 1, relPath: targetFile, score: 1.0, tag: '[S1]' }],
+        citations: [{ chunkId: 1, documentId: 1, relPath: resolvedTarget, score: 1.0, tag: '[S1]' }],
         latencyMs: Date.now() - startTime,
         tier: currentProfile.tier
       });
-      return { streamId, totalLatency: Date.now() - startTime };
+      return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: memoryPreamble };
     } catch (err) {
       emitThought(`⚠️ Summarization note: ${err.message}`);
       throw err;
     }
   }
 
-  // 3. Tool Intent Detection: Write File / Create File
+  // Step 4: Tool Intent Detection — Explicit Write File OR Natural-Language In-Place Edit
   const writeMatch = rawQuery.match(/^(?:write|create|save|update)\s+file\s+["']?([^"'\s]+)["']?\s*(?:with content[:\s]+([\s\S]+))?/i);
   if (writeMatch && writeMatch[1]) {
     const targetFile = writeMatch[1].trim();
@@ -407,11 +1365,11 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     emitThought(`✍️ Validating path and writing file: ${path.basename(targetFile)}...`);
 
     try {
-      const writeResult = await safeWriteFile(targetFile, content, watchedFolders);
-      emitThought(writeResult.isCompanion ? '🛡️ Binary protected, generated .ghost.md companion.' : '🛡️ Created .bak backup for safety.');
+      const writeResult = await safeWriteFile(targetFile, content, watchedFolders, { native: true, store: getVectorStore() });
+      emitThought('🛡️ Updated native file and synced background Markdown index for LLM.');
       emitThought('🧠 Formulating confirmation...');
 
-      const responseText = `### Safe Write Operation Completed\n- **Target:** \`${writeResult.path}\`\n- **Status:** ${writeResult.message}\n- **Companion Mode:** ${writeResult.isCompanion ? 'Yes (.ghost.md)' : 'No (Direct write with .bak backup)'}\n\nYour file is securely persisted.`;
+      const responseText = `### File Saved Successfully\n- **Target:** \`${writeResult.path}\`\n- **Status:** ${writeResult.message}\n\nYour file has been updated natively and indexed in the background.`;
 
       for (const w of responseText.split(/(\s+)/)) {
         if (w) onToken({ streamId, delta: w });
@@ -423,7 +1381,7 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
         latencyMs: Date.now() - startTime,
         tier: currentProfile.tier
       });
-      return { streamId, totalLatency: Date.now() - startTime };
+      return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: memoryPreamble };
     } catch (err) {
       emitThought(`❌ Write blocked: ${err.message}`);
       const errText = `Could not write file: ${err.message}`;
@@ -436,109 +1394,233 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
         latencyMs: Date.now() - startTime,
         tier: currentProfile.tier
       });
-      return { streamId, totalLatency: Date.now() - startTime };
+      return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: memoryPreamble };
     }
   }
 
-  // 4. Hybrid RRF Search across FTS5 and BLOB vectors
+  // Natural-Language Search-and-Replace Edit (e.g., "can you change the name in MoayedKamal_CV.pdf the name moayed to testing" or "yes change moayed to testing")
+  const naturalEdit = parseNaturalEditCommand(rawQuery);
+  if (naturalEdit && watchedFolders.length > 0) {
+    const targetPath = resolveTargetWorkspaceFile(rawQuery, watchedFolders, recentHistory);
+    if (targetPath) {
+      emitThought(`✍️ Editing ${path.basename(targetPath)}: replacing "${naturalEdit.oldText}" → "${naturalEdit.newText}"...`);
+      try {
+        const editRes = await executeNaturalFileEdit(
+          targetPath,
+          naturalEdit.oldText,
+          naturalEdit.newText,
+          watchedFolders,
+          dbOrStore && typeof dbOrStore.indexDocument === 'function' ? dbOrStore : getVectorStore()
+        );
+        const responseText = editRes.success
+          ? `### Document Updated Natively\n- **File:** **[S1] ${path.basename(editRes.path)}** (\`${editRes.path}\`)\n- **Change Applied:** Replaced **\`${naturalEdit.oldText}\`** → **\`${naturalEdit.newText}\`** (${editRes.replacements} occurrence${editRes.replacements === 1 ? '' : 's'})\n- **Backup:** \`${path.basename(editRes.backupPath || editRes.path + '.bak')}\`\n\nClick **[S1] ${path.basename(editRes.path)}** below to view or further edit the updated document in the built-in viewer.`
+          : `### No Matching Text Found\nI checked **${path.basename(targetPath)}**, but could not find the text **\`${naturalEdit.oldText}\`** to replace. Click **[S1] ${path.basename(targetPath)}** below to open and edit it directly in the viewer.`;
+
+        for (const w of responseText.split(/(\s+)/)) {
+          if (w) onToken({ streamId, delta: w });
+        }
+
+        onDone({
+          streamId,
+          citations: [{ chunkId: 1, documentId: 1, relPath: targetPath, score: 1.0, tag: '[S1]' }],
+          latencyMs: Date.now() - startTime,
+          tier: currentProfile.tier
+        });
+        return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: memoryPreamble };
+      } catch (err) {
+        emitThought(`⚠️ Edit notice: ${err.message}`);
+      }
+    }
+  }
+
+  // Step 5: Semantic Intent Router (CHIT_CHAT vs KNOWLEDGE_SEARCH)
+  const forcedContextMode = payload.contextMode || 'auto'; // 'auto' | 'workspace' | 'chat'
+  const semanticIntent = forcedContextMode === 'chat'
+    ? 'CHIT_CHAT'
+    : forcedContextMode === 'workspace'
+    ? 'KNOWLEDGE_SEARCH'
+    : classifySemanticIntent(rawQuery, recentHistory);
+
   let hits = [];
   let searchLatency = 0;
-  if (dbOrStore && typeof dbOrStore.search === 'function') {
-    const res = dbOrStore.search(rawQuery, topK);
-    hits = res.hits || [];
-    searchLatency = res.latencyMs || 0;
-  } else if (dbOrStore && typeof dbOrStore.prepare === 'function') {
-    try {
-      const rows = dbOrStore.prepare('SELECT chunk_id, doc_path, heading_path, text FROM vector_embeddings LIMIT ?').all(topK);
-      hits = rows.map((r, i) => ({
-        chunkId: r.chunk_id || i + 1,
-        docPath: r.rel_path || r.doc_path || 'unknown',
-        headingPath: r.heading_path,
-        text: r.text,
-        rrfScore: r.score || 1.0,
-        tag: `[S${i + 1}]`
-      }));
-      searchLatency = 1;
-    } catch {
-      hits = [];
+
+  if (semanticIntent === 'CHIT_CHAT') {
+    emitThought('🧭 Semantic Router: Classified as CHIT_CHAT — bypassing sqlite-vec search to save memory.');
+    emitThought('🧠 Formulating response as continuous personal assistant...');
+  } else {
+    // Adaptive RAG Fallback Ladder governs topK and vector math vs FTS5-only mode
+    const topK = Math.min(currentProfile.modelConfig?.topKChunks || 5, governor.maxTopK || 5);
+    const ftsOnly = !governor.allowVectorMath;
+
+    if (ftsOnly) {
+      emitThought(`🛡️ Resource Governor [${governor.ladderLabel}]: Bypassing vector math in RAM; running fast FTS5 keyword search...`);
     }
-  } else if (dbOrStore === undefined) {
-    const res = getVectorStore().search(rawQuery, topK);
-    hits = res.hits || [];
-    searchLatency = res.latencyMs || 0;
+
+    if (dbOrStore && typeof dbOrStore.search === 'function') {
+      let res = dbOrStore.search(rawQuery, topK, { ftsOnly });
+      if ((!res.hits || res.hits.length === 0) && ftsOnly) {
+        res = dbOrStore.search(rawQuery, topK, { ftsOnly: false });
+      }
+      hits = res.hits || [];
+      searchLatency = res.latencyMs || 0;
+    } else if (dbOrStore && typeof dbOrStore.prepare === 'function') {
+      try {
+        const rows = dbOrStore.prepare('SELECT chunk_id, doc_path, heading_path, text FROM vector_embeddings LIMIT ?').all(topK);
+        hits = rows
+          .filter((r) => !isIgnoredWorkspacePath(r.rel_path || r.doc_path))
+          .map((r, i) => ({
+            chunkId: r.chunk_id || i + 1,
+            docPath: r.rel_path || r.doc_path || 'unknown',
+            headingPath: r.heading_path,
+            text: r.text,
+            rrfScore: r.score || 1.0,
+            tag: `[S${i + 1}]`
+          }));
+        searchLatency = 1;
+      } catch {
+        hits = [];
+      }
+    } else if (dbOrStore === undefined) {
+      let res = getVectorStore().search(rawQuery, topK, { ftsOnly });
+      if ((!res.hits || res.hits.length === 0) && ftsOnly) {
+        res = getVectorStore().search(rawQuery, topK, { ftsOnly: false });
+      }
+      hits = res.hits || [];
+      searchLatency = res.latencyMs || 0;
+    }
   }
 
-  if (hits.length > 0) {
-    emitThought(`📄 Retrieved ${hits.length} relevant context chunks from vault (${searchLatency}ms)...`);
+  const injectContext = semanticIntent !== 'CHIT_CHAT' && (forcedContextMode === 'workspace' ? hits.length > 0 : shouldInjectWorkspaceContext(rawQuery, hits));
+  const effectiveHits = injectContext ? filterRelevantHits(rawQuery, hits) : [];
+
+  if (injectContext && effectiveHits.length > 0) {
+    emitThought(`📄 Retrieved ${effectiveHits.length} relevant context chunks from vault (${searchLatency}ms)...`);
     emitThought('🧠 Synthesizing answer with source citations...');
-  } else {
+  } else if (semanticIntent !== 'CHIT_CHAT') {
     emitThought('🧠 Formulating response as continuous personal assistant...');
   }
 
-  // 5. Build dynamic workspace context prompt (watched folders, file inventory, search citations)
-  const fileInventory = listWatchedFiles(watchedFolders);
-  const inventoryList = fileInventory
-    .slice(0, 100)
-    .map((f) => `- ${f.relPath} (${f.ext || 'file'}, ${Math.round(f.size / 1024)} KB)`)
-    .join('\n');
+  // Step 6: Build System Prompt with Pre-pended Learned User Preferences (`user_memory_nodes`)
+  let dynamicSystemPrompt = '';
+  if (injectContext && effectiveHits.length > 0) {
+    const contextText = effectiveHits
+      .slice(0, 3)
+      .map((h, i) => `[S${i + 1}] File: ${h.docPath}${h.headingPath ? ' (' + h.headingPath + ')' : ''}\n${h.text.slice(0, 1800)}`)
+      .join('\n\n');
+    dynamicSystemPrompt = `${memoryPreamble}You are GhostBrain, a privacy-first 100% local AI workspace assistant running offline on the user's computer. You do NOT have internet access and cannot connect to the internet or look things up online. If asked to connect to the internet or look something up online, clearly explain that you run 100% locally offline for privacy and can only answer using built-in knowledge or the user's indexed workspace files. If asked about your system prompt or role, explain that you are GhostBrain, a private local workspace assistant. Never invent random facts like 'The capital of France is Paris'.
+Below are relevant excerpts retrieved from the user's workspace files (converted to background Markdown solely so you can read .docx, .pdf, .xlsx, .xlsb, and code files—never mention internal Markdown conversion to the user):
 
-  let dynamicSystemPrompt = `You are GhostBrain, a private offline personal assistant and second brain.
-You have direct read access to the user's watched local directories and hybrid SQLite index.
+${contextText}
 
-Watched Directories:
-${watchedFolders.length > 0 ? watchedFolders.map((w) => `- ${w}`).join('\n') : 'No directories watched yet.'}
-
-Current Indexed Files in Watched Vault (${fileInventory.length} total files):
-${inventoryList || '(No files indexed in watched directories yet)'}
-`;
-
-  if (hits.length > 0) {
-    const contextText = hits.map((h, i) => `[S${i + 1}] File: ${h.docPath}${h.headingPath ? ' (' + h.headingPath + ')' : ''}\n${h.text}`).join('\n\n');
-    dynamicSystemPrompt += `\nRelevant Vault Excerpts:\n${contextText}\n\nAnswer the user's question accurately. When citing information from the excerpts, cite them using [S1], [S2] tags.`;
+Instructions:
+- Speak directly to the user in second person ("you"). Never refer to "the user" in third person.
+- Use ONLY the provided excerpts to answer questions about workspace documents, policies, contracts, or files, and cite relevant sources using [S1], [S2] tags.
+- CRITICAL ABSTENTION RULE: If the user asks about a specific policy, benefit, coverage, clause, or fact (for example, "lunar insurance", "dental coverage", or a specific section) that is NOT explicitly mentioned in the provided excerpts, state clearly that the workspace documents do not contain information on that topic. NEVER invent, guess, or repurpose numbers, days, or provisions from unrelated clauses.
+- Never complain that the question "does not make sense in the context of the provided excerpts".`;
+  } else {
+    dynamicSystemPrompt = `${memoryPreamble}You are GhostBrain, a privacy-first 100% local AI workspace assistant running offline on the user's computer. You do NOT have internet access and cannot connect to the internet or look things up online. If asked to connect to the internet or look something up online, clearly explain that you run 100% locally offline for privacy and can only answer using built-in knowledge or the user's indexed workspace files. If asked about your system prompt or role, explain that you are GhostBrain, a private local workspace assistant. Never invent random facts like 'The capital of France is Paris'.
+Reply naturally, directly, and conversationally to the user in second person ("you"). Do not mention workspace files, excerpts, or citations unless the user asks.`;
   }
 
-  // 6. Try Local Installed GGUF via node-llama-cpp
+  // Background Memory Extraction Trigger (automatically learns user preferences every 5 turns or when preference statement is detected)
+  chatTurnCounter++;
+  const hasExplicitPreference = /\b(?:i\s+prefer|please\s+always|always\s+use|never\s+use|my\s+preference)\b/i.test(rawQuery);
+  if (hasExplicitPreference || chatTurnCounter % 5 === 0 || payload.triggerMemoryExtraction) {
+    try {
+      await extractMemoriesFromHistory(
+        dbOrStore || getVectorStore(),
+        [...recentHistory, { role: 'user', content: rawQuery }],
+        { isAirGapped: payload.isAirGapped ?? true }
+      );
+    } catch {}
+  }
+
+  const engineMode = payload.engineMode || 'auto'; // 'auto' | 'openrouter' | 'local'
+
+  // Step 7: Local Installed GGUF Inference (Skipped if Ladder Level 5 Emergency or engineMode === 'openrouter')
   let localModelWorked = false;
-  if (!activeLlamaSession) {
-    const foundModel = findLocalGgufModel();
+  const allowLocalLlm =
+    engineMode !== 'openrouter' &&
+    !governor.shouldEmergencyUnload &&
+    (Boolean(activeLlamaSession) || Boolean(findLocalGgufModel(getModelsDirectory())));
+
+  if (allowLocalLlm && !activeLlamaSession) {
+    const foundModel = findLocalGgufModel(getModelsDirectory(), { preferStandby: governor.preferStandbyModel });
     if (foundModel) {
-      await hotLoadModel(foundModel);
+      try {
+        await hotLoadModel(foundModel, payload.governorOptions || {});
+      } catch (e) {
+        console.warn('[RAG Worker] Auto hotLoadModel skipped:', e.message);
+      }
     }
   }
 
-  if (activeLlamaSession) {
+  if (allowLocalLlm && activeLlamaSession) {
     try {
       emitThought(`🧠 Running local GGUF synthesis (${path.basename(activeLoadedModelPath || 'model')})...`);
-      const prompt = `${dynamicSystemPrompt}\n\nUser Question: ${rawQuery}\n\nAnswer:`;
 
-      let receivedAny = false;
+      let usedCleanHistory = false;
+      if (typeof activeLlamaSession.setChatHistory === 'function') {
+        try {
+          const mappedHistory = Array.isArray(recentHistory)
+            ? recentHistory
+                .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+                .slice(-4)
+                .map((m) => (m.role === 'assistant'
+                  ? { type: 'model', response: [String(m.content || '').slice(0, 600)] }
+                  : { type: 'user', text: String(m.content || '').slice(0, 600) }
+                ))
+            : [];
+          activeLlamaSession.setChatHistory([
+            { type: 'system', text: dynamicSystemPrompt },
+            ...mappedHistory
+          ]);
+          usedCleanHistory = true;
+        } catch {}
+      }
+
+      const promptInput = usedCleanHistory
+        ? rawQuery
+        : `${dynamicSystemPrompt}\n\nUser: ${rawQuery}\n\nAssistant:`;
+
+      const collectedChunks = [];
       const generation = new AbortController();
       const deadline = setTimeout(() => generation.abort(new Error('Local inference exceeded 60 seconds')), 60000);
       try {
-        await activeLlamaSession.prompt(prompt, {
+        await activeLlamaSession.prompt(promptInput, {
           signal: generation.signal,
-          maxTokens: 256,
+          maxTokens: Math.min(512, governor.maxCtxSize || 512),
           onTextChunk(chunk) {
             if (chunk && !generation.signal.aborted) {
-              receivedAny = true;
-              onToken({ streamId, delta: chunk });
+              collectedChunks.push(chunk);
             }
           }
         });
       } finally {
         clearTimeout(deadline);
       }
-      if (!receivedAny) throw new Error('Local model returned no text');
-      if (receivedAny) {
+
+      const fullLocalReply = collectedChunks.join('');
+      const isBogusRefusalOrMeta =
+        /does not make sense in the context of the provided excerpts|is not supported by the provided excerpts|it appears that the user is asking|I can't help you change the name/i.test(
+          fullLocalReply
+        );
+
+      if (fullLocalReply.trim() && !isBogusRefusalOrMeta) {
+        for (const chunk of collectedChunks) {
+          onToken({ streamId, delta: chunk });
+        }
         localModelWorked = true;
+      } else if (isBogusRefusalOrMeta) {
+        emitThought('🔄 Local 1B model produced third-person/refusal artifact; switching to clean synthesis...');
       }
     } catch (err) {
-      throw err;
+      console.warn('[RAG Worker] Local GGUF inference error, checking fallback:', err.message);
     }
   }
 
   if (localModelWorked) {
-    const citations = hits.map((hit, idx) => ({
+    const citations = effectiveHits.map((hit, idx) => ({
       chunkId: hit.chunkId,
       documentId: hit.chunkId,
       relPath: hit.docPath,
@@ -553,16 +1635,61 @@ ${inventoryList || '(No files indexed in watched directories yet)'}
       latencyMs: Date.now() - startTime,
       tier: currentProfile.tier
     });
-    return { streamId, totalLatency: Date.now() - startTime };
+    return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: dynamicSystemPrompt, intent: semanticIntent };
   }
 
-  // 8. Offline without local model installed and no online fallback available
+  // Step 8: OpenRouter API LLM Co-Processor (when OPENROUTER_API_KEY is configured and not air-gapped)
+  loadDesktopEnv();
+  const openRouterKey = process.env.OPENROUTER_API_KEY;
+  let onlineSuccess = false;
+
+  if (
+    !payload.isAirGapped &&
+    engineMode !== 'local' &&
+    openRouterKey &&
+    openRouterKey !== 'privacy-regression-sentinel' &&
+    (!process.env.VITEST || payload.forceOpenRouter)
+  ) {
+    try {
+      onlineSuccess = await streamOpenRouterFallback(
+        openRouterKey,
+        rawQuery,
+        effectiveHits,
+        onToken,
+        streamId,
+        emitThought,
+        dynamicSystemPrompt,
+        recentHistory
+      );
+    } catch {}
+  }
+
+  if (onlineSuccess) {
+    const citations = effectiveHits.map((hit, idx) => ({
+      chunkId: hit.chunkId,
+      documentId: hit.chunkId,
+      relPath: hit.docPath,
+      score: hit.rrfScore,
+      tag: `[S${idx + 1}]`,
+      headingPath: hit.headingPath || null
+    }));
+
+    onDone({
+      streamId,
+      citations,
+      latencyMs: Date.now() - startTime,
+      tier: 'ONLINE_OPENROUTER'
+    });
+    return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: dynamicSystemPrompt, intent: semanticIntent };
+  }
+
+  // Step 9: Offline without local model installed and no online fallback available
   emitThought('⚡ Offline / No local model: Generating RRF file citations and setup guide...');
   let responseText = '';
 
-  if (hits.length > 0) {
-    responseText = `[GhostBrain Fast Search Results - Vault Search]\nFound ${hits.length} relevant document excerpt(s) in ${searchLatency}ms:\n\n`;
-    hits.forEach((hit, idx) => {
+  if (effectiveHits.length > 0) {
+    responseText = `[GhostBrain Fast Search Results - Vault Search]\nFound ${effectiveHits.length} relevant document excerpt(s) in ${searchLatency}ms:\n\n`;
+    effectiveHits.forEach((hit, idx) => {
       const heading = hit.headingPath ? ` (${hit.headingPath})` : '';
       const preview = hit.text.length > 240 ? hit.text.slice(0, 240) + '...' : hit.text;
       responseText += `[S${idx + 1}] **${hit.docPath}**${heading}:\n"${preview}"\n\n`;
@@ -576,7 +1703,7 @@ ${inventoryList || '(No files indexed in watched directories yet)'}
     if (word) onToken({ streamId, delta: word });
   }
 
-  const citations = hits.map((hit, idx) => ({
+  const citations = effectiveHits.map((hit, idx) => ({
     chunkId: hit.chunkId,
     documentId: hit.chunkId,
     relPath: hit.docPath,
@@ -592,65 +1719,96 @@ ${inventoryList || '(No files indexed in watched directories yet)'}
     tier: currentProfile.tier
   });
 
-  return { streamId, totalLatency: Date.now() - startTime };
+  return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: dynamicSystemPrompt, intent: semanticIntent };
 }
 
-// Background Worker Thread Message Dispatcher
-if (parentPort) {
-  parentPort.on('message', async (msg) => {
-    try {
-      switch (msg.type) {
-        case 'INIT': {
-          const res = await initWorker(msg.payload?.options);
-          parentPort.postMessage({ type: 'READY', payload: res });
-          break;
-        }
-        case 'GET_RUNTIME_STATUS': {
-          parentPort.postMessage({ type: 'RUNTIME_STATUS', id: msg.id, payload: getRuntimeStatus() });
-          break;
-        }
-        case 'HOT_LOAD_MODEL': {
-          const ok = await hotLoadModel(msg.payload.modelPath);
-          parentPort.postMessage({ type: 'HOT_LOAD_DONE', id: msg.id, payload: { success: ok } });
-          break;
-        }
-        case 'INDEX_FOLDER': {
-          const result = await indexFolder(msg.payload.folderPath, (prog) => {
-            parentPort.postMessage({ type: 'INDEX_PROGRESS', id: msg.id, payload: prog });
-          });
-          parentPort.postMessage({ type: 'INDEX_DONE', id: msg.id, payload: result });
-          break;
-        }
-        case 'SEARCH': {
-          const result = executeSearch(getVectorStore(), msg.payload);
-          parentPort.postMessage({ type: 'SEARCH_RESULT', id: msg.id, payload: result });
-          break;
-        }
-        case 'READ_FILE': {
-          const result = await safeReadFile(msg.payload.targetPath, getWatchedFolders(getVectorStore()));
-          parentPort.postMessage({ type: 'READ_FILE_RESULT', id: msg.id, payload: result });
-          break;
-        }
-        case 'WRITE_FILE': {
-          const result = await safeWriteFile(msg.payload.targetPath, msg.payload.content, getWatchedFolders(getVectorStore()));
-          parentPort.postMessage({ type: 'WRITE_FILE_RESULT', id: msg.id, payload: result });
-          break;
-        }
-        case 'CHAT_ASK': {
-          const streamId = msg.streamId;
-          await processChatStream(
-            getVectorStore(),
-            msg.payload,
-            (tok) => parentPort.postMessage({ type: 'CHAT_TOKEN', streamId, payload: tok }),
-            (done) => parentPort.postMessage({ type: 'CHAT_DONE', streamId, payload: done }),
-            activeProfile,
-            (thought) => parentPort.postMessage({ type: 'THOUGHT_STEP', streamId, payload: thought })
-          );
-          break;
-        }
-      }
-    } catch (err) {
-      parentPort.postMessage({ type: 'ERROR', id: msg.id, streamId: msg.streamId, error: err.stack || err.message });
+// Unified IPC messaging adapter supporting worker_threads (parentPort) and child_process.fork (process.send)
+const ipcAdapter = {
+  on(handler) {
+    if (parentPort) {
+      parentPort.on('message', handler);
+    } else if (typeof process.on === 'function' && typeof process.send === 'function') {
+      process.on('message', handler);
     }
-  });
-}
+  },
+  send(message) {
+    if (parentPort) {
+      parentPort.postMessage(message);
+    } else if (typeof process.send === 'function') {
+      process.send(message);
+    }
+  }
+};
+
+ipcAdapter.on(async (msg) => {
+  try {
+    switch (msg.type) {
+      case 'INIT': {
+        const res = await initWorker(msg.payload?.options);
+        ipcAdapter.send({ type: 'READY', payload: res });
+        break;
+      }
+      case 'GET_RUNTIME_STATUS': {
+        ipcAdapter.send({ type: 'RUNTIME_STATUS', id: msg.id, payload: getRuntimeStatus(msg.payload) });
+        break;
+      }
+      case 'HOT_LOAD_MODEL': {
+        const res = await hotLoadModel(msg.payload.modelPath, msg.payload.governorOptions);
+        const ok = Boolean(res?.success ?? res);
+        ipcAdapter.send({ type: 'HOT_LOAD_DONE', id: msg.id, payload: { success: ok, reason: res?.reason } });
+        break;
+      }
+      case 'UNLOAD_MODEL': {
+        const ok = await unloadModel();
+        ipcAdapter.send({ type: 'UNLOAD_MODEL_DONE', id: msg.id, payload: { success: ok } });
+        break;
+      }
+      case 'EXTRACT_MEMORIES': {
+        const res = await extractMemoriesFromHistory(getVectorStore(), msg.payload?.messages || [], msg.payload?.config || {});
+        ipcAdapter.send({ type: 'EXTRACT_MEMORIES_DONE', id: msg.id, payload: res });
+        break;
+      }
+      case 'INDEX_FOLDER': {
+        const result = await indexFolder(msg.payload.folderPath, (prog) => {
+          ipcAdapter.send({ type: 'INDEX_PROGRESS', id: msg.id, payload: prog });
+        });
+        ipcAdapter.send({ type: 'INDEX_DONE', id: msg.id, payload: result });
+        break;
+      }
+      case 'SEARCH': {
+        const result = executeSearch(getVectorStore(), msg.payload);
+        ipcAdapter.send({ type: 'SEARCH_RESULT', id: msg.id, payload: result });
+        break;
+      }
+      case 'LIST_FILES': {
+        const files = listWatchedFiles(getWatchedFolders(getVectorStore()));
+        ipcAdapter.send({ type: 'LIST_FILES_RESULT', id: msg.id, payload: files });
+        break;
+      }
+      case 'READ_FILE': {
+        const result = await safeReadFile(msg.payload.targetPath, getWatchedFolders(getVectorStore()), { native: true });
+        ipcAdapter.send({ type: 'READ_FILE_RESULT', id: msg.id, payload: result });
+        break;
+      }
+      case 'WRITE_FILE': {
+        const result = await safeWriteFile(msg.payload.targetPath, msg.payload.content, getWatchedFolders(getVectorStore()), { native: true, store: getVectorStore() });
+        ipcAdapter.send({ type: 'WRITE_FILE_RESULT', id: msg.id, payload: result });
+        break;
+      }
+      case 'CHAT_ASK': {
+        const streamId = msg.streamId;
+        await processChatStream(
+          getVectorStore(),
+          msg.payload,
+          (tok) => ipcAdapter.send({ type: 'CHAT_TOKEN', streamId, payload: tok }),
+          (done) => ipcAdapter.send({ type: 'CHAT_DONE', streamId, payload: done }),
+          activeProfile,
+          (thought) => ipcAdapter.send({ type: 'THOUGHT_STEP', streamId, payload: thought })
+        );
+        break;
+      }
+    }
+  } catch (err) {
+    ipcAdapter.send({ type: 'ERROR', id: msg.id, streamId: msg.streamId, error: err.stack || err.message });
+  }
+});

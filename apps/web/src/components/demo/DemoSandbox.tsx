@@ -110,23 +110,23 @@ export const DemoSandbox: React.FC = () => {
     <section className="relative z-10 w-full max-w-6xl mx-auto px-4 py-16 space-y-10 animate-in fade-in select-none">
       {/* Header & Speed Benchmark Comparison */}
       <div className="text-center space-y-3">
-        <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-[#e5b364]/10 border border-[#e5b364]/30 text-[#e5b364] text-xs font-mono">
+        <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-[var(--gb-action)]/10 border border-[var(--gb-action)]/30 text-[var(--gb-action)] text-xs font-mono">
           <Zap className="w-3.5 h-3.5" />
           <span>Interactive Hybrid Search Benchmark</span>
         </div>
-        <h2 className="text-3xl sm:text-4xl font-serif text-[#f0ebe1] font-bold">
+        <h2 className="text-3xl sm:text-4xl font-serif text-[var(--gb-text)] font-bold">
           Speed &amp; Precision Test Sandbox
         </h2>
-        <p className="text-sm text-[#8e887d] max-w-2xl mx-auto">
+        <p className="text-sm text-[var(--gb-muted)] max-w-2xl mx-auto">
           Test the raw speed of GhostBrain's offline hybrid index against traditional operating system search. Search across 1,420 mock records from 4 professional industries.
         </p>
 
         {/* Stopwatch Comparison Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto pt-4 text-left">
           {/* GhostBrain Card */}
-          <div className="p-4 rounded-2xl bg-[#0d0d12] border border-[#e5b364]/40 shadow-lg shadow-[#e5b364]/5 space-y-2">
+          <div className="p-4 rounded-2xl bg-[var(--gb-surface)] border border-[var(--gb-action)]/40 shadow-lg shadow-[var(--gb-action)]/5 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-mono font-bold text-[#e5b364] uppercase flex items-center space-x-1.5">
+              <span className="text-xs font-mono font-bold text-[var(--gb-action)] uppercase flex items-center space-x-1.5">
                 <Zap className="w-4 h-4" />
                 <span>GhostBrain Hybrid Index</span>
               </span>
@@ -134,18 +134,18 @@ export const DemoSandbox: React.FC = () => {
                 1.8 ms LATENCY
               </span>
             </div>
-            <div className="text-2xl font-mono font-bold text-[#f0ebe1]">
+            <div className="text-2xl font-mono font-bold text-[var(--gb-text)]">
               Instantaneous
             </div>
-            <p className="text-xs text-[#8e887d]">
+            <p className="text-xs text-[var(--gb-muted)]">
               Pinpoint phrase ranking with exact line citations and zero background indexing lag.
             </p>
           </div>
 
           {/* Windows Search Card */}
-          <div className="p-4 rounded-2xl bg-[#0d0d12]/50 border border-white/10 space-y-2 opacity-80">
+          <div className="p-4 rounded-2xl bg-[var(--gb-surface)]/50 border border-[var(--gb-border)]/10 space-y-2 opacity-80">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-mono font-bold text-[#8e887d] uppercase flex items-center space-x-1.5">
+              <span className="text-xs font-mono font-bold text-[var(--gb-muted)] uppercase flex items-center space-x-1.5">
                 <Clock className="w-4 h-4 text-red-400" />
                 <span>Default Windows Search</span>
               </span>
@@ -153,10 +153,10 @@ export const DemoSandbox: React.FC = () => {
                 45–90s CRAWL
               </span>
             </div>
-            <div className="text-2xl font-mono font-bold text-[#8e887d]">
+            <div className="text-2xl font-mono font-bold text-[var(--gb-muted)]">
               High CPU Spikes
             </div>
-            <p className="text-xs text-[#8e887d]">
+            <p className="text-xs text-[var(--gb-muted)]">
               Misses non-indexed file types, locks explorer threads, and provides zero sentence-level citations.
             </p>
           </div>
@@ -164,21 +164,21 @@ export const DemoSandbox: React.FC = () => {
       </div>
 
       {/* Interactive Search Console */}
-      <div className="p-6 rounded-2xl bg-[#0d0d12] border border-[#e5b364]/20 space-y-6 shadow-2xl">
+      <div className="p-6 rounded-2xl bg-[var(--gb-surface)] border border-[var(--gb-action)]/20 space-y-6 shadow-2xl">
         {/* Search Input Bar */}
         <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#e5b364]" />
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--gb-action)]" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Type any keyword: 'indemnification', 'mri spine', 'reciprocal rank fusion', 'depreciation'..."
-            className="w-full pl-12 pr-4 py-3.5 bg-black/60 border border-[#e5b364]/30 rounded-xl text-sm font-mono text-[#f0ebe1] placeholder-[#8e887d] focus:outline-none focus:border-[#e5b364] focus:ring-1 focus:ring-[#e5b364]"
+            className="w-full pl-12 pr-4 py-3.5 bg-[var(--gb-bg)]/60 border border-[var(--gb-action)]/30 rounded-xl text-sm font-mono text-[var(--gb-text)] placeholder-[var(--gb-muted)] focus:outline-none focus:border-[var(--gb-action)] focus:ring-1 focus:ring-[var(--gb-action)]"
           />
           {query && (
             <button
               onClick={() => setQuery('')}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-[#8e887d] hover:text-[#f0ebe1] font-mono cursor-pointer"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-[var(--gb-muted)] hover:text-[var(--gb-text)] font-mono cursor-pointer"
             >
               [Clear]
             </button>
@@ -187,12 +187,12 @@ export const DemoSandbox: React.FC = () => {
 
         {/* Quick Sample Queries */}
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-          <span className="text-[#8e887d]">Try sample:</span>
+          <span className="text-[var(--gb-muted)]">Try sample:</span>
           {['indemnification clause', 'mri lumbar spine', 'reciprocal rank fusion', 'depreciation deduction', 'x25519 pairing'].map((sample) => (
             <button
               key={sample}
               onClick={() => setQuery(sample)}
-              className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 hover:border-[#e5b364]/40 text-[#8e887d] hover:text-[#e5b364] transition cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[var(--gb-raised)]/5 border border-[var(--gb-border)]/10 hover:border-[var(--gb-action)]/40 text-[var(--gb-muted)] hover:text-[var(--gb-action)] transition cursor-pointer"
             >
               "{sample}"
             </button>
@@ -200,7 +200,7 @@ export const DemoSandbox: React.FC = () => {
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5 text-xs font-mono">
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--gb-border)]/5 text-xs font-mono">
           {[
             { id: 'all', label: 'All Vault Records', icon: FileText },
             { id: 'legal', label: 'Legal & Contracts', icon: Scale },
@@ -216,8 +216,8 @@ export const DemoSandbox: React.FC = () => {
                 onClick={() => setSelectedCategory(cat.id)}
                 className={`px-3 py-1.5 rounded-xl font-medium transition cursor-pointer flex items-center space-x-1.5 ${
                   isSelected
-                    ? 'bg-[#e5b364] text-[#060608] shadow-sm'
-                    : 'bg-white/5 text-[#8e887d] hover:text-[#f0ebe1] hover:bg-white/10'
+                    ? 'bg-[var(--gb-action)] text-[var(--gb-on-action)] shadow-sm'
+                    : 'bg-[var(--gb-raised)]/5 text-[var(--gb-muted)] hover:text-[var(--gb-text)] hover:bg-[var(--gb-raised)]/10'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -229,7 +229,7 @@ export const DemoSandbox: React.FC = () => {
 
         {/* Search Results List */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs font-mono text-[#8e887d]">
+          <div className="flex items-center justify-between text-xs font-mono text-[var(--gb-muted)]">
             <span>
               Found {filteredResults.length} matching {filteredResults.length === 1 ? 'record' : 'records'} in 1.8ms
             </span>
@@ -237,10 +237,10 @@ export const DemoSandbox: React.FC = () => {
           </div>
 
           {filteredResults.length === 0 ? (
-            <div className="p-8 text-center rounded-xl border border-dashed border-white/10 space-y-2">
-              <AlertCircle className="w-8 h-8 text-[#8e887d] mx-auto" />
-              <div className="text-sm font-mono text-[#f0ebe1]">No matching records in the mock vault</div>
-              <p className="text-xs text-[#8e887d]">
+            <div className="p-8 text-center rounded-xl border border-dashed border-[var(--gb-border)]/10 space-y-2">
+              <AlertCircle className="w-8 h-8 text-[var(--gb-muted)] mx-auto" />
+              <div className="text-sm font-mono text-[var(--gb-text)]">No matching records in the mock vault</div>
+              <p className="text-xs text-[var(--gb-muted)]">
                 Try typing keywords like 'indemnification', 'mri', 'rrf', or 'depreciation'.
               </p>
             </div>
@@ -250,32 +250,32 @@ export const DemoSandbox: React.FC = () => {
                 <div
                   key={doc.id}
                   onClick={() => setSelectedDoc(doc)}
-                  className="p-4 rounded-xl bg-black/40 border border-white/10 hover:border-[#e5b364]/60 transition-all cursor-pointer flex flex-col justify-between space-y-3 hover:shadow-lg hover:shadow-[#e5b364]/5 group"
+                  className="p-4 rounded-xl bg-[var(--gb-bg)]/40 border border-[var(--gb-border)]/10 hover:border-[var(--gb-action)]/60 transition-all cursor-pointer flex flex-col justify-between space-y-3 hover:shadow-lg hover:shadow-[var(--gb-action)]/5 group"
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/5 text-[#e5b364] uppercase font-bold border border-white/10">
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--gb-raised)]/5 text-[var(--gb-action)] uppercase font-bold border border-[var(--gb-border)]/10">
                         {doc.category}
                       </span>
-                      <span className="text-[10px] font-mono text-[#8e887d]">
+                      <span className="text-[10px] font-mono text-[var(--gb-muted)]">
                         Line {doc.exactLine}
                       </span>
                     </div>
 
-                    <h4 className="text-sm font-serif font-bold text-[#f0ebe1] group-hover:text-[#e5b364] transition">
+                    <h4 className="text-sm font-serif font-bold text-[var(--gb-text)] group-hover:text-[var(--gb-action)] transition">
                       {doc.title}
                     </h4>
 
-                    <p className="text-xs text-[#8e887d] line-clamp-3 leading-relaxed">
+                    <p className="text-xs text-[var(--gb-muted)] line-clamp-3 leading-relaxed">
                       {doc.excerpt}
                     </p>
                   </div>
 
-                  <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[11px] font-mono text-[#8e887d]">
+                  <div className="pt-2 border-t border-[var(--gb-border)]/5 flex items-center justify-between text-[11px] font-mono text-[var(--gb-muted)]">
                     <span className="truncate max-w-[200px]" title={doc.filename}>
                       {doc.filename}
                     </span>
-                    <span className="text-[#e5b364] flex items-center space-x-1 group-hover:translate-x-0.5 transition">
+                    <span className="text-[var(--gb-action)] flex items-center space-x-1 group-hover:translate-x-0.5 transition">
                       <span>Inspect</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </span>
@@ -289,39 +289,39 @@ export const DemoSandbox: React.FC = () => {
 
       {/* Drawer / Document Excerpt Modal */}
       {selectedDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in select-none">
-          <div className="relative w-full max-w-2xl rounded-2xl bg-[#0d0d12] border border-[#e5b364]/40 p-6 shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--gb-bg)]/80 backdrop-blur-md animate-in fade-in select-none">
+          <div className="relative w-full max-w-2xl rounded-2xl bg-[var(--gb-surface)] border border-[var(--gb-action)]/40 p-6 shadow-2xl space-y-5">
             <button
               onClick={() => setSelectedDoc(null)}
-              className="absolute top-4 right-4 p-1.5 rounded-lg text-[#8e887d] hover:text-[#f0ebe1] hover:bg-white/5 transition cursor-pointer"
+              className="absolute top-4 right-4 p-1.5 rounded-lg text-[var(--gb-muted)] hover:text-[var(--gb-text)] hover:bg-[var(--gb-raised)]/5 transition cursor-pointer"
             >
               &times;
             </button>
 
             <div className="space-y-1">
-              <span className="text-[10px] font-mono text-[#e5b364] uppercase font-bold tracking-wider">
+              <span className="text-[10px] font-mono text-[var(--gb-action)] uppercase font-bold tracking-wider">
                 Source Document Citation Preview
               </span>
-              <h3 className="text-lg font-serif font-bold text-[#f0ebe1]">
+              <h3 className="text-lg font-serif font-bold text-[var(--gb-text)]">
                 {selectedDoc.title}
               </h3>
-              <p className="text-xs text-[#8e887d] font-mono">
+              <p className="text-xs text-[var(--gb-muted)] font-mono">
                 {selectedDoc.filename} • Line {selectedDoc.exactLine}
               </p>
             </div>
 
-            <div className="p-4 rounded-xl bg-black/60 border border-[#e5b364]/20 font-mono text-xs text-[#f0ebe1] leading-relaxed border-l-4 border-l-[#e5b364]">
+            <div className="p-4 rounded-xl bg-[var(--gb-bg)]/60 border border-[var(--gb-action)]/20 font-mono text-xs text-[var(--gb-text)] leading-relaxed border-l-4 border-l-[var(--gb-action)]">
               {selectedDoc.excerpt}
             </div>
 
-            <div className="pt-2 flex items-center justify-between text-xs font-mono text-[#8e887d]">
+            <div className="pt-2 flex items-center justify-between text-xs font-mono text-[var(--gb-muted)]">
               <span className="flex items-center space-x-1.5 text-emerald-400">
                 <Check className="w-4 h-4" />
                 <span>Zero Hallucination Guaranteed</span>
               </span>
               <button
                 onClick={() => setSelectedDoc(null)}
-                className="px-4 py-2 rounded-xl bg-[#e5b364] text-[#060608] font-bold cursor-pointer hover:bg-[#d4a253] transition"
+                className="px-4 py-2 rounded-xl bg-[var(--gb-action)] text-[var(--gb-on-action)] font-bold cursor-pointer hover:bg-[var(--gb-action)] transition"
               >
                 Close Preview
               </button>

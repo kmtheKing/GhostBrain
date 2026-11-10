@@ -18,11 +18,13 @@ export class RelaySessionDO {
   ctx: any;
   env: Env;
   private connectedPeers: Map<any, { role: RelayRole; fingerprint: string }>;
+  private pairingFailureCounts: Map<string, number>;
 
   constructor(ctx: any, env: Env) {
     this.ctx = ctx;
     this.env = env;
     this.connectedPeers = new Map();
+    this.pairingFailureCounts = new Map();
 
     // Initialize SQLite table if running on SQLite-backed Durable Objects
     if (this.ctx?.storage?.sql) {
@@ -53,8 +55,47 @@ export class RelaySessionDO {
     }
 
     const url = new URL(request.url);
-    const role = (url.searchParams.get('role') as RelayRole) || 'mobile';
+    const rawRole = url.searchParams.get('role') || 'mobile';
+    if (rawRole !== 'desktop' && rawRole !== 'mobile') {
+      return new Response(JSON.stringify({ error: 'Invalid relay role parameter' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    const role = rawRole as RelayRole;
     const fingerprint = url.searchParams.get('fingerprint') || `anon_${Date.now()}`;
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(fingerprint)) {
+      return new Response(JSON.stringify({ error: 'Invalid device fingerprint format' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    const maxClients = Number(this.env?.MAX_CLIENTS_PER_SESSION) || 5;
+    const activeSockets =
+      typeof this.ctx?.getWebSockets === 'function'
+        ? this.ctx.getWebSockets()
+        : Array.from(this.connectedPeers.keys());
+    const sameFpSockets =
+      typeof this.ctx?.getWebSockets === 'function'
+        ? this.ctx.getWebSockets(`fp:${fingerprint}`)
+        : Array.from(this.connectedPeers.entries())
+            .filter(([, meta]) => meta.fingerprint === fingerprint)
+            .map(([ws]) => ws);
+
+    if (activeSockets.length - sameFpSockets.length >= maxClients) {
+      return new Response(
+        JSON.stringify({ error: `Relay session capacity reached (max ${maxClients} peers)` }),
+        { status: 429, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    for (const stale of sameFpSockets) {
+      this.connectedPeers.delete(stale);
+      try {
+        stale.close(1000, 'Superseded by newer connection from same device fingerprint');
+      } catch {}
+    }
 
     // WebSocketPair is standard in Cloudflare Workers and Node test shims
     // @ts-ignore
@@ -90,6 +131,10 @@ export class RelaySessionDO {
    */
   async webSocketMessage(ws: any, message: string | ArrayBuffer): Promise<void> {
     const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
+    if (raw.length > 8 * 1024 * 1024) {
+      ws.send(JSON.stringify({ type: 'ERROR', error: 'Relay frame exceeds maximum allowed size' }));
+      return;
+    }
     let msg: RelayWireMessage;
 
     try {
@@ -103,6 +148,28 @@ export class RelaySessionDO {
     if (msg.type === 'PING') {
       ws.send(JSON.stringify({ type: 'PONG', timestamp: Date.now() }));
       return;
+    }
+
+    // 3-strike pairing lockout inside RelaySessionDO room
+    if (msg.type === 'HELLO' && msg.from) {
+      const failures = this.pairingFailureCounts.get(msg.from) || 0;
+      if (failures >= 3) {
+        ws.send(
+          JSON.stringify({
+            type: 'ERROR',
+            sessionId: msg.sessionId,
+            from: 'relay-do',
+            to: msg.from,
+            error: 'Pairing locked out after 3 failed attempts in this relay session'
+          })
+        );
+        return;
+      }
+    } else if (msg.type === 'ERROR' && msg.to && typeof msg.error === 'string' && /pairing/i.test(msg.error)) {
+      const prev = this.pairingFailureCounts.get(msg.to) || 0;
+      this.pairingFailureCounts.set(msg.to, prev + 1);
+    } else if (msg.type === 'HELLO_ACK' && msg.to) {
+      this.pairingFailureCounts.delete(msg.to);
     }
 
     // Determine target peers

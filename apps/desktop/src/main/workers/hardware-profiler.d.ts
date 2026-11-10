@@ -30,5 +30,6 @@ export interface ProfileOptions {
   forceCpus?: number;
 }
 
+export function configureNvidiaVulkanDriver(): Record<string, string>;
 export function detectGpuCapabilities(options?: ProfileOptions): Promise<GpuCapabilities>;
 export function profileHardware(options?: ProfileOptions): Promise<HardwareProfile>;

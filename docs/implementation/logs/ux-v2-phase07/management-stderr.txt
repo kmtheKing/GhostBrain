@@ -1,0 +1,16 @@
+[IPC] Failed to reindex folder: Error: ENOENT: no such file or directory, realpath 'C:\Users\kamal\Documents\Codex\2026-10-25\c-users-kamal-gemini-config-skills\work\ux-v2-phase07\profile-5Dc5Qu\Phase 4 notes'
+    at realpathSync.native (node:fs:2849:18)
+    at Function.native (node:electron/js2c/node_init:2:5707)
+    at file:///C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/native-api.mjs:2252:41
+    at WebContents.<anonymous> (node:electron/js2c/browser_init:2:89264)
+    at WebContents.emit (node:events:518:28) {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'realpath',
+  path: 'C:\\Users\\kamal\\Documents\\Codex\\2026-10-25\\c-users-kamal-gemini-config-skills\\work\\ux-v2-phase07\\profile-5Dc5Qu\\Phase 4 notes'
+}
+[RelayClient] Peer frame rejected: Error: Device access revoked; new pairing required
+    at _RelayClient.handleHelloHandshake (file:///C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/native-api.mjs:1377:95)
+    at _RelayClient.handleIncomingMessage (file:///C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/native-api.mjs:1352:44)
+    at file:///C:/Users/kamal/Documents/Codex/2026-10-25/c-users-kamal-gemini-config-skills/work/ux-v2-phase07/native-api.mjs:1327:53
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)

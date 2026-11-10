@@ -7,6 +7,22 @@ import { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3 } from './schema.js';
 let dbInstance: DatabaseInstance | null = null;
 
 export function getDatabasePath(): string {
+  if (process.env.GHOSTBRAIN_DB_PATH) {
+    const customDbDir = join(process.env.GHOSTBRAIN_DB_PATH, '..');
+    if (!existsSync(customDbDir)) {
+      mkdirSync(customDbDir, { recursive: true });
+    }
+    return process.env.GHOSTBRAIN_DB_PATH;
+  }
+
+  if (process.env.GHOSTBRAIN_DATA_DIR) {
+    const dbDir = join(process.env.GHOSTBRAIN_DATA_DIR, 'data');
+    if (!existsSync(dbDir)) {
+      mkdirSync(dbDir, { recursive: true });
+    }
+    return join(dbDir, 'brain.sqlite');
+  }
+
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const electron = require('electron');
@@ -20,6 +36,23 @@ export function getDatabasePath(): string {
     }
   } catch {}
   return join(process.cwd(), 'brain.sqlite');
+}
+
+export function getConfiguredModelsDir(db: DatabaseInstance | null = dbInstance): string | null {
+  if (process.env.GHOSTBRAIN_MODELS_DIR) {
+    return process.env.GHOSTBRAIN_MODELS_DIR;
+  }
+  if (db) {
+    try {
+      const row = db
+        .prepare("SELECT value FROM schema_meta WHERE key IN ('custom_models_dir', 'models_dir') LIMIT 1")
+        .get() as { value?: string } | undefined;
+      if (row?.value && row.value.trim()) {
+        return row.value.trim();
+      }
+    } catch {}
+  }
+  return null;
 }
 
 export function initDatabase(customPath?: string): DatabaseInstance {
@@ -128,6 +161,11 @@ export function initDatabase(customPath?: string): DatabaseInstance {
     db.prepare('INSERT INTO schema_meta (key, value) VALUES (?, ?)').run('schema_version', '1.0.0');
     db.prepare('INSERT INTO schema_meta (key, value) VALUES (?, ?)').run('embedding_model_id', 'all-MiniLM-L6-v2');
     db.prepare('INSERT INTO schema_meta (key, value) VALUES (?, ?)').run('embedding_dims', '384');
+  }
+
+  const configuredModels = getConfiguredModelsDir(db);
+  if (configuredModels && !process.env.GHOSTBRAIN_MODELS_DIR) {
+    process.env.GHOSTBRAIN_MODELS_DIR = configuredModels;
   }
 
   dbInstance = db;
