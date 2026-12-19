@@ -1,8 +1,10 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import {FolderOpen,Plus,RefreshCw,Pause,Play,FileText,FileSpreadsheet,BookOpen,Edit3} from 'lucide-react';
-import {Alert,Badge,Button,Dialog,EmptyState,Progress} from '../../../../../web/src/ui';
+import {Badge,Button,Dialog,EmptyState,Progress} from '../../../../../web/src/ui';
 import type {WatchedDirectory} from '../types';
 import type {WorkspaceFileItem} from '@ghostbrain/shared-types';
+import {UserErrorBanner} from './UserErrorBanner';
+import {toUserSafeError,type UserSafeError} from '../errors';
 import './management.css';
 
 interface Props {
@@ -18,7 +20,7 @@ export function KnowledgeManagement({directories,onAddDirectory,onRemoveFolder,o
   const [paused,setPaused]=useState<boolean|null>(null),
     [progress,setProgress]=useState<IndexProgress|null>(null),
     [busy,setBusy]=useState(''),
-    [error,setError]=useState(''),
+    [error,setError]=useState<UserSafeError|null>(null),
     [remove,setRemove]=useState<WatchedDirectory|null>(null),
     [failures,setFailures]=useState<Record<string,boolean>>({}),
     [files,setFiles]=useState<WorkspaceFileItem[]>([]),
@@ -44,9 +46,9 @@ export function KnowledgeManagement({directories,onAddDirectory,onRemoveFolder,o
   },[refreshFiles,directories.length]);
 
   const perform=async(key:string,fn:()=>Promise<void>)=>{
-    setBusy(key);setError('');
+    setBusy(key);setError(null);
     try{await fn();await refreshFiles();return true}
-    catch(err:any){setError(err?.message||'The action could not be completed. Check that the source is available, then try again.');return false}
+    catch(err:any){setError(toUserSafeError(err,'files'));return false}
     finally{setBusy('')}
   };
 
@@ -74,15 +76,15 @@ export function KnowledgeManagement({directories,onAddDirectory,onRemoveFolder,o
     });
   },[files,fileFilter]);
 
-  return <section className="gb-destination gb-management gb-knowledge" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const droppedPath=(e.dataTransfer.files?.[0] as any)?.path;if(droppedPath){void perform('add',()=>onAddDirectory(droppedPath))}else{setError('Folder path could not be resolved from drop. Use Add folder to select a source securely.')}}}>
+  return <section className="gb-destination gb-management gb-knowledge" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const droppedPath=(e.dataTransfer.files?.[0] as any)?.path;if(droppedPath){void perform('add',()=>onAddDirectory(droppedPath))}else{setError(toUserSafeError('EACCES','files'))}}}>
     <header><div><h1>Your knowledge, organized.</h1><p>Choose what GhostBrain can search. Original files stay on your device.</p></div><Button disabled={!!busy||!window.ghostbrain} onClick={()=>void perform('add',()=>onAddDirectory())}><Plus size={16}/>Add folder</Button></header>
     <div className="gb-management-summary"><div><span>Connected folders</span><strong>{directories.length}</strong></div><div><span>Searchable sections</span><strong>{total.toLocaleString()}</strong></div><div><span>Folder monitoring</span><strong>{paused===null?'Status unavailable':paused?'Paused':'Enabled'}</strong></div></div>
     <div className="gb-management-toolbar"><h2>Connected sources</h2><Button variant="secondary" disabled={!!busy||paused===null} onClick={pause}>{paused?<Play size={16}/>:<Pause size={16}/>} {paused?'Resume watching':'Pause watching'}</Button></div>
-    {error&&<Alert tone="error" title="Knowledge action unavailable">{error}</Alert>}
+    {error&&<UserErrorBanner error={error} onAction={()=>{setError(null);void perform('add',()=>onAddDirectory())}} onDismiss={()=>setError(null)}/>}
     {active&&<Progress label="Indexing source" value={Math.min(100,((progress.indexed+progress.skipped)/progress.total)*100)}/>}
     {!directories.length?<EmptyState title="No knowledge sources" action={<Button disabled={!!busy||!window.ghostbrain} onClick={()=>void perform('add',()=>onAddDirectory())}>Add your first folder</Button>}>Connect a folder to make its supported files searchable.</EmptyState>:<div className="gb-source-list">{directories.map(folder=>{
       const state=failures[folder.id]?'Re-index failed':busy==='reindex:'+folder.id?'Indexing':active&&progress.folderPath===folder.path?'Indexing':folder.chunks?'Searchable':'No indexed sections';
-      return <article key={folder.id} className="gb-source-card"><div className="gb-source-icon"><FolderOpen size={20}/></div><div className="gb-source-main"><h2>{folder.path.split(/[\\/]/).pop()||'Folder'}</h2><div className="gb-source-meta"><span>{folder.chunks.toLocaleString()} searchable sections</span><span className={failures[folder.id]?'gb-error':''}>{state}</span></div><details className="gb-source-location"><summary>Source location</summary><p>{folder.path}</p></details></div><div className="gb-source-actions"><Button variant="secondary" disabled={!!busy} onClick={()=>void reindex(folder)}><RefreshCw size={14}/>Re-index</Button><Button variant="secondary" disabled={!!busy} onClick={()=>{setError('');setRemove(folder)}}>Remove</Button></div></article>;
+      return <article key={folder.id} className="gb-source-card"><div className="gb-source-icon"><FolderOpen size={20}/></div><div className="gb-source-main"><h2>{folder.path.split(/[\\/]/).pop()||'Folder'}</h2><div className="gb-source-meta"><span>{folder.chunks.toLocaleString()} searchable sections</span><span className={failures[folder.id]?'gb-error':''}>{state}</span></div><details className="gb-source-location"><summary>Source location</summary><p>{folder.path}</p></details></div><div className="gb-source-actions"><Button variant="secondary" disabled={!!busy} onClick={()=>void reindex(folder)}><RefreshCw size={14}/>Re-index</Button><Button variant="secondary" disabled={!!busy} onClick={()=>{setError(null);setRemove(folder)}}>Remove</Button></div></article>;
     })}</div>}
 
     {/* Built-in Office & Document Addons Suite */}
@@ -129,6 +131,6 @@ export function KnowledgeManagement({directories,onAddDirectory,onRemoveFolder,o
     )}
 
     <p className="gb-management-note">Built-in Office Addons let you view and edit .docx, .pdf, .xlsx, and .xlsb files directly in their native formats. Background Markdown indexing is maintained transparently for the AI assistant only.</p>
-    <Dialog open={!!remove} onClose={()=>{if(!busy)setRemove(null)}} title="Remove from My Knowledge?" description="GhostBrain will stop watching this folder and remove its indexed content. Original files are not deleted."><div className="gb-row"><Button variant="secondary" disabled={!!busy} onClick={()=>setRemove(null)}>Keep source</Button><Button variant="danger" disabled={!!busy} onClick={()=>{if(remove)void perform('remove',()=>onRemoveFolder(remove.id,remove.path)).then(ok=>{if(ok)setRemove(null)})}}>Remove index</Button></div>{error&&<p role="alert">{error}</p>}</Dialog>
+    <Dialog open={!!remove} onClose={()=>{if(!busy)setRemove(null)}} title="Remove from My Knowledge?" description="GhostBrain will stop watching this folder and remove its indexed content. Original files are not deleted."><div className="gb-row"><Button variant="secondary" disabled={!!busy} onClick={()=>setRemove(null)}>Keep source</Button><Button variant="danger" disabled={!!busy} onClick={()=>{if(remove)void perform('remove',()=>onRemoveFolder(remove.id,remove.path)).then(ok=>{if(ok)setRemove(null)})}}>Remove index</Button></div>{error&&<UserErrorBanner error={error} onDismiss={()=>setError(null)}/>}</Dialog>
   </section>;
 }

@@ -45,7 +45,7 @@ export function getVectorStore(): any;
 export function setVectorStore(store: any): void;
 
 export function getWatchedFolders(dbOrStore: any): string[];
-export function getRecentChatHistory(dbOrStore: any, limit?: number): Array<{ role: string; content: string; citations?: any[] }>;
+export function getRecentChatHistory(dbOrStore: any, limit?: number, conversationId?: string | number): Array<{ role: string; content: string; citations?: any[] }>;
 
 export function listWatchedFiles(folders?: string[]): Array<{
   path: string;

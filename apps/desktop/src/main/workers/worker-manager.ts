@@ -4,15 +4,26 @@ import { fork, ChildProcess } from 'child_process';
 import { fileURLToPath } from 'url';
 import { getDatabasePath, getDatabase } from '../db/index.js';
 import { evaluateSystemResources } from './resource-governor.js';
-import { configureNvidiaVulkanDriver } from './hardware-profiler.js';
 import type { Database } from 'better-sqlite3-multiple-ciphers';
 import type { SearchHit, SearchQueryPayload, ChatAskPayload, ChatCitation } from '@ghostbrain/shared-types';
 
 export interface HardwareProfile {
   tier: 'GPU_HIGH' | 'CPU_LITE' | 'SEARCH_ONLY';
+  recommendedTier?: 'MID' | 'HIGH' | 'MAX';
+  intelligenceTier?: 'MID' | 'HIGH' | 'MAX';
   totalMemGB: number;
+  totalRamMB?: number;
+  availableRamMB?: number;
+  osHeadroomReserveMB?: number;
+  usableRamAfterReserveMB?: number;
+  cpuCores?: number;
+  cpuModel?: string;
   cpus: number;
-  gpu: { hasGpu: boolean; backend: string; devices: string[] };
+  dedicatedVramMB?: number;
+  isCpuOnly?: boolean;
+  forceCpuOnly?: boolean;
+  isBelowMinimumRam?: boolean;
+  gpu: { hasGpu: boolean; isCpuOnly?: boolean; backend: string; dedicatedVramMB?: number; devices: string[] };
   modelConfig: { model: string | null; gpuLayers: string | number; ctxSize: number; topKChunks: number; threads: number; embedBatchSize: number; llmEnabled: boolean };
 }
 
@@ -85,11 +96,9 @@ export class WorkerManager {
       }
       this.lastInitOptions = { ...options, dbPath, modelsDir };
 
-      const vulkanEnv = configureNvidiaVulkanDriver() || {};
       const childEnv = {
         ...process.env,
-        ...vulkanEnv,
-        ...(options?.forceCpu ? { GHOSTBRAIN_FORCE_CPU: '1' } : {})
+        ...(options?.forceCpu ? { GHOSTBRAIN_FORCE_CPU: '1' } : { GHOSTBRAIN_FORCE_CPU: process.env.GHOSTBRAIN_FORCE_CPU || '0' })
       };
 
       const worker = fork(workerFile, [], {

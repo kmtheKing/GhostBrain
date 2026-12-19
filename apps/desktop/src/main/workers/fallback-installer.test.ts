@@ -19,19 +19,31 @@ describe('Sub-Agent 3: Spec-Aware LLM Installer & Offline/Online Fallback Suite'
     } catch {}
   });
 
-  it('profiles hardware correctly and identifies recommended model per tier', async () => {
-    // 1. GPU_HIGH tier -> Qwen2.5-3B
-    const gpuProfile = await profileHardware({ forceGpu: true, forceTotalMemBytes: 16 * 1024 * 1024 * 1024 });
+  it('profiles hardware correctly and identifies recommended Qwen3.5 model per tier', async () => {
+    const gpuProfile = await profileHardware({
+      forceGpu: true,
+      forceVramMB: 6144,
+      forceTotalMemBytes: 16 * 1024 * 1024 * 1024,
+      forceFreeMemBytes: 10 * 1024 * 1024 * 1024
+    });
     expect(gpuProfile.tier).toBe('GPU_HIGH');
-    expect(gpuProfile.modelConfig.model).toBe('Qwen2.5-3B-Instruct-Q4_K_M.gguf');
+    expect(gpuProfile.recommendedTier).toBe('HIGH');
+    expect(gpuProfile.modelConfig.model).toBe('Qwen3.5-4B-Q4_K_M.gguf');
 
-    // 2. CPU_LITE tier -> Llama-3.2-1B
-    const cpuProfile = await profileHardware({ forceGpu: false, forceTotalMemBytes: 16 * 1024 * 1024 * 1024 });
+    const cpuProfile = await profileHardware({
+      forceGpu: false,
+      forceTotalMemBytes: 16 * 1024 * 1024 * 1024,
+      forceFreeMemBytes: 10 * 1024 * 1024 * 1024
+    });
     expect(cpuProfile.tier).toBe('CPU_LITE');
-    expect(cpuProfile.modelConfig.model).toBe('Llama-3.2-1B-Instruct-Q4_K_M.gguf');
+    expect(cpuProfile.recommendedTier).toBe('HIGH');
+    expect(cpuProfile.modelConfig.model).toBe('Qwen3.5-4B-Q4_K_M.gguf');
 
-    // 3. SEARCH_ONLY tier -> null model
-    const searchOnlyProfile = await profileHardware({ forceGpu: false, forceTotalMemBytes: 4 * 1024 * 1024 * 1024 });
+    const searchOnlyProfile = await profileHardware({
+      forceGpu: false,
+      forceTotalMemBytes: 4 * 1024 * 1024 * 1024,
+      forceFreeMemBytes: 2 * 1024 * 1024 * 1024
+    });
     expect(searchOnlyProfile.tier).toBe('SEARCH_ONLY');
     expect(searchOnlyProfile.modelConfig.model).toBeNull();
   });
@@ -46,8 +58,13 @@ describe('Sub-Agent 3: Spec-Aware LLM Installer & Offline/Online Fallback Suite'
       fs.writeFileSync(path.join(tempDir, 'note.md'), 'Private astronomy notes');
       await store.indexDocument(path.join(tempDir, 'note.md'), 'Private astronomy notes', 'note', 'markdown');
       const profile = await profileHardware({ forceGpu: false, forceTotalMemBytes: 4 * 1024 ** 3 });
-      await processChatStream(store, { query: 'astronomy', allowOnlineFallback: true } as any,
-        token => tokens.push(token.delta), () => {}, profile);
+      await processChatStream(
+        store,
+        { query: 'astronomy', allowOnlineFallback: true } as any,
+        (token) => tokens.push(token.delta),
+        () => {},
+        profile
+      );
       expect(tokens.join('')).toContain('Private astronomy notes');
       expect(tokens.join('')).toContain('Cloud inference is disabled');
     } finally {

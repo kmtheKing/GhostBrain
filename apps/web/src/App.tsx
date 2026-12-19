@@ -9,6 +9,7 @@ import {
 } from './components/landing/SecondaryPages';
 import { SiteRoute } from './components/landing/siteData';
 import RemoteExperience from './components/remote/RemoteExperience';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 const VALID_SITE_ROUTES: ReadonlySet<string> = new Set([
   '/',
@@ -67,7 +68,11 @@ export function App() {
   };
 
   if (route === '/remote') {
-    return <RemoteExperience />;
+    return (
+      <ErrorBoundary scope="remote-companion" variant="light">
+        <RemoteExperience />
+      </ErrorBoundary>
+    );
   }
 
   return (

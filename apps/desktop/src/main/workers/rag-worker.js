@@ -3,8 +3,7 @@ import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { parentPort } from 'worker_threads';
-import { profileHardware, configureNvidiaVulkanDriver } from './hardware-profiler.js';
-configureNvidiaVulkanDriver();
+import { profileHardware } from './hardware-profiler.js';
 import { translateFileToMarkdown } from './file-translator.js';
 import { safeWriteFile, safeReadFile, createFolderOrFile, assertSafePath } from './safe-write.js';
 import { VectorStore, isIgnoredWorkspacePath } from '../db/vector-store.js';
@@ -71,12 +70,6 @@ export function getModelsDirectory() {
   if (process.env.GHOSTBRAIN_DATA_DIR) {
     return path.join(path.resolve(process.env.GHOSTBRAIN_DATA_DIR), 'models');
   }
-  try {
-    const electron = require('electron');
-    if (electron?.app?.getPath) {
-      return path.join(electron.app.getPath('userData'), 'models');
-    }
-  } catch {}
   return globalModelsDir || path.join(os.homedir(), '.ghostbrain', 'models');
 }
 
@@ -205,9 +198,6 @@ export async function unloadModel() {
 export async function hotLoadModel(modelPath, governorOptions = {}) {
   if (!modelPath || !fs.existsSync(modelPath)) return { success: false, reason: 'Model file not found on disk.' };
   try {
-    if (typeof configureNvidiaVulkanDriver === 'function') {
-      try { configureNvidiaVulkanDriver(); } catch {}
-    }
     let modelSize = 0;
     try { modelSize = fs.statSync(modelPath).size; } catch {}
     const modelSizeMB = Math.round(modelSize / (1024 * 1024));

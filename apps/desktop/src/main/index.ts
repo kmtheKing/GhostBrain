@@ -12,10 +12,10 @@ import { registerIpcHandlers } from './ipc.js';
 import { FolderWatcherManager } from './indexer/watcher.js';
 import { WorkerManager } from './workers/worker-manager.js';
 import { RelayClient } from './relay-client.js';
-import { configureNvidiaVulkanDriver } from './workers/hardware-profiler.js';
+import { logger, setLoggerUserDataDir, installProcessErrorHandlers } from './logger.js';
+import { toUserSafeError } from './errors.js';
 
-// Pre-flight GPU driver routing: Isolate NVIDIA RTX 3050 Vulkan driver and hide Intel UHD 128MB chip
-configureNvidiaVulkanDriver();
+installProcessErrorHandlers();
 
 // Machine-agnostic storage initialization: Default to OS standard app.getPath('userData'),
 // while respecting an explicit GHOSTBRAIN_DATA_DIR override when provided.
@@ -25,6 +25,7 @@ if (process.env.GHOSTBRAIN_DATA_DIR) {
     mkdirSync(customDataDir, { recursive: true });
   }
   app.setPath('userData', customDataDir);
+  setLoggerUserDataDir(app.getPath('userData'));
   console.log(`[Main] Overridden userData path via GHOSTBRAIN_DATA_DIR to: ${app.getPath('userData')}`);
 }
 
@@ -155,20 +156,31 @@ function setupAutoUpdater(): void {
   });
   ipcMain.removeHandler('install-update');
   ipcMain.handle('install-update', () => {
-    autoUpdater.quitAndInstall();
-    return { ok: true };
+    try {
+      autoUpdater.quitAndInstall();
+      return { ok: true, data: true };
+    } catch (err) {
+      logger.error('ipc:install-update', err);
+      return { ok: false, error: toUserSafeError(err, 'update') };
+    }
   });
 
   ipcMain.removeAllListeners('download-update');
   ipcMain.on('download-update', () => {
     autoUpdater.downloadUpdate().catch((err) => {
+      logger.warn('autoUpdater:download-update', err);
       console.warn('[AutoUpdater] Download error:', err?.message || err);
     });
   });
   ipcMain.removeHandler('download-update');
   ipcMain.handle('download-update', async () => {
-    await autoUpdater.downloadUpdate();
-    return { ok: true };
+    try {
+      await autoUpdater.downloadUpdate();
+      return { ok: true, data: true };
+    } catch (err) {
+      logger.error('ipc:download-update', err);
+      return { ok: false, error: toUserSafeError(err, 'download') };
+    }
   });
 }
 
@@ -190,6 +202,7 @@ if (!gotTheLock) {
     try {
       // Ensure core data and models directories exist inside userData (or custom override)
       const userDataPath = app.getPath('userData');
+      setLoggerUserDataDir(userDataPath);
       const dataDir = join(userDataPath, 'data');
       const defaultModelsDir = process.env.GHOSTBRAIN_MODELS_DIR || join(userDataPath, 'models');
       mkdirSync(dataDir, { recursive: true });
@@ -313,8 +326,18 @@ function createWindow(): void {
     }
   });
 
-  mainWindow.webContents.on('preload-error', (_event, preload, error) => console.error('[Main] Preload failed:', preload, error));
+  mainWindow.webContents.on('preload-error', (_event, preload, error) => {
+    logger.error('renderer:preload-error', error, { preload });
+    console.error('[Main] Preload failed:', preload, error);
+  });
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    logger.error('renderer:process-gone', details.reason || 'Render process exited', {
+      exitCode: details.exitCode,
+      reason: details.reason
+    });
+  });
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+    logger.error('renderer:did-fail-load', `${errorDescription} (${errorCode})`, { validatedURL, errorCode });
     console.error(`[Main] Window failed to load ${validatedURL}: ${errorDescription} (${errorCode})`);
   });
   mainWindow.webContents.once('did-finish-load', async () => {

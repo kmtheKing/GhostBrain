@@ -1,94 +1,413 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
-import type {ModelCatalogItem, SystemTelemetry} from '@ghostbrain/shared-types';
-import {Alert, Badge, Button, Dialog, Progress} from '../../../../../web/src/ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ModelCatalogItem, SystemTelemetry } from '@ghostbrain/shared-types';
+import { Alert, Badge, Button, Dialog, Progress } from '../../../../../web/src/ui';
+import { UserErrorBanner } from './UserErrorBanner';
+import { toUserSafeError, type UserSafeError } from '../errors';
+import type { HardwareProfileView, IntelligenceTierId } from '../env';
 
-export function ModelSetupPanel({onChanged, compact=false}:{onChanged?:()=>void;compact?:boolean}) {
-  const [catalog,setCatalog]=useState<ModelCatalogItem[]>([]);
-  const [system,setSystem]=useState<SystemTelemetry|null>(null);
-  const [loading,setLoading]=useState(true);
-  const [busy,setBusy]=useState('');
-  const [progress,setProgress]=useState<any>(null);
-  const [error,setError]=useState('');
-  const [notice,setNotice]=useState('');
-  const [remove,setRemove]=useState<ModelCatalogItem|null>(null);
-  const deletingRef=useRef(false);
-  const refresh=useCallback(async()=>{
-    const [models,telemetry]=await Promise.all([window.ghostbrain.getModelCatalog?.(),window.ghostbrain.getSystemTelemetry()]);
-    if(!models)throw Error('Catalog unavailable');
-    setCatalog(models);setSystem(telemetry);setLoading(false);
-  },[]);
-  useEffect(()=>{void refresh().catch(()=>{setLoading(false);setError('Model status could not be read. Refresh to try again.')});const unsub=window.ghostbrain.onModelInstallProgress?.(setProgress);return()=>unsub?.()},[refresh]);
-  const perform=async(name:string,operation:()=>Promise<any>)=>{
-    setBusy(name);setError('');setNotice('');setProgress(null);
-    try{
-      const result=await operation();
-      if(result?.success===false)throw Error(result?.error || 'Operation failed');
+type TierCatalogItem = ModelCatalogItem & {
+  displayName?: string;
+  intelligenceTier?: IntelligenceTierId;
+  tierLabel?: string;
+  minRamGB?: number;
+};
+
+const TIER_RANK: Record<IntelligenceTierId, number> = {
+  MID: 1,
+  HIGH: 2,
+  MAX: 3
+};
+
+const TIER_TRADEOFF_TEXT: Record<IntelligenceTierId, string> = {
+  MID: 'Lightweight memory use with quick replies on standard laptops.',
+  HIGH: 'This model uses more memory and may reply more slowly on 8 GB CPU-only laptops.',
+  MAX: 'This model needs substantial free memory and will reply noticeably slower without >= 24 GB RAM or >= 8 GB GPU VRAM.'
+};
+
+function formatEta(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return '';
+  if (seconds < 60) return `${Math.round(seconds)}s left`;
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.round(seconds % 60);
+  return `${mins}m ${secs}s left`;
+}
+
+export function ModelSetupPanel({
+  onChanged,
+  compact = false,
+  refreshKey = 0
+}: {
+  onChanged?: () => void;
+  compact?: boolean;
+  refreshKey?: number;
+}) {
+  const [catalog, setCatalog] = useState<TierCatalogItem[]>([]);
+  const [system, setSystem] = useState<SystemTelemetry | null>(null);
+  const [hardware, setHardware] = useState<HardwareProfileView | null>(null);
+  const [selectedTier, setSelectedTier] = useState<IntelligenceTierId>('MID');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [lastFailedModel, setLastFailedModel] = useState<string | null>(null);
+  const [progress, setProgress] = useState<any>(null);
+  const [error, setError] = useState<UserSafeError | null>(null);
+  const [notice, setNotice] = useState('');
+  const [remove, setRemove] = useState<TierCatalogItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const deletingRef = useRef(false);
+
+  const refresh = useCallback(async () => {
+    const [models, telemetry, hwProfile] = await Promise.all([
+      window.ghostbrain.getModelCatalog?.(),
+      window.ghostbrain.getSystemTelemetry(),
+      window.ghostbrain.getHardwareProfile?.().catch(() => null)
+    ]);
+    if (!models) throw new Error('Catalog unavailable');
+    setCatalog(models as TierCatalogItem[]);
+    setSystem(telemetry);
+    if (hwProfile) {
+      setHardware(hwProfile);
+      setSelectedTier(hwProfile.selectedTier || hwProfile.recommendedTier || 'MID');
+    } else {
+      const rec = (models as TierCatalogItem[]).find((m) => m.isRecommended);
+      if (rec?.intelligenceTier) setSelectedTier(rec.intelligenceTier);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void refresh().catch((err) => {
+      setLoading(false);
+      setError(toUserSafeError(err, 'model'));
+    });
+    const unsub = window.ghostbrain.onModelInstallProgress?.(setProgress);
+    return () => unsub?.();
+  }, [refresh, refreshKey]);
+
+  const perform = async (name: string, operation: () => Promise<any>) => {
+    setBusy(name);
+    setError(null);
+    setNotice('');
+    setProgress(null);
+    try {
+      const result = await operation();
+      if (result?.canceled) {
+        setNotice('Download paused. Progress has been saved — click Resume Download anytime.');
+        await refresh();
+        return;
+      }
+      if (result?.success === false) {
+        throw new Error(result?.error || 'Operation failed');
+      }
+      setLastFailedModel(null);
       await refresh();
       onChanged?.();
-      setNotice(result?.warning || 'Model status updated. Local runtime is active.');
+      setNotice(result?.warning || 'Model ready for local offline answers.');
+    } catch (err: any) {
+      if (name !== 'custom') setLastFailedModel(name);
+      setError(toUserSafeError(err, 'download model'));
+      await refresh().catch(() => {});
+    } finally {
+      setBusy('');
+      setProgress(null);
     }
-    catch(err: any){
-      setError(err?.message || 'Model setup did not complete. Check memory and system headroom, then retry.');
-      await refresh().catch(()=>{});
-    }
-    finally{setBusy('');setProgress(null);}
   };
-  const [isDeleting, setIsDeleting] = useState(false);
-  const visible=compact?catalog.filter(item=>item.isInstalled||item.isRecommended||item.hasPartial):catalog;
-  const isLoaded=(item: ModelCatalogItem)=>Boolean(system?.isModelOnline && (system?.activeModelName === item.name || system?.activeModelName === item.id));
 
-  return <div className="gb-model-setup">
-    <div className="gb-settings-card">
-      <div className="gb-row">
-        <h3>Local model status</h3>
-        <Badge tone={system?.isModelOnline?'success':'warning'}>
-          {loading?'Checking':system?.isModelOnline?`Ready (${system?.activeModelName || 'Loaded'})`:'Not ready'}
-        </Badge>
-      </div>
-      <p>{system?.isModelOnline?`Active model verified in memory: ${system?.activeModelName || 'Local LLM'}.`:'No loaded model has been verified. Stored weights alone do not establish readiness.'}</p>
-      <div className="gb-row">
-        <Button variant="secondary" disabled={!!busy||isDeleting} onClick={()=>{setError('');void refresh().catch(()=>setError('Model status could not be read. Try again.'))}}>Refresh model status</Button>
-        <Button variant="secondary" disabled={!!busy||isDeleting} onClick={()=>void perform('custom',async()=>{const selected=await window.ghostbrain.selectModelFile();return {success:true,cancelled:!selected}})}>Browse and load GGUF</Button>
-      </div>
-    </div>
-    {error&&<Alert title="Model setup needs attention" tone="error">{error}</Alert>}
-    {notice&&<p role="status">{notice}</p>}
-    {(busy||catalog.some(item=>item.isDownloading))&&<div className="gb-settings-card">{progress?<Progress label={progress.status==='verifying'?`Verifying SHA-256 checksum for ${progress.modelName}…`:progress.status==='activating'?`Activating ${progress.modelName} in memory…`:`Downloading ${progress.modelName}`} value={Number.isFinite(progress.percent)?progress.percent:undefined}/>:<p role="status">Waiting for model service status…</p>}{(progress?.modelName||catalog.find(item=>item.isDownloading)?.name)&&progress?.status!=='activating'&&<Button variant="secondary" onClick={()=>{const name=progress?.modelName||catalog.find(item=>item.isDownloading)?.name;void window.ghostbrain.cancelInstallModel?.(name).then(()=>{setNotice('Cancellation requested. Waiting for the model service.');void refresh()}).catch(()=>setError('Cancellation could not be requested. Try again.'))}}>Cancel download</Button>}</div>}
-    <div className="gb-model-catalog">
-      {visible.map(item=><article className="gb-settings-card" key={item.name} data-model-name={item.name}>
+  const handleSelectTier = (tier: IntelligenceTierId) => {
+    setSelectedTier(tier);
+    void window.ghostbrain.setSelectedTier?.(tier).catch(() => {});
+  };
+
+  const handleErrorAction = (err: UserSafeError) => {
+    setError(null);
+    if (err.code === 'MODEL_DOWNLOAD_DISK_SPACE' || err.code === 'MODEL_OUT_OF_MEMORY') {
+      const midModel = catalog.find((c) => c.intelligenceTier === 'MID') || catalog[0];
+      if (midModel) {
+        handleSelectTier('MID');
+        if (midModel.isInstalled) {
+          void perform(midModel.name, () => window.ghostbrain.activateModel!(midModel.name));
+        } else {
+          void perform(midModel.name, () => window.ghostbrain.installModel!(midModel.name));
+        }
+      }
+      return;
+    }
+    if (lastFailedModel) {
+      void perform(lastFailedModel, () => window.ghostbrain.installModel!(lastFailedModel));
+      return;
+    }
+    void refresh().catch((e) => setError(toUserSafeError(e, 'model')));
+  };
+
+  const isLoaded = (item: TierCatalogItem) =>
+    Boolean(system?.isModelOnline && (system?.activeModelName === item.name || system?.activeModelName === item.id));
+
+  const orderedCatalog = [...catalog].sort((a, b) => {
+    const orderA = a.intelligenceTier ? TIER_RANK[a.intelligenceTier] : 99;
+    const orderB = b.intelligenceTier ? TIER_RANK[b.intelligenceTier] : 99;
+    return orderA - orderB;
+  });
+
+  const recommendedTier: IntelligenceTierId = hardware?.recommendedTier || 'MID';
+  const isSelectedAboveRecommendation = TIER_RANK[selectedTier] > TIER_RANK[recommendedTier];
+  const gpuLabel = hardware
+    ? hardware.isCpuOnly
+      ? hardware.forceCpuOnly
+        ? 'CPU-only (forced)'
+        : 'CPU-only'
+      : `${hardware.gpu.devices[0] || 'Dedicated GPU'} (${Math.round(hardware.dedicatedVramMB / 1024)} GB VRAM)`
+    : null;
+
+  return (
+    <div className="gb-model-setup">
+      <div className="gb-settings-card">
         <div className="gb-row">
-          <h3>{item.name}</h3>
-          {isLoaded(item)?<Badge tone="success">Active in Memory</Badge>:item.isRecommended?<Badge>Catalog recommendation</Badge>:null}
+          <h3>Local model status</h3>
+          <Badge tone={system?.isModelOnline ? 'success' : 'warning'}>
+            {loading
+              ? 'Checking'
+              : system?.isModelOnline
+              ? `Ready (${system?.activeModelName || 'Loaded'})`
+              : 'Not ready'}
+          </Badge>
         </div>
-        <p>{item.sizeFormatted} download · {item.quant}</p>
-        <p>{isLoaded(item)?'Loaded into memory context and ready for local inference.':item.isInstalled?'Stored on this computer; click Activate to load into memory.':item.hasPartial?'Interrupted download found. Retry to resume.':'Not installed'}</p>
+        {hardware && (
+          <p className="gb-muted" style={{ marginTop: '0.25rem' }}>
+            Detected PC: {(hardware.totalRamMB / 1024).toFixed(1)} GB RAM (
+            {(hardware.availableRamMB / 1024).toFixed(1)} GB free, 2.0 GB reserved for Windows) ·{' '}
+            {hardware.cpuCores} CPU cores · {gpuLabel}
+          </p>
+        )}
+        <p>
+          {system?.isModelOnline
+            ? `Active model loaded in memory: ${system?.activeModelName || 'Local AI'}.`
+            : 'Choose Mid, High, or Max below. Fast local file search always works even without a downloaded model.'}
+        </p>
         <div className="gb-row">
-          {item.isInstalled ? (
+          <Button
+            variant="secondary"
+            disabled={!!busy || isDeleting}
+            onClick={() => {
+              setError(null);
+              void refresh().catch((err) => setError(toUserSafeError(err, 'model')));
+            }}
+          >
+            Refresh status
+          </Button>
+          {!compact && (
             <Button
-              variant={isLoaded(item)?'secondary':'primary'}
-              disabled={!!busy||isDeleting||isLoaded(item)}
-              onClick={()=>void perform(item.name, async()=>{
-                const res = await window.ghostbrain.activateModel!(item.name);
-                if (res?.success === false) throw new Error(res?.error || 'Failed to activate model');
-                return res;
-              })}
+              variant="secondary"
+              disabled={!!busy || isDeleting}
+              onClick={() =>
+                void perform('custom', async () => {
+                  const selected = await window.ghostbrain.selectModelFile();
+                  return { success: true, cancelled: !selected };
+                })
+              }
             >
-              {isLoaded(item)?'Active in Memory':'Activate (Load into Memory)'}
-            </Button>
-          ) : (
-            <Button
-              disabled={!!busy||isDeleting||!!item.isDownloading||!item.downloadUrl}
-              onClick={()=>void perform(item.name,()=>window.ghostbrain.installModel!(item.name))}
-            >
-              {item.hasPartial?'Resume download':'Install model'}
+              Browse local GGUF
             </Button>
           )}
-          {(item.isInstalled||item.hasPartial)&&<Button variant="secondary" disabled={!!busy||isDeleting||!!item.isDownloading} onClick={()=>setRemove(item)}>Remove model files</Button>}
         </div>
-      </article>)}
+      </div>
+
+      {hardware?.isBelowMinimumRam && (
+        <Alert title="Under 8 GB RAM detected" tone="warning">
+          This PC has less than 8 GB of total memory. Instant local file search will stay fast, while local AI
+          replies may be slower. The Mid model is the lightest option available.
+        </Alert>
+      )}
+
+      {!hardware?.isBelowMinimumRam && isSelectedAboveRecommendation && (
+        <Alert title="Above your PC’s recommended tier" tone="warning">
+          {TIER_TRADEOFF_TEXT[selectedTier]} You can still download and use it, or pick{' '}
+          {recommendedTier === 'MID' ? 'Mid' : 'High'} for smoother performance.
+        </Alert>
+      )}
+
+      {error && (
+        <UserErrorBanner error={error} onAction={handleErrorAction} onDismiss={() => setError(null)} />
+      )}
+      {notice && <p role="status">{notice}</p>}
+
+      {(busy || orderedCatalog.some((item) => item.isDownloading)) && (
+        <div className="gb-settings-card">
+          {progress ? (
+            <>
+              <Progress
+                label={
+                  progress.status === 'verifying'
+                    ? `Verifying ${progress.modelName}…`
+                    : progress.status === 'activating'
+                    ? `Activating ${progress.modelName} in memory…`
+                    : `Downloading ${progress.modelName}`
+                }
+                value={Number.isFinite(progress.percent) ? progress.percent : undefined}
+              />
+              {progress.status !== 'verifying' && progress.status !== 'activating' && (
+                <p className="gb-muted" style={{ margin: '0.35rem 0 0', fontSize: '0.82rem' }}>
+                  {progress.downloadedMB ?? 0} MB / {progress.totalMB ?? 0} MB
+                  {progress.speedMBps > 0 ? ` · ${progress.speedMBps} MB/s` : ''}
+                  {formatEta(progress.etaSeconds) ? ` · ${formatEta(progress.etaSeconds)}` : ''}
+                </p>
+              )}
+            </>
+          ) : (
+            <p role="status">Connecting to model server…</p>
+          )}
+          {(progress?.modelName || orderedCatalog.find((item) => item.isDownloading)?.name) &&
+            progress?.status !== 'activating' &&
+            progress?.status !== 'verifying' && (
+              <div style={{ marginTop: '0.6rem' }}>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    const name =
+                      progress?.modelName || orderedCatalog.find((item) => item.isDownloading)?.name;
+                    void window.ghostbrain
+                      .cancelInstallModel?.(name)
+                      .then(() => {
+                        setNotice('Download paused. Progress is saved — click Resume Download anytime.');
+                        void refresh();
+                      })
+                      .catch((err) => setError(toUserSafeError(err, 'model')));
+                  }}
+                >
+                  Pause download
+                </Button>
+              </div>
+            )}
+        </div>
+      )}
+
+      <div className="gb-model-catalog">
+        {orderedCatalog.map((item) => {
+          const itemTier: IntelligenceTierId = item.intelligenceTier || 'MID';
+          const isRec = itemTier === recommendedTier || Boolean(item.isRecommended);
+          const isSelected = selectedTier === itemTier;
+          const aboveRec = TIER_RANK[itemTier] > TIER_RANK[recommendedTier];
+
+          return (
+            <article
+              className="gb-settings-card"
+              key={item.name}
+              data-model-name={item.name}
+              data-tier={itemTier}
+              onClick={() => handleSelectTier(itemTier)}
+              style={{
+                cursor: 'pointer',
+                outline: isSelected ? '2px solid var(--gb-accent, #5e8c67)' : undefined,
+                outlineOffset: isSelected ? '1px' : undefined
+              }}
+            >
+              <div className="gb-row">
+                <h3>{item.displayName || item.name}</h3>
+                <div className="gb-row" style={{ gap: '0.4rem' }}>
+                  {isLoaded(item) && <Badge tone="success">Active</Badge>}
+                  {isRec && <Badge tone="success">Recommended for your PC</Badge>}
+                </div>
+              </div>
+              <p>
+                {item.sizeFormatted} download · {item.recommendedFor}
+              </p>
+              <p className="gb-muted">{item.description}</p>
+              {aboveRec && !isRec && (
+                <p style={{ fontSize: '0.8rem', opacity: 0.9, marginTop: '0.25rem' }}>
+                  Performance note: May use more memory or reply more slowly on your current hardware.
+                </p>
+              )}
+              <p>
+                {isLoaded(item)
+                  ? 'Loaded into memory and ready for local answers.'
+                  : item.isInstalled
+                  ? 'Downloaded on this PC. Click Activate to load it into memory.'
+                  : item.hasPartial
+                  ? `Paused at ${Math.round((item.partialSizeBytes || 0) / (1024 * 1024))} MB. Click Resume Download to continue.`
+                  : 'Not downloaded yet'}
+              </p>
+              <div className="gb-row" onClick={(e) => e.stopPropagation()}>
+                {item.isInstalled ? (
+                  <Button
+                    variant={isLoaded(item) ? 'secondary' : 'primary'}
+                    disabled={!!busy || isDeleting || isLoaded(item)}
+                    onClick={() => {
+                      handleSelectTier(itemTier);
+                      void perform(item.name, async () => {
+                        const res = await window.ghostbrain.activateModel!(item.name);
+                        if (res?.success === false) throw new Error(res?.error || 'Failed to activate model');
+                        return res;
+                      });
+                    }}
+                  >
+                    {isLoaded(item) ? 'Active in Memory' : 'Activate'}
+                  </Button>
+                ) : (
+                  <Button
+                    variant={isRec ? 'primary' : 'secondary'}
+                    disabled={!!busy || isDeleting || !!item.isDownloading || !item.downloadUrl}
+                    onClick={() => {
+                      handleSelectTier(itemTier);
+                      void perform(item.name, () => window.ghostbrain.installModel!(item.name));
+                    }}
+                  >
+                    {item.hasPartial ? 'Resume Download' : `Download ${item.tierLabel || ''}`.trim()}
+                  </Button>
+                )}
+                {(item.isInstalled || item.hasPartial) && (
+                  <Button
+                    variant="secondary"
+                    disabled={!!busy || isDeleting || !!item.isDownloading}
+                    onClick={() => setRemove(item)}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {!loading && !orderedCatalog.length && (
+        <p>No model choices are available right now. Refresh status to try again.</p>
+      )}
+
+      <Dialog
+        open={!!remove}
+        onClose={() => {
+          if (!busy && !isDeleting && !deletingRef.current) setRemove(null);
+        }}
+        title="Remove model files?"
+        description="This removes downloaded model weights and partial downloads. It does not remove your indexed folders or conversations."
+      >
+        <div className="gb-row">
+          <Button variant="secondary" disabled={!!busy || isDeleting} onClick={() => setRemove(null)}>
+            Keep model
+          </Button>
+          <Button
+            variant="danger"
+            disabled={!!busy || isDeleting}
+            onClick={() => {
+              if (remove && !busy && !isDeleting && !deletingRef.current) {
+                deletingRef.current = true;
+                setIsDeleting(true);
+                void perform(remove.name, async () => {
+                  try {
+                    const result = await window.ghostbrain.deleteModel!(remove.name);
+                    if (result?.success !== false) setRemove(null);
+                    return result;
+                  } finally {
+                    deletingRef.current = false;
+                    setIsDeleting(false);
+                  }
+                });
+              }
+            }}
+          >
+            {isDeleting ? 'Removing…' : 'Confirm remove'}
+          </Button>
+        </div>
+        {error && <UserErrorBanner error={error} onDismiss={() => setError(null)} />}
+      </Dialog>
     </div>
-    {!loading&&!visible.length&&<p>No model choices are available for this view. You can browse a custom GGUF or continue without generation.</p>}
-    <p className="gb-muted">Recommendations come from the existing catalog. Free disk space and download-size headroom are not verified by this bridge.</p>
-    <Dialog open={!!remove} onClose={()=>{if(!busy&&!isDeleting&&!deletingRef.current)setRemove(null)}} title="Remove model files?" description="This removes managed model weights and partial downloads. It does not remove your knowledge or conversations."><div className="gb-row"><Button variant="secondary" disabled={!!busy||isDeleting} onClick={()=>setRemove(null)}>Keep model</Button><Button variant="danger" disabled={!!busy||isDeleting} onClick={()=>{if(remove&&!busy&&!isDeleting&&!deletingRef.current){deletingRef.current=true;setIsDeleting(true);void perform(remove.name,async()=>{try{const result=await window.ghostbrain.deleteModel!(remove.name);if(result?.success!==false)setRemove(null);return result;}finally{deletingRef.current=false;setIsDeleting(false);}});}}}>{isDeleting?'Removing model…':'Confirm remove model'}</Button></div>{error&&<p role="alert">{error}</p>}</Dialog>
-  </div>;
+  );
 }

@@ -129,24 +129,37 @@ describe('GhostBrain Master RAG Foundation End-to-End Suite', () => {
   });
 
   it('verifies 3-tier hardware auto-switcher assignments', async () => {
-    // GPU_HIGH: Qwen2.5-3B-Instruct-Q4_K_M.gguf
-    const gpuHigh = await profileHardware({ forceGpu: true });
+    // GPU_HIGH (6 GB VRAM): Qwen3.5-4B-Q4_K_M.gguf (HIGH)
+    const gpuHigh = await profileHardware({
+      forceGpu: true,
+      forceVramMB: 6144,
+      forceTotalMemBytes: 16 * 1024 ** 3,
+      forceFreeMemBytes: 10 * 1024 ** 3
+    });
     expect(gpuHigh.tier).toBe('GPU_HIGH');
-    expect(gpuHigh.modelConfig.model).toBe('Qwen2.5-3B-Instruct-Q4_K_M.gguf');
+    expect(gpuHigh.recommendedTier).toBe('HIGH');
+    expect(gpuHigh.modelConfig.model).toBe('Qwen3.5-4B-Q4_K_M.gguf');
     expect(gpuHigh.modelConfig.gpuLayers).toBe('auto');
     expect(gpuHigh.modelConfig.ctxSize).toBe(4096);
-    expect(gpuHigh.modelConfig.topKChunks).toBe(5);
 
-    // CPU_LITE: Llama-3.2-1B-Instruct-Q4_K_M.gguf
-    const cpuLite = await profileHardware({ forceGpu: false, forceTotalMemBytes: 16 * 1024 ** 3, forceCpus: 8 });
-    expect(cpuLite.tier).toBe('CPU_LITE');
-    expect(cpuLite.modelConfig.model).toBe('Llama-3.2-1B-Instruct-Q4_K_M.gguf');
-    expect(cpuLite.modelConfig.gpuLayers).toBe(0);
-    expect(cpuLite.modelConfig.ctxSize).toBe(2048);
-    expect(cpuLite.modelConfig.topKChunks).toBe(2);
+    // CPU_LITE (8 GB CPU-only): Qwen3.5-2B-Q4_K_M.gguf (MID)
+    const cpuMid = await profileHardware({
+      forceGpu: false,
+      forceTotalMemBytes: 8 * 1024 ** 3,
+      forceFreeMemBytes: 5 * 1024 ** 3,
+      forceCpus: 8
+    });
+    expect(cpuMid.tier).toBe('CPU_LITE');
+    expect(cpuMid.recommendedTier).toBe('MID');
+    expect(cpuMid.modelConfig.model).toBe('Qwen3.5-2B-Q4_K_M.gguf');
+    expect(cpuMid.modelConfig.gpuLayers).toBe(0);
 
     // SEARCH_ONLY: 0-LLM Fallback when <8GB RAM
-    const searchOnly = await profileHardware({ forceGpu: false, forceTotalMemBytes: 4 * 1024 ** 3 });
+    const searchOnly = await profileHardware({
+      forceGpu: false,
+      forceTotalMemBytes: 4 * 1024 ** 3,
+      forceFreeMemBytes: 2 * 1024 ** 3
+    });
     expect(searchOnly.tier).toBe('SEARCH_ONLY');
     expect(searchOnly.modelConfig.model).toBeNull();
     expect(searchOnly.modelConfig.llmEnabled).toBe(false);

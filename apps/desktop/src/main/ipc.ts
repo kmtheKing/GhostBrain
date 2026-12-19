@@ -33,9 +33,52 @@ import {
   cancelDownload,
   deleteModel
 } from './workers/model-installer.js';
+import { logger } from './logger.js';
+import { AppOperationalError, isIpcResult, toUserSafeError, type IpcResult } from './errors.js';
+import { profileHardware, type IntelligenceTier } from './workers/hardware-profiler.js';
+
+export function wrapSafeIpcHandler<TArgs extends unknown[], TResult>(
+  channel: string,
+  contextHint: string,
+  fn: (event: Electron.IpcMainInvokeEvent, ...args: TArgs) => Promise<TResult> | TResult
+): (event: Electron.IpcMainInvokeEvent, ...args: TArgs) => Promise<IpcResult<TResult>> {
+  return async (event: Electron.IpcMainInvokeEvent, ...args: TArgs): Promise<IpcResult<TResult>> => {
+    try {
+      const result = await fn(event, ...args);
+      if (isIpcResult<TResult>(result)) {
+        if (!result.ok) {
+          logger.warn(`ipc:${channel}`, result.error.code);
+        }
+        return result;
+      }
+      if (
+        result &&
+        typeof result === 'object' &&
+        (result as Record<string, unknown>).success === false &&
+        !(result as Record<string, unknown>).canceled
+      ) {
+        const rawErr = (result as Record<string, unknown>).error ?? (result as Record<string, unknown>).reason ?? `${channel} failed`;
+        logger.error(`ipc:${channel}`, rawErr);
+        return { ok: false, error: toUserSafeError(rawErr, contextHint) };
+      }
+      return { ok: true, data: result };
+    } catch (err) {
+      logger.error(`ipc:${channel}`, err);
+      return { ok: false, error: toUserSafeError(err, contextHint) };
+    }
+  };
+}
 
 export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: FolderWatcherManager): void {
   const db = getDatabase();
+  const handleSafeIpc = <TArgs extends unknown[], TResult>(
+    channel: string,
+    contextHint: string,
+    fn: (event: Electron.IpcMainInvokeEvent, ...args: TArgs) => Promise<TResult> | TResult
+  ): void => {
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, wrapSafeIpcHandler(channel, contextHint, fn));
+  };
 
   const relay = RelayClient.getInstance();
   relay.setDatabase(db);
@@ -116,80 +159,73 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   // Continuous Chat Timeline Persistence Handlers
-  ipcMain.handle('chat:get-history', (_event, conversationId?: string) => {
-    try {
-      const convId = conversationId || 'default';
-      const rows = db.prepare(`
-        SELECT id, conversation_id, role, content, thoughts, tool_calls, citations, created_at as timestamp
-        FROM chat_messages
-        WHERE conversation_id = ? AND is_archived = 0
-        ORDER BY created_at ASC
-      `).all(convId) as any[];
+  handleSafeIpc('chat:get-history', 'chat', (_event, conversationId?: string) => {
+    const convId = conversationId || 'default';
+    const rows = db.prepare(`
+      SELECT id, conversation_id, role, content, thoughts, tool_calls, citations, created_at as timestamp
+      FROM chat_messages
+      WHERE conversation_id = ? AND is_archived = 0
+      ORDER BY created_at ASC
+    `).all(convId) as any[];
 
-      return rows.map((r) => ({
-        id: r.id,
-        conversationId: r.conversation_id,
-        role: r.role,
-        content: r.content,
-        thoughts: r.thoughts ? JSON.parse(r.thoughts) : undefined,
-        toolCalls: r.tool_calls ? JSON.parse(r.tool_calls) : undefined,
-        citations: r.citations ? JSON.parse(r.citations) : undefined,
-        timestamp: r.timestamp,
-        createdAt: r.timestamp
-      }));
-    } catch (err) {
-      console.error('[IPC] Failed to fetch chat history:', err);
-      return [];
-    }
+    return rows.map((r) => ({
+      id: r.id,
+      conversationId: r.conversation_id,
+      role: r.role,
+      content: r.content,
+      thoughts: r.thoughts ? JSON.parse(r.thoughts) : undefined,
+      toolCalls: r.tool_calls ? JSON.parse(r.tool_calls) : undefined,
+      citations: r.citations ? JSON.parse(r.citations) : undefined,
+      timestamp: r.timestamp,
+      createdAt: r.timestamp
+    }));
   });
 
-  ipcMain.handle('chat:save-message', (_event, msg: any) => {
-    try {
-      const convId = msg.conversationId || 'default';
-      const now = msg.timestamp || msg.createdAt || Date.now();
-      const stmt = db.prepare(`
-        INSERT INTO chat_messages (id, conversation_id, role, content, thoughts, tool_calls, citations, is_archived, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
-        ON CONFLICT(id) DO UPDATE SET
-          content = excluded.content,
-          thoughts = excluded.thoughts,
-          tool_calls = excluded.tool_calls,
-          citations = excluded.citations
-      `);
-      stmt.run(
-        msg.id,
-        convId,
-        msg.role,
-        msg.content,
-        msg.thoughts ? JSON.stringify(msg.thoughts) : null,
-        msg.toolCalls ? JSON.stringify(msg.toolCalls) : null,
-        msg.citations ? JSON.stringify(msg.citations) : null,
-        now
-      );
-      // Synchronize outbound to paired remote web clients
-      relay.broadcastMessageToPeers(msg);
-      return true;
-    } catch (err) {
-      console.error('[IPC] Failed to save chat message:', err);
-      return false;
-    }
+  handleSafeIpc('chat:save-message', 'chat', (_event, msg: any) => {
+    const convId = msg.conversationId || 'default';
+    const now = msg.timestamp || msg.createdAt || Date.now();
+    const stmt = db.prepare(`
+      INSERT INTO chat_messages (id, conversation_id, role, content, thoughts, tool_calls, citations, is_archived, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        content = excluded.content,
+        thoughts = excluded.thoughts,
+        tool_calls = excluded.tool_calls,
+        citations = excluded.citations
+    `);
+    stmt.run(
+      msg.id,
+      convId,
+      msg.role,
+      msg.content,
+      msg.thoughts ? JSON.stringify(msg.thoughts) : null,
+      msg.toolCalls ? JSON.stringify(msg.toolCalls) : null,
+      msg.citations ? JSON.stringify(msg.citations) : null,
+      now
+    );
+    relay.broadcastMessageToPeers(msg);
+    return true;
   });
 
-  ipcMain.handle('chat:clear-history', (_event, conversationId?: string) => {
-    try {
-      const convId = conversationId || 'default';
-      db.prepare('UPDATE chat_messages SET is_archived = 1 WHERE conversation_id = ? AND is_archived = 0').run(convId);
-      // Synchronize clear outbound to paired remote web clients
-      relay.broadcastClearToPeers();
-      return true;
-    } catch (err) {
-      console.error('[IPC] Failed to clear chat history:', err);
-      return false;
-    }
+  handleSafeIpc('chat:clear-history', 'chat', (_event, conversationId?: string) => {
+    const convId = conversationId || 'default';
+    db.prepare('UPDATE chat_messages SET is_archived = 1 WHERE conversation_id = ? AND is_archived = 0').run(convId);
+    relay.broadcastClearToPeers();
+    return true;
+  });
+
+  // Renderer Silent Error Reporting
+  handleSafeIpc('logger:renderer-error', 'renderer', (_event, payload: { scope?: string; message?: string; stack?: string; componentStack?: string }) => {
+    logger.error(
+      `renderer:${payload?.scope || 'ui'}`,
+      { message: payload?.message || 'Renderer error', stack: payload?.stack },
+      payload?.componentStack ? { componentStack: payload.componentStack } : undefined
+    );
+    return true;
   });
 
   // Folders
-  ipcMain.handle('folders:list', (): WatchedFolder[] => {
+  handleSafeIpc('folders:list', 'files', (): WatchedFolder[] => {
     try {
       const rows = db.prepare(`
         SELECT
@@ -225,7 +261,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  ipcMain.handle('folders:add', async (_event, customPath?: string): Promise<WatchedFolder | null> => {
+  handleSafeIpc('folders:add', 'files', async (_event, customPath?: string): Promise<WatchedFolder | null> => {
     let rawPath = customPath;
     if (!rawPath) {
       const res = await dialog.showOpenDialog({
@@ -304,7 +340,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  ipcMain.handle('folders:remove', async (_event, folderId: number): Promise<boolean> => {
+  handleSafeIpc('folders:remove', 'files', async (_event, folderId: number): Promise<boolean> => {
     const folder = db.prepare('SELECT id, abs_path FROM watched_folders WHERE id = ?').get(folderId) as { id: number; abs_path: string } | undefined;
     if (!folder) return false;
     await watcherManager.unwatchFolder(folderId);
@@ -327,7 +363,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     return true;
   });
 
-  ipcMain.handle('rag:reindex-folder', async (_event, folderPath: string) => {
+  handleSafeIpc('rag:reindex-folder', 'files', async (_event, folderPath: string) => {
     try {
       const normPath = fs.realpathSync.native(folderPath);
       const watched = db.prepare('SELECT id FROM watched_folders WHERE abs_path = ? AND is_enabled = 1').get(normPath);
@@ -349,7 +385,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   // Indexing
-  ipcMain.handle('index:status', (): IndexStatus => {
+  handleSafeIpc('index:status', 'files', (): IndexStatus => {
     try {
       const totalIndexed = db.prepare('SELECT COUNT(1) as count FROM documents WHERE status = \'indexed\'').get() as any;
       const totalPending = db.prepare('SELECT COUNT(1) as count FROM documents WHERE status IN (\'pending\', \'parsing\', \'embedding\')').get() as any;
@@ -367,7 +403,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  ipcMain.handle('index:pause', (_event, pause: boolean): boolean => {
+  handleSafeIpc('index:pause', 'files', (_event, pause: boolean): boolean => {
     watcherManager.setPaused(pause);
     broadcastIndexStatus();
     return true;
@@ -376,7 +412,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
 
   // Search and Chat (Delegated to Off-Main-Thread Worker)
-  ipcMain.handle('search:query', async (_event, payload: SearchQueryPayload): Promise<SearchHit[]> => {
+  handleSafeIpc('search:query', 'search', async (_event, payload: SearchQueryPayload): Promise<SearchHit[]> => {
     try {
       return await WorkerManager.getInstance().search(payload);
     } catch (err) {
@@ -385,7 +421,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  ipcMain.handle('rag:search', async (_event, payload: { query: string; limit?: number }): Promise<SearchHit[]> => {
+  handleSafeIpc('rag:search', 'search', async (_event, payload: { query: string; limit?: number }): Promise<SearchHit[]> => {
     try {
       return await WorkerManager.getInstance().search({ query: payload.query, limit: payload.limit || 5 });
     } catch (err) {
@@ -394,7 +430,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  ipcMain.handle('chat:ask', async (_event, payload: ChatAskPayload): Promise<ChatAskResponse> => {
+  handleSafeIpc('chat:ask', 'chat', async (_event, payload: ChatAskPayload): Promise<ChatAskResponse> => {
     try {
       return await WorkerManager.getInstance().streamChat(
         payload,
@@ -421,7 +457,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   // Master RAG Operations (Background Worker Delegated)
-  ipcMain.handle('rag:select-folder', async (): Promise<string | null> => {
+  handleSafeIpc('rag:select-folder', 'files', async (): Promise<string | null> => {
     try {
       const res = await dialog.showOpenDialog({
         title: 'Select Folder for GhostBrain RAG Indexing',
@@ -435,7 +471,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  ipcMain.handle('rag:index-folder', async (_event, folderPath: string): Promise<any> => {
+  handleSafeIpc('rag:index-folder', 'files', async (_event, folderPath: string): Promise<any> => {
     try {
       const targetPath = path.resolve(folderPath).replace(/[\/\\]+$/, '');
       assertCanAddWatchedFolder(db, targetPath);
@@ -470,16 +506,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  ipcMain.handle('rag:list-files', async (): Promise<any[]> => {
-    try {
-      return await WorkerManager.getInstance().listFiles();
-    } catch (err: any) {
-      console.error('[IPC] rag:list-files error:', err);
-      return [];
-    }
+  handleSafeIpc('rag:list-files', 'files', async (): Promise<any[]> => {
+    return await WorkerManager.getInstance().listFiles();
   });
 
-  ipcMain.handle('rag:read-file', async (_event, targetPath: string): Promise<any> => {
+  handleSafeIpc('rag:read-file', 'files', async (_event, targetPath: string): Promise<any> => {
     try {
       return await WorkerManager.getInstance().readFile(targetPath);
     } catch (err: any) {
@@ -488,7 +519,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  ipcMain.handle('rag:write-file', async (_event, targetPath: string, content: string): Promise<any> => {
+  handleSafeIpc('rag:write-file', 'files', async (_event, targetPath: string, content: string): Promise<any> => {
     try {
       return await WorkerManager.getInstance().writeFile(targetPath, content);
     } catch (err: any) {
@@ -498,21 +529,21 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   // Power Mode
-  ipcMain.handle('power:get', (): PowerMode => {
+  handleSafeIpc('power:get', 'system', (): PowerMode => {
     return getPowerMode();
   });
 
-  ipcMain.handle('power:set', (_event, mode: PowerMode): boolean => {
+  handleSafeIpc('power:set', 'system', (_event, mode: PowerMode): boolean => {
     setPowerMode(mode);
     return true;
   });
 
   // Licensing
-  ipcMain.handle('license:status', (): LicenseStatus => {
+  handleSafeIpc('license:status', 'license', (): LicenseStatus => {
     return getActiveLicenseStatus(db) as LicenseStatus;
   });
 
-  ipcMain.handle('license:activate', (_event, key: string): boolean => {
+  handleSafeIpc('license:activate', 'license', (_event, key: string): boolean => {
     const res = saveLicenseToken(key, db);
     if (!res.success) {
       throw new Error(res.error || 'Invalid or expired license key.');
@@ -523,7 +554,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     return true;
   });
 
-  ipcMain.handle('license:status:legacy_unused', (): LicenseStatus => {
+  handleSafeIpc('license:status:legacy_unused', 'license', (): LicenseStatus => {
     return {
       tier: 'PERSONAL',
       status: 'active',
@@ -533,7 +564,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   // Zero-Knowledge E2E Relay Tunnel Status
-  ipcMain.handle('relay:status', (): RelayStatus => {
+  handleSafeIpc('relay:status', 'relay', (): RelayStatus => {
     try {
       const client = RelayClient.getInstance();
       const status = client.getStatus();
@@ -581,7 +612,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   }
 
   // Device Pairing & RFC 8628 Sessions
-  ipcMain.handle('devices:generatePairing', (): PairingSessionInfo => {
+  handleSafeIpc('devices:generatePairing', 'relay', (): PairingSessionInfo => {
     const session = generatePairingCode(300);
     const identity = relay.getIdentity();
     db.prepare(`
@@ -600,7 +631,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     };
   });
 
-  ipcMain.handle('devices:list', (): PairedDeviceRecord[] => {
+  handleSafeIpc('devices:list', 'relay', (): PairedDeviceRecord[] => {
     try {
       const rows = db.prepare(`
         SELECT id, name, kind, fingerprint, connection as connectionType, ip, permissions, status, last_ping_at as lastPingAt, created_at as createdAt
@@ -627,7 +658,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  ipcMain.handle('devices:revoke', (_event, deviceId: string): boolean => {
+  handleSafeIpc('devices:revoke', 'relay', (_event, deviceId: string): boolean => {
     const device = db.prepare('SELECT fingerprint FROM paired_devices WHERE id = ?').get(deviceId) as { fingerprint: string } | undefined;
     if (!device) return false;
     db.prepare("UPDATE paired_devices SET status = 'revoked' WHERE id = ?").run(deviceId);
@@ -637,7 +668,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   // System Telemetry & Hardware Info
-  ipcMain.handle('system:telemetry', async (): Promise<SystemTelemetry> => {
+  handleSafeIpc('system:telemetry', 'system', async (): Promise<SystemTelemetry> => {
     const cpus = os.cpus();
     const cpuModel = cpus[0]?.model || 'Unknown CPU';
     const cpuCores = cpus.length;
@@ -682,7 +713,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   // 1-Click Activate Model Channel
-  ipcMain.handle('llm:activateModel', async (_, modelName: string): Promise<{ success: boolean; error?: string }> => {
+  handleSafeIpc('llm:activateModel', 'model', async (_, modelName: string): Promise<{ success: boolean; error?: string }> => {
     try {
       const modelsDir = getDefaultModelsDir();
       const catalog = getModelCatalog(modelsDir, 'CPU_LITE');
@@ -708,7 +739,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   // Native Model File Dialog
-  ipcMain.handle('dialog:selectModelFile', async (): Promise<string | null> => {
+  handleSafeIpc('dialog:selectModelFile', 'model', async (): Promise<string | null> => {
     const res = await dialog.showOpenDialog(mainWindow, {
       title: 'Select Local Model File (.gguf / .bin)',
       properties: ['openFile'],
@@ -744,185 +775,254 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
 
   // 1-Click Tier Engine Setup (Reflects Silent 3-Tier Auto-Switcher)
-  ipcMain.handle('llm:setupTier', async (_event, _tier: 'low' | 'balanced' | 'high'): Promise<{ success: boolean; model: string }> => {
+  handleSafeIpc('llm:setupTier', 'model', async (_event, _tier: 'low' | 'balanced' | 'high'): Promise<{ success: boolean; model: string }> => {
     const profile = WorkerManager.getInstance().getProfile();
     const modelTag = profile?.modelConfig?.model || `${profile?.tier || 'SEARCH_ONLY'} Tier (Zero-LLM Fast Search)`;
     return { success: true, model: modelTag };
   });
 
-  // Model Catalog & Management Channels
-  ipcMain.handle('llm:get-catalog', async () => {
+  // Hardware Profile, Recommended Tier & Force CPU-Only Persistence
+  const readSetting = <T>(key: string, fallback: T): T => {
     try {
-      const profile = WorkerManager.getInstance().getProfile();
-      const userData = app.getPath('userData');
-      const modelsDir = getDefaultModelsDir();
-      return getModelCatalog(modelsDir, profile?.tier || 'CPU_LITE');
-    } catch (err: any) {
-      console.error('[IPC] llm:get-catalog error:', err);
-      return [];
+      const row = db.prepare('SELECT value_json FROM settings WHERE key = ?').get(key) as { value_json?: string } | undefined;
+      if (row?.value_json) return JSON.parse(row.value_json) as T;
+    } catch {}
+    return fallback;
+  };
+  const writeSetting = (key: string, value: unknown): void => {
+    db.prepare('INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)').run(
+      key,
+      JSON.stringify(value),
+      Date.now()
+    );
+  };
+  const resolveModelsDirSafe = (): string => {
+    return process.env.GHOSTBRAIN_MODELS_DIR || path.join(app.getPath('userData'), 'models');
+  };
+  const computeFullHardwareProfile = async (forceCpuOverride?: boolean) => {
+    const persistedForceCpu = forceCpuOverride !== undefined ? forceCpuOverride : readSetting<boolean>('force_cpu_only', false);
+    const prof = await profileHardware({ forceCpuOnly: persistedForceCpu });
+    const persistedTier = readSetting<IntelligenceTier | null>('selected_intelligence_tier', null);
+    const selectedTier: IntelligenceTier =
+      persistedTier && ['MID', 'HIGH', 'MAX'].includes(persistedTier)
+        ? persistedTier
+        : prof.recommendedTier;
+    writeSetting('first_run_hardware_profile', {
+      ...prof,
+      selectedTier,
+      detectedAt: Date.now()
+    });
+    return { ...prof, selectedTier };
+  };
+
+  // Seed persisted Force CPU-Only preference on IPC boot
+  try {
+    const initialForceCpu = readSetting<boolean>('force_cpu_only', false);
+    process.env.GHOSTBRAIN_FORCE_CPU = initialForceCpu ? '1' : '0';
+  } catch {}
+
+  handleSafeIpc('hardware:get-profile', 'hardware', async () => {
+    return await computeFullHardwareProfile();
+  });
+
+  handleSafeIpc('hardware:set-force-cpu', 'hardware', async (_event, enabled: boolean) => {
+    const flag = Boolean(enabled);
+    writeSetting('force_cpu_only', flag);
+    process.env.GHOSTBRAIN_FORCE_CPU = flag ? '1' : '0';
+    try {
+      await WorkerManager.getInstance().init(db, { forceRestart: true, forceCpu: flag });
+    } catch (err) {
+      logger.warn('hardware:set-force-cpu-restart', err);
     }
+    return await computeFullHardwareProfile(flag);
+  });
+
+  handleSafeIpc('hardware:set-tier', 'hardware', async (_event, tier: IntelligenceTier) => {
+    const normalized: IntelligenceTier =
+      tier === 'MAX' ? 'MAX' : tier === 'HIGH' ? 'HIGH' : 'MID';
+    writeSetting('selected_intelligence_tier', normalized);
+    return await computeFullHardwareProfile();
+  });
+
+  // Model Catalog & Management Channels
+  handleSafeIpc('llm:get-catalog', 'model', async () => {
+    const hw = await computeFullHardwareProfile();
+    const modelsDir = resolveModelsDirSafe();
+    return getModelCatalog(modelsDir, hw.recommendedTier);
   });
 
   const handleInstallRecommended = async () => {
-    try {
-      const profile = WorkerManager.getInstance().getProfile();
-      const tier = profile?.tier || 'CPU_LITE';
-      const recommended = getRecommendedModelForTier(tier);
-      const targetModel = recommended || getRecommendedModelForTier('CPU_LITE');
-      if (!targetModel) {
-        return { success: false, error: 'No suitable model found for hardware profile' };
+    const hw = await computeFullHardwareProfile();
+    const targetModel = getRecommendedModelForTier(hw.recommendedTier) || getRecommendedModelForTier('MID');
+    if (!targetModel) {
+      throw new AppOperationalError('UNKNOWN_ERROR', 'No suitable model found for hardware profile');
+    }
+    const modelsDir = resolveModelsDirSafe();
+
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('llm:download-progress', {
+        status: 'starting',
+        modelName: targetModel.name,
+        percent: 0,
+        downloadedMB: 0,
+        totalMB: Math.round(targetModel.sizeBytes / (1024 * 1024)),
+        speedBps: 0,
+        speedMBps: 0,
+        etaSeconds: null,
+        bytesDownloaded: 0,
+        downloadedBytes: 0,
+        totalBytes: targetModel.sizeBytes
+      });
+    }
+
+    const downloadResult = await downloadModel(
+      targetModel.name,
+      (progress) => {
+        if (!mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('llm:download-progress', progress);
+        }
+      },
+      { modelsDir }
+    );
+
+    if (downloadResult.canceled) {
+      return { success: false, canceled: true, modelName: targetModel.name };
+    }
+
+    if (downloadResult.success && downloadResult.path) {
+      try {
+        writeSetting('custom_model_path', downloadResult.path);
+      } catch (e) {
+        logger.warn('ipc:save-model-path', e);
       }
-      const userData = app.getPath('userData');
-      const modelsDir = getDefaultModelsDir();
 
       if (!mainWindow.isDestroyed()) {
         mainWindow.webContents.send('llm:download-progress', {
-          status: 'starting',
+          status: 'activating',
           modelName: targetModel.name,
-          percent: 0,
-          downloadedMB: 0,
+          percent: 100,
+          downloadedMB: Math.round(targetModel.sizeBytes / (1024 * 1024)),
           totalMB: Math.round(targetModel.sizeBytes / (1024 * 1024)),
+          speedBps: 0,
           speedMBps: 0,
-          downloadedBytes: 0,
+          etaSeconds: 0,
+          bytesDownloaded: targetModel.sizeBytes,
+          downloadedBytes: targetModel.sizeBytes,
           totalBytes: targetModel.sizeBytes
         });
       }
 
-      const downloadResult = await downloadModel(
-        targetModel.name,
-        (progress) => {
-          if (!mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('llm:download-progress', progress);
-          }
-        },
-        { modelsDir }
-      );
-
-      if (downloadResult.success && downloadResult.path) {
-        try {
-          db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('custom_model_path', ?, ?)").run(
-            JSON.stringify(downloadResult.path),
-            Date.now()
-          );
-        } catch (e) {
-          console.warn('[IPC] Failed to save custom_model_path into settings:', e);
+      const loadRes = await WorkerManager.getInstance().hotLoadModel(downloadResult.path);
+      const profile = WorkerManager.getInstance().getProfile();
+      if (loadRes.success && profile) {
+        profile.modelConfig.llmEnabled = true;
+        profile.modelConfig.model = targetModel.name;
+        if (profile.tier === 'SEARCH_ONLY') {
+          profile.tier = hw.gpu.hasGpu ? 'GPU_HIGH' : 'CPU_LITE';
         }
-
-        const loadRes = await WorkerManager.getInstance().hotLoadModel(downloadResult.path);
-        if (!loadRes.success) throw new Error(loadRes.reason || 'Model downloaded, but local inference failed to load.');
-
-        if (profile) {
-          profile.modelConfig.llmEnabled = true;
-          profile.modelConfig.model = targetModel.name;
-          if (profile.tier === 'SEARCH_ONLY') {
-            profile.tier = tier === 'GPU_HIGH' ? 'GPU_HIGH' : 'CPU_LITE';
-          }
-        }
-
-        return {
-          success: true,
-          modelName: targetModel.name,
-          tier: profile?.tier || tier,
-          path: downloadResult.path
-        };
-      } else {
-        return {
-          success: false,
-          modelName: targetModel.name,
-          error: downloadResult.error || 'Download failed'
-        };
       }
-    } catch (err: any) {
-      console.error('[IPC] Model installation failed:', err);
+
       return {
-        success: false,
-        error: err.message
+        success: true,
+        modelName: targetModel.name,
+        tier: hw.recommendedTier,
+        path: downloadResult.path,
+        activated: Boolean(loadRes.success),
+        warning: loadRes.success
+          ? undefined
+          : 'Model downloaded and saved safely. Free up memory or switch to the Mid model to load it right now.'
       };
     }
+
+    throw new AppOperationalError('MODEL_DOWNLOAD_NETWORK', downloadResult.error || 'Download failed');
   };
 
-  ipcMain.handle('llm:install-recommended', handleInstallRecommended);
-  ipcMain.handle('llm:install-recommended-model', handleInstallRecommended);
+  handleSafeIpc('llm:install-recommended', 'download model', handleInstallRecommended);
+  handleSafeIpc('llm:install-recommended-model', 'download model', handleInstallRecommended);
 
-  ipcMain.handle('llm:install-model', async (_event, modelName: string) => {
-    try {
-      const userData = app.getPath('userData');
-      const modelsDir = getDefaultModelsDir();
-      const entry = MODEL_CATALOG[modelName];
-      if (!entry) throw new Error(`Unknown model: ${modelName}`);
-      const totalBytes = entry.sizeBytes;
+  handleSafeIpc('llm:install-model', 'download model', async (_event, modelName: string) => {
+    const modelsDir = resolveModelsDirSafe();
+    const entry = MODEL_CATALOG[modelName];
+    if (!entry) throw new AppOperationalError('UNKNOWN_ERROR', `Unknown model: ${modelName}`);
+    const totalBytes = entry.sizeBytes;
+
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('llm:download-progress', {
+        status: 'starting',
+        modelName,
+        percent: 0,
+        downloadedMB: 0,
+        totalMB: Math.round(totalBytes / (1024 * 1024)),
+        speedBps: 0,
+        speedMBps: 0,
+        etaSeconds: null,
+        bytesDownloaded: 0,
+        downloadedBytes: 0,
+        totalBytes
+      });
+    }
+
+    const res = await downloadModel(
+      modelName,
+      (progress) => {
+        if (!mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('llm:download-progress', progress);
+        }
+      },
+      { modelsDir }
+    );
+
+    if (res.canceled) {
+      return { success: false, canceled: true, modelName };
+    }
+
+    if (res.success && res.path) {
+      try {
+        writeSetting('custom_model_path', res.path);
+      } catch {}
 
       if (!mainWindow.isDestroyed()) {
         mainWindow.webContents.send('llm:download-progress', {
-          status: 'starting',
+          status: 'activating',
           modelName,
-          percent: 0,
-          downloadedMB: 0,
+          percent: 100,
+          downloadedMB: Math.round(totalBytes / (1024 * 1024)),
           totalMB: Math.round(totalBytes / (1024 * 1024)),
+          speedBps: 0,
           speedMBps: 0,
-          downloadedBytes: 0,
+          etaSeconds: 0,
+          bytesDownloaded: totalBytes,
+          downloadedBytes: totalBytes,
           totalBytes
         });
       }
 
-      const res = await downloadModel(
-        modelName,
-        (progress) => {
-          if (!mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('llm:download-progress', progress);
-          }
-        },
-        { modelsDir }
-      );
-
-      if (res.success && res.path) {
-        try {
-          db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('custom_model_path', ?, ?)").run(
-            JSON.stringify(res.path),
-            Date.now()
-          );
-        } catch {}
-
-        if (!mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('llm:download-progress', {
-            status: 'activating',
-            modelName,
-            percent: 100,
-            downloadedMB: Math.round(totalBytes / (1024 * 1024)),
-            totalMB: Math.round(totalBytes / (1024 * 1024)),
-            speedMBps: 0,
-            downloadedBytes: totalBytes,
-            totalBytes
-          });
-        }
-
-        const loadRes = await WorkerManager.getInstance().hotLoadModel(res.path);
-        const profile = WorkerManager.getInstance().getProfile();
-        if (loadRes.success && profile) {
-          profile.modelConfig.llmEnabled = true;
-          profile.modelConfig.model = modelName;
-        }
-
-        return {
-          success: true,
-          modelName,
-          path: res.path,
-          activated: Boolean(loadRes.success),
-          warning: loadRes.success ? undefined : (loadRes.reason || 'Model saved to disk; runtime activation deferred until memory headroom is available.')
-        };
+      const loadRes = await WorkerManager.getInstance().hotLoadModel(res.path);
+      const profile = WorkerManager.getInstance().getProfile();
+      if (loadRes.success && profile) {
+        profile.modelConfig.llmEnabled = true;
+        profile.modelConfig.model = modelName;
       }
-      return { success: false, modelName, error: res.error };
-    } catch (err: any) {
-      console.error('[IPC] llm:install-model failed:', err);
-      return { success: false, modelName, error: err.message };
+
+      return {
+        success: true,
+        modelName,
+        path: res.path,
+        activated: Boolean(loadRes.success),
+        warning: loadRes.success
+          ? undefined
+          : 'Model downloaded and saved safely. Free up memory or switch to the Mid model to load it right now.'
+      };
     }
+
+    throw new AppOperationalError('MODEL_DOWNLOAD_NETWORK', res.error || 'Download failed');
   });
 
-  ipcMain.handle('llm:cancel-install', async (_event, modelName: string) => {
+  handleSafeIpc('llm:cancel-install', 'download model', async (_event, modelName: string) => {
     return cancelDownload(modelName);
   });
 
-  ipcMain.handle('llm:unload-model', async () => {
+  handleSafeIpc('llm:unload-model', 'model', async () => {
     try {
       console.log('[IPC] Hot-unloading loaded model weights...');
       const ok = await WorkerManager.getInstance().unloadModel(false);
@@ -934,7 +1034,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   const inFlightDeletes = new Set<string>();
-  ipcMain.handle('llm:delete-model', async (_event, modelName: string) => {
+  handleSafeIpc('llm:delete-model', 'model', async (_event, modelName: string) => {
     if (inFlightDeletes.has(modelName)) {
       return { success: true, modelName, freedBytes: 0 };
     }
@@ -977,8 +1077,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  ipcMain.removeHandler('system:reset-data');
-  ipcMain.handle('system:reset-data', async () => {
+  handleSafeIpc('system:reset-data', 'system', async () => {
     try {
       await watcherManager.stopAll();
       db.prepare('DELETE FROM chat_messages').run();

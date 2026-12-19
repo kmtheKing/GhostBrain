@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { IconButton, Button, EmptyState, Badge } from '../../../../../web/src/ui';
 import { sourceName } from './MessageContent';
+import { toUserSafeError } from '../errors';
 import type { WorkspaceFileItem } from '@ghostbrain/shared-types';
 
 export interface SourcePreview {
@@ -242,7 +243,7 @@ export function ContextPanel({
       setSaveStatus('Saved natively & synced to AI');
       setTimeout(() => setSaveStatus(''), 3500);
     } catch (err: any) {
-      setSaveStatus(`Save failed: ${err.message || 'Error'}`);
+      setSaveStatus(toUserSafeError(err, 'files').userMessage);
     } finally {
       setIsSaving(false);
     }

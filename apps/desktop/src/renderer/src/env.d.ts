@@ -1,8 +1,49 @@
 /// <reference types="vite/client" />
 import type { GhostBrainApi } from '@ghostbrain/shared-types';
+import type { IpcResult } from './errors';
+
+export type IntelligenceTierId = 'MID' | 'HIGH' | 'MAX';
+
+export interface HardwareProfileView {
+  recommendedTier: IntelligenceTierId;
+  selectedTier: IntelligenceTierId;
+  tier: 'GPU_HIGH' | 'CPU_LITE' | 'SEARCH_ONLY';
+  totalRamMB: number;
+  availableRamMB: number;
+  osHeadroomReserveMB: number;
+  usableRamAfterReserveMB: number;
+  totalMemGB: number;
+  cpuCores: number;
+  cpuModel: string;
+  dedicatedVramMB: number;
+  isCpuOnly: boolean;
+  forceCpuOnly: boolean;
+  isBelowMinimumRam: boolean;
+  gpu: {
+    hasGpu: boolean;
+    isCpuOnly: boolean;
+    backend: string;
+    dedicatedVramMB: number;
+    devices: string[];
+    forceCpuOnly?: boolean;
+  };
+}
+
+export interface ExtendedGhostBrainApi extends GhostBrainApi {
+  invokeSafe?: <T = unknown>(channel: string, ...args: unknown[]) => Promise<IpcResult<T>>;
+  reportRendererError?: (payload: {
+    scope: string;
+    message: string;
+    stack?: string;
+    componentStack?: string;
+  }) => Promise<IpcResult<boolean>>;
+  getHardwareProfile?: () => Promise<HardwareProfileView>;
+  setForceCpuOnly?: (enabled: boolean) => Promise<HardwareProfileView>;
+  setSelectedTier?: (tier: IntelligenceTierId) => Promise<HardwareProfileView>;
+}
 
 declare global {
   interface Window {
-    ghostbrain: GhostBrainApi;
+    ghostbrain: ExtendedGhostBrainApi;
   }
 }

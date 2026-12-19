@@ -15,6 +15,9 @@ import { StatusBar } from './components/StatusBar';
 import { SettingsModal, type ThemePreference, type SettingsSection } from './components/SettingsModal';
 import { AddDirectoryModal } from './components/AddDirectoryModal';
 import { Onboarding, shouldShowOnboarding } from './components/Onboarding';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { UserErrorBanner } from './components/UserErrorBanner';
+import { toUserSafeError, type UserSafeError } from './errors';
 
 export function App() {
   const [destination,setDestination]=useState<Destination>('assistant');
@@ -43,6 +46,7 @@ export function App() {
   const [isAddDirOpen, setIsAddDirOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [appError, setAppError] = useState<UserSafeError | null>(null);
 
   useEffect(() => {
     const refreshRelay = async () => {
@@ -296,7 +300,9 @@ export function App() {
         }
       } catch (err) {
         console.error('Failed to add folder via IPC:', err);
-        if ((err as any)?.message?.includes('Free Starter tier is limited to 1 watched folder')) {
+        const safe = toUserSafeError(err, 'files');
+        setAppError(safe);
+        if (safe.code === 'LICENSE_INVALID') {
           setSettingsTab('license');
           setIsSettingsOpen(true);
         }
@@ -350,7 +356,34 @@ export function App() {
         </div>
       )}
 
-      {!window.ghostbrain && <div role="alert" className="px-4 py-2 bg-red-950 text-red-200">Desktop engine connection unavailable. Restart GhostBrain to restore file access, search and settings.</div>}
+      {!window.ghostbrain && (
+        <UserErrorBanner
+          error={{
+            code: 'UNKNOWN_ERROR',
+            userMessage: 'GhostBrain needs to restart to reconnect to its local engine. Your files and conversations are safe.',
+            actionLabel: 'Reload View',
+            retryable: true
+          }}
+          onAction={() => window.location.reload()}
+        />
+      )}
+      {appError && (
+        <div style={{ padding: '0 1rem' }}>
+          <UserErrorBanner
+            error={appError}
+            onAction={(err) => {
+              setAppError(null);
+              if (err.code === 'LICENSE_INVALID') {
+                setSettingsTab('license');
+                setIsSettingsOpen(true);
+              } else {
+                setDestination('knowledge');
+              }
+            }}
+            onDismiss={() => setAppError(null)}
+          />
+        </div>
+      )}
       {/* Top TitleBar spanning full width */}
       <TitleBar
         theme={theme}
@@ -388,10 +421,10 @@ export function App() {
         <NavigationSidebar collapsed={sidebarCollapsed} onToggle={()=>setSidebarCollapsed(value=>!value)} active={isSettingsOpen?'settings':destination} onNavigate={id=>{if(id==='settings'){setSettingsTab('general');setIsSettingsOpen(true)}else{setDestination(id)}}}/>
         <div className="gb-workspace">
           {destination!=='assistant'&&<header className="gb-workspace-toolbar"><h1>{({assistant:'Assistant',knowledge:'My Knowledge',activity:'Recent Activity',devices:'Connected Devices',settings:'Settings'})[destination]}</h1></header>}
-          <div className="gb-route" hidden={destination!=='assistant'}><MainSearchArea indexedChunks={totalChunks} contextToggle={<IconButton label={contextOpen?'Hide context panel':'Show context panel'} variant="ghost" aria-expanded={contextOpen} aria-controls="context-panel" onClick={()=>{if(contextOpen)closeContext();else{sourceTrigger.current=document.activeElement as HTMLElement;setContextOpen(true)}}}><PanelRight size={18}/></IconButton>} onAddFolder={()=>{void window.ghostbrain?.addFolder().then(()=>reloadFolders()).catch(()=>showToast('Could not add the folder. Try again from My Knowledge.'))}} onOpenSettings={handleInstallModelFromSidebar} onCitationClick={openSource}/></div>
-          <div className="gb-route" hidden={destination!=='knowledge'}><KnowledgeManagement directories={directories} onAddDirectory={async path => { await handleAddDirectory(path); }} onRemoveFolder={async (id, path) => { await handleRemoveFolder(id, path); }} onReindexFolder={async path => { await handleReindexFolder(path); }} onOpenFile={path => void openSource(path)} /></div>
-          <div className="gb-route" hidden={destination!=='activity'}><RecentActivity active={destination==='activity'} onOpenMessage={id=>{setDestination('assistant');requestAnimationFrame(()=>{const item=Array.from(document.querySelectorAll<HTMLElement>('[data-purpose]')).find(el=>el.dataset.purpose==='message-bubble-'+id);if(item){item.tabIndex=-1;item.focus();item.scrollIntoView({block:'center'})}else showToast('Open the Assistant to view your saved timeline.')})}}/></div>
-          <div className="gb-route" hidden={destination!=='devices'}><ConnectedDevices active={destination==='devices'} relayConnected={relayConnected}/></div>
+          <div className="gb-route" hidden={destination!=='assistant'}><ErrorBoundary scope="assistant"><MainSearchArea indexedChunks={totalChunks} contextToggle={<IconButton label={contextOpen?'Hide context panel':'Show context panel'} variant="ghost" aria-expanded={contextOpen} aria-controls="context-panel" onClick={()=>{if(contextOpen)closeContext();else{sourceTrigger.current=document.activeElement as HTMLElement;setContextOpen(true)}}}><PanelRight size={18}/></IconButton>} onAddFolder={()=>{void window.ghostbrain?.addFolder().then(()=>reloadFolders()).catch((err)=>setAppError(toUserSafeError(err,'files')))}} onOpenSettings={handleInstallModelFromSidebar} onCitationClick={openSource}/></ErrorBoundary></div>
+          <div className="gb-route" hidden={destination!=='knowledge'}><ErrorBoundary scope="knowledge"><KnowledgeManagement directories={directories} onAddDirectory={async path => { await handleAddDirectory(path); }} onRemoveFolder={async (id, path) => { await handleRemoveFolder(id, path); }} onReindexFolder={async path => { await handleReindexFolder(path); }} onOpenFile={path => void openSource(path)} /></ErrorBoundary></div>
+          <div className="gb-route" hidden={destination!=='activity'}><ErrorBoundary scope="activity"><RecentActivity active={destination==='activity'} onOpenMessage={id=>{setDestination('assistant');requestAnimationFrame(()=>{const item=Array.from(document.querySelectorAll<HTMLElement>('[data-purpose]')).find(el=>el.dataset.purpose==='message-bubble-'+id);if(item){item.tabIndex=-1;item.focus();item.scrollIntoView({block:'center'})}else showToast('Open the Assistant to view your saved timeline.')})}}/></ErrorBoundary></div>
+          <div className="gb-route" hidden={destination!=='devices'}><ErrorBoundary scope="devices"><ConnectedDevices active={destination==='devices'} relayConnected={relayConnected}/></ErrorBoundary></div>
         </div>
         {contextOpen&&destination==='assistant'&&!isSettingsOpen&&<ContextPanel source={sourcePreview} onClose={closeContext} onSelectFile={path=>void openSource(path)}/>}
       </div>

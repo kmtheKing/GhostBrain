@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Folder, X } from 'lucide-react';
 import type { WatchedDirectory } from '../types';
+import { UserErrorBanner } from './UserErrorBanner';
+import { toUserSafeError, type UserSafeError } from '../errors';
 
 interface AddDirectoryModalProps {
   isOpen: boolean;
@@ -10,7 +12,7 @@ interface AddDirectoryModalProps {
 
 export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, onClose, onAdd }) => {
   const [path, setPath] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<UserSafeError | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [engine, setEngine] = useState('256-dim BLOB + FTS5 RRF');
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -31,7 +33,7 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
       }
     }
 
-    setError('Desktop directory picker unavailable. Enter an absolute local path or restart GhostBrain.');
+    setError(toUserSafeError('EACCES', 'files'));
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -49,7 +51,7 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
     e.preventDefault();
     if (!path.trim()) return;
 
-    setError(''); setIsSubmitting(true);
+    setError(null); setIsSubmitting(true);
     try {
     await onAdd({
       path: path.trim(),
@@ -58,7 +60,7 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
       engine,
     });
     onClose();
-    } catch (err: any) { setError(err.message || String(err)); } finally { setIsSubmitting(false); }
+    } catch (err: any) { setError(toUserSafeError(err, 'files')); } finally { setIsSubmitting(false); }
   };
 
   return (
@@ -84,7 +86,7 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
-          {error && <p role="alert" className="text-red-500 break-words">{error}</p>}
+          {error && <UserErrorBanner error={error} onDismiss={() => setError(null)} />}
           <input
             type="file"
             ref={fileInputRef}

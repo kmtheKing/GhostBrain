@@ -4,6 +4,8 @@ import {Brand,Button,Badge,Dialog} from '../../../../../web/src/ui';
 import {Composer} from './Composer';
 import {ModelSetupBanner} from './ModelSetupBanner';
 import {MessageContent,readableMessage,isSearchResponse,sourceName} from './MessageContent';
+import {UserErrorBanner} from './UserErrorBanner';
+import {toUserSafeError,type UserSafeError} from '../errors';
 import './assistant.css';
 import type { ChatTokenPayload, ChatDonePayload } from '@ghostbrain/shared-types';
 
@@ -26,7 +28,7 @@ interface ChatMessage {
   sourceDocs?: string[];
   chunks?: RetrievedChunk[];
   inferenceTime?: string;
-  error?: string;
+  error?: UserSafeError;
 }
 
 interface MainSearchAreaProps {
@@ -290,7 +292,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick,
               ? {
                   ...msg,
                   text: accumulatedText,
-                  error: err instanceof Error ? err.message : String(err)
+                  error: toUserSafeError(err, 'chat')
                 }
               : msg
           )
@@ -301,7 +303,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick,
       }
     } else {
       setMessages(prev => prev.map(msg => msg.id === assistantMsgId
-        ? { ...msg, error: 'Desktop engine connection unavailable. Restart GhostBrain to restore the IPC bridge.' }
+        ? { ...msg, error: toUserSafeError('unavailable', 'chat') }
         : msg));
       setIsRunning(false);
     }
@@ -321,7 +323,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick,
           messages.map((msg,index)=><article key={msg.id} className={`gb-message gb-message-${msg.sender}`} data-purpose={`message-bubble-${msg.id}`}>
             {msg.sender==='user'?<div className="gb-user-message">{msg.text}</div>:<div className="gb-response-card"><header><strong>{isSearchResponse(msg.text)?'Search results':'GhostBrain'}</strong><Button variant="ghost" disabled={!msg.text} onClick={()=>handleCopy(msg.id,readableMessage(msg.text,msg.sourceDocs))}>{copiedId===msg.id?<Check size={14}/>:<Copy size={14}/>} {copiedId===msg.id?'Copied':'Copy'}</Button></header>
               {isSearchResponse(msg.text)&&<p className="gb-search-disclosure">Retrieved excerpts · not an AI-generated answer</p>}
-              {msg.error&&<div className="gb-message-error" role="alert"><strong>Couldn’t complete this request.</strong><p>Check your local model and knowledge sources, then try again.</p><Button variant="secondary" disabled={isRunning} onClick={()=>{const question=messages.slice(0,index).reverse().find(item=>item.sender==='user');if(question)void handleRunPrompt(question.text)}}>Retry question</Button></div>}
+              {msg.error&&<UserErrorBanner error={msg.error} onAction={()=>{const question=messages.slice(0,index).reverse().find(item=>item.sender==='user');if(msg.error?.code==='MODEL_OUT_OF_MEMORY'){handleOpenSettingsTab();}else if(question){void handleRunPrompt(question.text);}}}/>}
               {msg.text?<MessageContent text={msg.text} paths={msg.sourceDocs}/>:!msg.error&&<p role="status" className="gb-muted">Working on your request…</p>}
               {!!msg.sourceDocs?.filter(Boolean).length&&<div className="gb-citations" aria-label="Sources">{msg.sourceDocs.filter(Boolean).map((doc,idx)=><Button key={`${doc}-${idx}`} variant="secondary" onClick={()=>onCitationClick?.(doc)}>[S{idx+1}] {sourceName(doc)}</Button>)}</div>}
               {(msg.chunks?.length||msg.inferenceTime)?<details className="gb-retrieval-details"><summary>Retrieval details</summary>{msg.inferenceTime&&<p>{msg.inferenceTime}</p>}{msg.chunks?.map((chunk,i)=><p key={i}>{chunk.filename} · {chunk.scoreMetric}</p>)}</details>:null}
