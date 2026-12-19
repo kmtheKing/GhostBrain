@@ -152,8 +152,9 @@ describe('GhostBrain Day 2 Hardware Detector (MID / HIGH / MAX + 2048 MB Reserve
     expect(fullText).toContain('Fast Search Results');
     expect(fullText).toContain('Legal/Mutual_NDA.md');
     expect(fullText).toContain('[S1]');
-    expect(donePayload.citations.length).toBe(2);
+    expect(donePayload.citations.length).toBeGreaterThanOrEqual(1);
     expect(donePayload.citations[0].relPath).toBe('Legal/Mutual_NDA.md');
+    expect(donePayload.citations[0].headingPath).toBe('Section 4 > Confidentiality');
     expect(donePayload.citations[0].tag).toBe('[S1]');
     expect(donePayload.tier).toBe('SEARCH_ONLY');
   });

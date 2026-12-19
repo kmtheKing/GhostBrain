@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
 import { computeBlake3Hex, computeFileBlake3 } from '@ghostbrain/core';
+import { structureAwareChunkMarkdown } from '../rag/chunker.js';
 
 /**
  * Hybrid SQLite Engine (db/vector-store.js)
@@ -80,6 +81,9 @@ export class VectorStore {
         chunk_id INTEGER PRIMARY KEY AUTOINCREMENT,
         doc_path TEXT NOT NULL,
         heading_path TEXT,
+        file_name TEXT,
+        section_or_page TEXT,
+        ordinal INTEGER DEFAULT 0,
         text TEXT NOT NULL,
         embedding BLOB NOT NULL,
         dim INTEGER NOT NULL DEFAULT 256,
@@ -138,6 +142,11 @@ export class VectorStore {
     const existingChunks = new Set(this.db.pragma('table_info(chunks)').map(column => column.name));
     for (const [name, definition] of Object.entries(chunkColumns)) {
       if (!existingChunks.has(name)) this.db.exec(`ALTER TABLE chunks ADD COLUMN ${name} ${definition}`);
+    }
+    const vecColumns = { file_name: 'TEXT', section_or_page: 'TEXT', ordinal: 'INTEGER DEFAULT 0' };
+    const existingVec = new Set(this.db.pragma('table_info(vector_embeddings)').map(column => column.name));
+    for (const [name, definition] of Object.entries(vecColumns)) {
+      if (!existingVec.has(name)) this.db.exec(`ALTER TABLE vector_embeddings ADD COLUMN ${name} ${definition}`);
     }
 
     this.purgeIgnoredPaths();
@@ -217,28 +226,58 @@ export class VectorStore {
   }
 
   /**
-   * Deterministic 256-dimensional hash projection
+   * Position-invariant 256-dim signed FNV-1a feature hashing vector (L2-normalized).
+   * Identical sentences at different document offsets map to identical vectors.
    */
   generate256Embedding(text) {
     const dim = 256;
     const vec = new Float32Array(dim);
-    const normalized = text.toLowerCase().trim();
+    const normalized = String(text || '')
+      .toLowerCase()
+      .replace(/[^\w\s-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
-    for (let i = 0; i < normalized.length; i++) {
-      const code = normalized.charCodeAt(i);
-      const slot = (code * 31 + i * 17) % dim;
-      vec[slot] += Math.sin(code + i);
+    if (!normalized) return Buffer.from(vec.buffer);
+
+    const addFeature = (feature, weight) => {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < feature.length; i++) {
+        h ^= feature.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      const slot = (h >>> 1) & (dim - 1);
+      const sign = (h & 1) === 0 ? 1 : -1;
+      vec[slot] += sign * weight;
+    };
+
+    const words = normalized
+      .split(' ')
+      .filter((w) => w.length >= 2 && !STOPWORDS.has(w));
+
+    const terms = words.length > 0 ? words : normalized.split(' ').filter(Boolean);
+
+    // Unigrams (2.0), stems (1.4), bigrams (2.4)
+    for (let i = 0; i < terms.length; i++) {
+      const w = terms[i];
+      addFeature(`u:${w}`, 2.0);
+      if (w.length >= 5) {
+        addFeature(`s:${w.slice(0, 5)}`, 1.4);
+      }
+      if (i + 1 < terms.length) {
+        addFeature(`b:${w}_${terms[i + 1]}`, 2.4);
+      }
     }
 
-    const words = normalized.split(/\s+/);
-    words.forEach((w, idx) => {
-      let hash = 0;
-      for (let j = 0; j < w.length; j++) {
-        hash = (hash * 33 + w.charCodeAt(j)) >>> 0;
+    // Position-invariant character 4-grams (0.65) capped for speed on long chunks
+    const compact = terms.slice(0, 120).join(' ');
+    const maxNgrams = Math.min(compact.length - 4, 480);
+    for (let i = 0; i <= maxNgrams; i++) {
+      const gram = compact.slice(i, i + 4);
+      if (gram.trim().length >= 3) {
+        addFeature(`g:${gram}`, 0.65);
       }
-      const slot = (hash + idx) % dim;
-      vec[slot] += Math.cos(hash) * 1.5;
-    });
+    }
 
     let norm = 0;
     for (let i = 0; i < dim; i++) {
@@ -264,35 +303,18 @@ export class VectorStore {
     return dot;
   }
 
-  chunkMarkdown(markdown, maxTokens = 256) {
-    const chunks = [];
-    const sections = markdown.split(/\n(?=#+\s)/);
-
-    for (const sec of sections) {
-      const headingMatch = sec.match(/^(#+\s+[^\n]+)/);
-      const heading = headingMatch ? headingMatch[1].trim() : '';
-      const text = sec.trim();
-
-      if (!text) continue;
-
-      if (text.length <= maxTokens * 4) {
-        chunks.push({ heading, text });
-      } else {
-        const paragraphs = text.split(/\n\n+/);
-        let cur = '';
-        for (const p of paragraphs) {
-          if ((cur + '\n\n' + p).length <= maxTokens * 4) {
-            cur = cur ? cur + '\n\n' + p : p;
-          } else {
-            if (cur) chunks.push({ heading, text: cur });
-            cur = p;
-          }
-        }
-        if (cur) chunks.push({ heading, text: cur });
-      }
-    }
-
-    return chunks.length > 0 ? chunks : [{ heading: '', text: markdown.slice(0, 1000) }];
+  chunkMarkdown(markdown, maxTokens = 520, options = {}) {
+    const targetChars = options.targetChars ?? Math.min(2050, Math.max(800, maxTokens * 4));
+    const maxChars = options.maxChars ?? Math.max(targetChars + 350, 2400);
+    const overlapChars = options.overlapChars ?? Math.round(targetChars * 0.15);
+    const chunks = structureAwareChunkMarkdown(markdown, {
+      targetChars,
+      maxChars,
+      overlapChars,
+      filePath: options.filePath || '',
+      fileName: options.fileName || ''
+    });
+    return chunks.length > 0 ? chunks : [{ heading: '', sectionOrPage: '', fileName: options.fileName || '', filePath: options.filePath || '', text: String(markdown || '').slice(0, 2000), tokenCount: 0, ordinal: 0 }];
   }
 
   canSkipByMtime(filePath) {
@@ -370,6 +392,7 @@ export class VectorStore {
       }
     };
 
+    const fileName = path.basename(filePath);
     const hashMatch = this.db.prepare('SELECT id, path FROM documents WHERE hash = ? AND path != ? AND EXISTS (SELECT 1 FROM vector_embeddings WHERE doc_path = documents.path) LIMIT 1').get(hash, filePath);
     if (hashMatch) {
       const tx = this.db.transaction(() => {
@@ -378,20 +401,20 @@ export class VectorStore {
         this.db.prepare('DELETE FROM fts_chunks WHERE doc_path = ?').run(filePath);
 
         const docInfo = insertDocument();
-        insertChunkRows(Number(docInfo.lastInsertRowid), this.chunkMarkdown(markdown));
+        insertChunkRows(Number(docInfo.lastInsertRowid), this.chunkMarkdown(markdown, 520, { filePath, fileName }));
 
-        const existingVectors = this.db.prepare('SELECT heading_path, text, embedding FROM vector_embeddings WHERE doc_path = ?').all(hashMatch.path);
+        const existingVectors = this.db.prepare('SELECT heading_path, section_or_page, ordinal, text, embedding FROM vector_embeddings WHERE doc_path = ?').all(hashMatch.path);
         const insertVec = this.db.prepare(`
-          INSERT INTO vector_embeddings (doc_path, heading_path, text, embedding, dim, created_at)
-          VALUES (?, ?, ?, ?, 256, ?)
+          INSERT INTO vector_embeddings (doc_path, heading_path, file_name, section_or_page, ordinal, text, embedding, dim, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 256, ?)
         `);
         const insertFts = this.db.prepare(`
           INSERT INTO fts_chunks (chunk_id, doc_path, heading_path, text)
           VALUES (?, ?, ?, ?)
         `);
 
-        for (const v of existingVectors) {
-          const info = insertVec.run(filePath, v.heading_path, v.text, v.embedding, Date.now());
+        for (const [idx, v] of existingVectors.entries()) {
+          const info = insertVec.run(filePath, v.heading_path, fileName, v.section_or_page || v.heading_path || '', v.ordinal ?? idx, v.text, v.embedding, Date.now());
           const chunkId = Number(info.lastInsertRowid);
           insertFts.run(chunkId, filePath, v.heading_path, v.text);
         }
@@ -408,19 +431,23 @@ export class VectorStore {
       const docInfo = insertDocument();
       const docId = Number(docInfo.lastInsertRowid);
 
-      const chunks = this.chunkMarkdown(markdown);
+      const chunks = this.chunkMarkdown(markdown, 520, { filePath, fileName });
       const insertVec = this.db.prepare(`
-        INSERT INTO vector_embeddings (doc_path, heading_path, text, embedding, dim, created_at)
-        VALUES (?, ?, ?, ?, 256, ?)
+        INSERT INTO vector_embeddings (doc_path, heading_path, file_name, section_or_page, ordinal, text, embedding, dim, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 256, ?)
       `);
       const insertFts = this.db.prepare(`
         INSERT INTO fts_chunks (chunk_id, doc_path, heading_path, text)
         VALUES (?, ?, ?, ?)
       `);
 
-      for (const chunk of chunks) {
-        const embeddingBlob = this.generate256Embedding(chunk.text);
-        const info = insertVec.run(filePath, chunk.heading, chunk.text, embeddingBlob, Date.now());
+      for (const [idx, chunk] of chunks.entries()) {
+        const chunkFileName = chunk.fileName || fileName;
+        const sectionOrPage = chunk.sectionOrPage || chunk.heading || '';
+        const ordinal = chunk.ordinal ?? idx;
+        const embedInput = `${chunkFileName} ${chunk.heading || ''} ${chunk.text}`;
+        const embeddingBlob = this.generate256Embedding(embedInput);
+        const info = insertVec.run(filePath, chunk.heading, chunkFileName, sectionOrPage, ordinal, chunk.text, embeddingBlob, Date.now());
         const chunkId = Number(info.lastInsertRowid);
         insertFts.run(chunkId, filePath, chunk.heading, chunk.text);
       }
@@ -433,30 +460,132 @@ export class VectorStore {
   }
 
   /**
-   * Reciprocal Rank Fusion (RRF) Hybrid Search (<50ms) with Adaptive RAG Fallback Ladder
-   * Supports options.ftsOnly = true to bypass vector math in RAM during memory pressure.
+   * Computes word-set Jaccard similarity for near-duplicate overlap deduplication.
    */
-  search(query, limit = 5, options = {}) {
+  _jaccardSimilarity(textA, textB) {
+    const setA = new Set(String(textA || '').toLowerCase().replace(/[^\w\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3));
+    const setB = new Set(String(textB || '').toLowerCase().replace(/[^\w\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3));
+    if (setA.size === 0 || setB.size === 0) return 0;
+    let intersection = 0;
+    for (const w of setA) {
+      if (setB.has(w)) intersection++;
+    }
+    const union = setA.size + setB.size - intersection;
+    return union > 0 ? intersection / union : 0;
+  }
+
+  _matchesActiveFile(docPath, activeFilePath) {
+    if (!docPath || !activeFilePath) return false;
+    const normDoc = String(docPath).replace(/\\/g, '/').toLowerCase();
+    const normActive = String(activeFilePath).replace(/\\/g, '/').toLowerCase();
+    if (normDoc === normActive) return true;
+    const activeBase = path.basename(normActive);
+    const docBase = path.basename(normDoc);
+    return Boolean(activeBase && docBase === activeBase && !normActive.includes('/')) || normDoc.endsWith('/' + normActive);
+  }
+
+  /**
+   * Reciprocal Rank Fusion (RRF) Hybrid Search (<50ms) with:
+   * - Weighted FTS5 BM25 (heading 2.5, doc_path 1.5, text 1.0) + position-invariant vector cosine
+   * - Open-File Focus Pinning ({ activeFilePath, scope: 'active_file' | 'all_folders' })
+   * - Same-file near-duplicate overlap deduplication (Jaccard > 0.72)
+   * - Adaptive RAG Fallback Ladder (ftsOnly)
+   */
+  search(query, limit = 4, options = {}) {
     const startTime = Date.now();
     const rawClean = (query || '').replace(/['"*]/g, ' ').trim();
-    if (!rawClean) return { hits: [], latencyMs: 0, mode: options.ftsOnly ? 'fts_only' : 'hybrid' };
-
     const ftsOnly = Boolean(options.ftsOnly);
+    const activeFilePath = options.activeFilePath ? String(options.activeFilePath).trim() : '';
+    const scope = options.scope === 'active_file' ? 'active_file' : 'all_folders';
+    const hasPin = Boolean(activeFilePath);
 
-    // Extract filename candidates (e.g., MoayedKamal_CV.pdf) and sanitized alphanumeric tokens
+    if (!rawClean && !hasPin) {
+      return { hits: [], latencyMs: 0, mode: ftsOnly ? 'fts_only' : 'hybrid' };
+    }
+
+    // Extract filename candidates (e.g., Northstar_Freelance_SOW.md) and sanitized alphanumeric tokens
     const fileCandidates = (rawClean.match(/[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]{2,5}/g) || []).map((f) => f.toLowerCase());
     const allTokens = rawClean
       .replace(/[^a-zA-Z0-9_]/g, ' ')
       .split(/\s+/)
       .map((t) => t.trim())
       .filter((t) => t.length >= 2);
-    const meaningfulTokens = allTokens.filter((t) => t.length >= 3 && !STOPWORDS.has(t.toLowerCase()));
-    const searchTokens = meaningfulTokens.length > 0 ? meaningfulTokens : allTokens;
+    const meaningfulTokens = Array.from(
+      new Set(allTokens.filter((t) => (t.length >= 3 || t.toLowerCase() === 'ip') && !STOPWORDS.has(t.toLowerCase())))
+    );
+    const searchTokens = meaningfulTokens.length > 0 ? meaningfulTokens : Array.from(new Set(allTokens));
+
+    // Fetch metadata lookup map from vector_embeddings so FTS rows carry fileName/sectionOrPage/ordinal
+    const metaByChunkId = new Map();
+    try {
+      const metaRows = this.db.prepare('SELECT chunk_id, file_name, section_or_page, ordinal FROM vector_embeddings').all();
+      for (const m of metaRows) {
+        metaByChunkId.set(Number(m.chunk_id), m);
+      }
+    } catch {}
 
     const rrfMap = new Map();
     const k = 60;
 
-    // 0. Direct Filename Boost (guarantees exact mentioned files like MoayedKamal_CV.pdf rank #1)
+    const ensureEntry = (row, isPinnedFlag = false) => {
+      const cid = Number(row.chunk_id);
+      if (rrfMap.has(cid)) return rrfMap.get(cid);
+      const meta = metaByChunkId.get(cid) || {};
+      const docPath = row.doc_path || '';
+      const fileName = row.file_name || meta.file_name || (docPath ? path.basename(docPath) : 'document');
+      const headingPath = row.heading_path || '';
+      const sectionOrPage = row.section_or_page || meta.section_or_page || headingPath || '';
+      const hay = `${fileName} ${headingPath} ${row.text || ''}`.toLowerCase();
+      const matchedTokenCount = searchTokens.filter((t) => {
+        const tl = t.toLowerCase();
+        const stem = tl.length >= 5 ? tl.slice(0, 5) : tl;
+        return hay.includes(tl) || (stem.length >= 4 && hay.includes(stem));
+      }).length;
+      const queryTokenCount = searchTokens.length;
+      const tokenCoverage = queryTokenCount > 0 ? matchedTokenCount / queryTokenCount : 0;
+      const pinned = isPinnedFlag || this._matchesActiveFile(docPath, activeFilePath);
+
+      const entry = {
+        chunkId: cid,
+        docPath,
+        filePath: docPath,
+        fileName,
+        headingPath,
+        sectionOrPage,
+        text: row.text || '',
+        rrfScore: 0,
+        vectorSimilarity: 0,
+        matchedTokenCount,
+        queryTokenCount,
+        tokenCoverage: parseFloat(tokenCoverage.toFixed(4)),
+        isPinned: pinned
+      };
+      rrfMap.set(cid, entry);
+      return entry;
+    };
+
+    // 0. Open-File Focus Pinning Pre-Load (ensures active file chunks are always considered)
+    if (hasPin) {
+      try {
+        const baseName = path.basename(activeFilePath).toLowerCase();
+        const normFull = activeFilePath.replace(/\\/g, '/').toLowerCase();
+        const pinRows = this.db.prepare(`
+          SELECT chunk_id, doc_path, heading_path, file_name, section_or_page, ordinal, text
+          FROM vector_embeddings
+          WHERE LOWER(replace(doc_path, CHAR(92), '/')) = ? OR LOWER(file_name) = ? OR LOWER(doc_path) LIKE ?
+          ORDER BY ordinal ASC
+          LIMIT 20
+        `).all(normFull, baseName, `%${baseName}`);
+        const pinBoost = scope === 'active_file' ? 0.05 : 0.025;
+        for (const row of pinRows) {
+          if (isIgnoredWorkspacePath(row.doc_path)) continue;
+          const entry = ensureEntry(row, true);
+          entry.rrfScore += pinBoost;
+        }
+      } catch {}
+    }
+
+    // 0b. Direct Filename Boost (guarantees explicitly mentioned files rank near #1)
     if (fileCandidates.length > 0) {
       for (const fileCand of fileCandidates) {
         try {
@@ -468,30 +597,24 @@ export class VectorStore {
           `).all(`%${fileCand}%`);
           pathRows.forEach((hit, rank) => {
             if (isIgnoredWorkspacePath(hit.doc_path)) return;
-            const boost = 2.0 / (10 + rank + 1);
-            rrfMap.set(Number(hit.chunk_id), {
-              chunkId: Number(hit.chunk_id),
-              docPath: hit.doc_path,
-              headingPath: hit.heading_path,
-              text: hit.text,
-              rrfScore: boost
-            });
+            const entry = ensureEntry(hit);
+            entry.rrfScore += 1.5 / (25 + rank + 1);
           });
         } catch {}
       }
     }
 
-    // 1. BM25 keyword hits from FTS5 (using OR across sanitized tokens so multi-word sentences don't fail)
+    // 1. BM25 keyword hits from FTS5 (text & heading prioritized over raw doc_path)
     let ftsHits = [];
     if (searchTokens.length > 0) {
-      const ftsExpr = searchTokens.slice(0, 8).map((t) => `${t}*`).join(' OR ');
+      const ftsExpr = searchTokens.slice(0, 12).map((t) => `${t}*`).join(' OR ');
       try {
         ftsHits = this.db.prepare(`
-          SELECT chunk_id, doc_path, heading_path, text, (bm25(fts_chunks, 5.0, 2.0, 1.0) * -1.0) as score
+          SELECT chunk_id, doc_path, heading_path, text, (bm25(fts_chunks, 1.5, 2.5, 1.0) * -1.0) as score
           FROM fts_chunks
           WHERE fts_chunks MATCH ?
           ORDER BY score DESC
-          LIMIT 25
+          LIMIT 30
         `).all(ftsExpr);
       } catch {
         try {
@@ -499,7 +622,7 @@ export class VectorStore {
             SELECT chunk_id, doc_path, heading_path, text, 1.0 as score
             FROM fts_chunks
             WHERE text LIKE ? OR doc_path LIKE ?
-            LIMIT 20
+            LIMIT 25
           `).all(`%${searchTokens[0]}%`, `%${searchTokens[0]}%`);
         } catch {
           ftsHits = [];
@@ -510,64 +633,60 @@ export class VectorStore {
     ftsHits
       .filter((hit) => !isIgnoredWorkspacePath(hit.doc_path))
       .forEach((hit, rank) => {
-        const cid = Number(hit.chunk_id);
-        const hay = `${hit.doc_path || ''} ${hit.heading_path || ''} ${hit.text || ''}`.toLowerCase();
-        const matchedTokenCount = searchTokens.filter((t) => hay.includes(t.toLowerCase())).length;
-        const score = (1.0 / (k + rank + 1)) * (1 + matchedTokenCount * 0.35);
-        if (rrfMap.has(cid)) {
-          rrfMap.get(cid).rrfScore += score;
-        } else {
-          rrfMap.set(cid, {
-            chunkId: cid,
-            docPath: hit.doc_path,
-            headingPath: hit.heading_path,
-            text: hit.text,
-            rrfScore: score
-          });
-        }
+        const entry = ensureEntry(hit);
+        const coverageBonus = 1 + entry.tokenCoverage * 0.65;
+        entry.rrfScore += (1.15 / (k + rank + 1)) * coverageBonus;
       });
 
-    // 2. Vector Cosine Similarity (Skipped in Ladder Levels 3, 4, 5 when ftsOnly is true!)
-    if (!ftsOnly) {
+    // 2. Vector Cosine Similarity (Skipped when ftsOnly is true)
+    if (!ftsOnly && rawClean) {
       const qVecBuf = this.generate256Embedding(rawClean);
-      const allVecs = this.db.prepare('SELECT chunk_id, doc_path, heading_path, text, embedding FROM vector_embeddings').all();
+      const allVecs = this.db.prepare('SELECT chunk_id, doc_path, heading_path, file_name, section_or_page, ordinal, text, embedding FROM vector_embeddings').all();
 
       const scoredVecs = allVecs
         .filter((row) => !isIgnoredWorkspacePath(row.doc_path))
-        .map(row => ({
+        .map((row) => ({
+          ...row,
           chunk_id: Number(row.chunk_id),
-          doc_path: row.doc_path,
-          heading_path: row.heading_path,
-          text: row.text,
           similarity: this.cosineSimilarity(qVecBuf, row.embedding)
         }))
         .sort((a, b) => b.similarity - a.similarity)
-        .slice(0, 20);
+        .slice(0, 25);
 
       scoredVecs.forEach((hit, rank) => {
-        const score = 1.0 / (k + rank + 1);
-        if (rrfMap.has(hit.chunk_id)) {
-          rrfMap.get(hit.chunk_id).rrfScore += score;
-        } else {
-          rrfMap.set(hit.chunk_id, {
-            chunkId: hit.chunk_id,
-            docPath: hit.doc_path,
-            headingPath: hit.heading_path,
-            text: hit.text,
-            rrfScore: score
-          });
-        }
+        const entry = ensureEntry(hit);
+        entry.vectorSimilarity = parseFloat((hit.similarity || 0).toFixed(4));
+        const simWeight = hit.similarity > 0 ? 1.0 : 0.35;
+        entry.rrfScore += (1.0 / (k + rank + 1)) * simWeight;
       });
     }
 
-    const sortedHits = Array.from(rrfMap.values())
-      .sort((a, b) => b.rrfScore - a.rrfScore)
-      .slice(0, limit)
-      .map((h, i) => ({
-        ...h,
-        tag: `[S${i + 1}]`,
-        rrfScore: parseFloat(h.rrfScore.toFixed(5))
-      }));
+    // 3. Sort candidates (active_file scope strictly places matching pinned chunks ahead of non-pinned chunks)
+    const ranked = Array.from(rrfMap.values()).sort((a, b) => {
+      if (scope === 'active_file' && hasPin && a.isPinned !== b.isPinned) {
+        return a.isPinned ? -1 : 1;
+      }
+      return b.rrfScore - a.rrfScore;
+    });
+
+    // 4. Same-file Jaccard overlap deduplication (> 0.72) before capping at `limit`
+    const deduped = [];
+    for (const candidate of ranked) {
+      const isNearDuplicate = deduped.some(
+        (kept) =>
+          kept.docPath === candidate.docPath &&
+          this._jaccardSimilarity(kept.text, candidate.text) > 0.72
+      );
+      if (isNearDuplicate) continue;
+      deduped.push(candidate);
+      if (deduped.length >= limit) break;
+    }
+
+    const sortedHits = deduped.map((h, i) => ({
+      ...h,
+      tag: `[S${i + 1}]`,
+      rrfScore: parseFloat(h.rrfScore.toFixed(5))
+    }));
 
     const latencyMs = Date.now() - startTime;
     return {

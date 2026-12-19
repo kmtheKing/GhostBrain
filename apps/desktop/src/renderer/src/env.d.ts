@@ -29,6 +29,15 @@ export interface HardwareProfileView {
   };
 }
 
+export interface RagProgressEvent {
+  streamId: string;
+  stage: 'searching' | 'reading_sources' | 'generating';
+  label: string;
+  matchCount?: number;
+  confidence?: 'SUPPORTED' | 'PARTIAL' | 'ABSTAIN';
+  timestamp: number;
+}
+
 export interface ExtendedGhostBrainApi extends GhostBrainApi {
   invokeSafe?: <T = unknown>(channel: string, ...args: unknown[]) => Promise<IpcResult<T>>;
   reportRendererError?: (payload: {
@@ -40,6 +49,7 @@ export interface ExtendedGhostBrainApi extends GhostBrainApi {
   getHardwareProfile?: () => Promise<HardwareProfileView>;
   setForceCpuOnly?: (enabled: boolean) => Promise<HardwareProfileView>;
   setSelectedTier?: (tier: IntelligenceTierId) => Promise<HardwareProfileView>;
+  onRagProgress?: (callback: (progress: RagProgressEvent) => void) => () => void;
 }
 
 declare global {

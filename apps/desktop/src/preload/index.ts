@@ -50,6 +50,7 @@ const api: GhostBrainApi & {
   getHardwareProfile: () => Promise<any>;
   setForceCpuOnly: (enabled: boolean) => Promise<any>;
   setSelectedTier: (tier: 'MID' | 'HIGH' | 'MAX') => Promise<any>;
+  onRagProgress: (callback: (progress: any) => void) => () => void;
 } = {
   invokeSafe: <T = unknown>(channel: string, ...args: unknown[]) => invokeEnvelope<T>(channel, ...args),
   reportRendererError: (payload) => invokeEnvelope<boolean>('logger:renderer-error', payload),
@@ -156,7 +157,8 @@ const api: GhostBrainApi & {
   selectFolder: () => invokeData('rag:select-folder'),
   indexRagFolder: (folderPath: string) => invokeData('rag:index-folder', folderPath),
   indexFolder: (folderPath: string) => invokeData('rag:index-folder', folderPath),
-  ragSearch: (query: string, limit?: number) => invokeData('rag:search', { query, limit }),
+  ragSearch: (query: string, limit?: number, options?: { activeFilePath?: string | null; scope?: 'active_file' | 'all_folders' }) =>
+    invokeData('rag:search', { query, limit, ...(options || {}) }),
   listWorkspaceFiles: () => invokeData('rag:list-files'),
   readRagFile: (targetPath: string) => invokeData('rag:read-file', targetPath),
   writeRagFile: (targetPath: string, content: string) => invokeData('rag:write-file', targetPath, content),
@@ -180,6 +182,11 @@ const api: GhostBrainApi & {
     const handler = (_: IpcRendererEvent, step: string): void => callback(step);
     ipcRenderer.on('rag:thought-step', handler);
     return () => ipcRenderer.removeListener('rag:thought-step', handler);
+  },
+  onRagProgress: (callback: (progress: any) => void) => {
+    const handler = (_: IpcRendererEvent, progress: any): void => callback(progress);
+    ipcRenderer.on('rag:progress', handler);
+    return () => ipcRenderer.removeListener('rag:progress', handler);
   },
   onDevicesUpdated: (callback: (devices: any[]) => void) => {
     const handler = (_: IpcRendererEvent, devices: any[]): void => callback(devices);

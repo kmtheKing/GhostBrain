@@ -10,6 +10,16 @@ import { VectorStore, isIgnoredWorkspacePath } from '../db/vector-store.js';
 import { authorizeSourcePath, isDirectoryTraversable } from '../indexer/path-authorizer.js';
 import { evaluateSystemResources, canAdmitModelLoad } from './resource-governor.js';
 import {
+  classifyRagIntent,
+  classifyLegacySemanticIntent,
+  rewriteFollowUpQuery
+} from '../rag/router.js';
+import {
+  evaluateConfidenceGate,
+  buildCompactSystemPrompt,
+  createThinkTagStripper
+} from '../rag/prompt-contract.js';
+import {
   ensureMemorySchema,
   getTopMemories,
   formatMemoriesForPrompt,
@@ -69,6 +79,16 @@ export function getModelsDirectory() {
   }
   if (process.env.GHOSTBRAIN_DATA_DIR) {
     return path.join(path.resolve(process.env.GHOSTBRAIN_DATA_DIR), 'models');
+  }
+  const appData = process.env.APPDATA;
+  if (appData) {
+    const candidates = [
+      path.join(appData, '@ghostbrain', 'desktop', 'models'),
+      path.join(appData, 'GhostBrain', 'models')
+    ];
+    for (const cand of candidates) {
+      if (fs.existsSync(cand)) return cand;
+    }
   }
   return globalModelsDir || path.join(os.homedir(), '.ghostbrain', 'models');
 }
@@ -251,26 +271,35 @@ export async function hotLoadModel(modelPath, governorOptions = {}) {
       }
     }
 
-    // Dynamic layer allocation tailored specifically for NVIDIA RTX 3050 (4GB VRAM)
-    // Small models (e.g. Qwen 0.5B <= 1.2GB) offload 100% of layers to RTX 3050 VRAM.
-    // 3B models offload 10-12 layers to VRAM for maximum speed without exceeding VRAM buffer limits.
+    // Tier-aware context allocation (MID / <=1600MB / <15GB RAM -> 4096; HIGH/MAX -> 8192)
+    // Graceful fallback ladder only if memory allocation fails.
+    const totalRamMB = Math.round(os.totalmem() / (1024 * 1024));
+    const isConstrainedTier =
+      activeProfile?.recommendedTier === 'MID' ||
+      modelSizeMB <= 1600 ||
+      totalRamMB < 15000;
+    const primaryCtx = isConstrainedTier ? 4096 : 8192;
+    const fallbackCtxs = primaryCtx === 8192 ? [8192, 4096, 2048] : [4096, 2048];
+
     const candidatePlans = [];
     if (isGpu) {
       if (modelSizeMB <= 1200) {
-        candidatePlans.push({ layers: 'auto', ctx: 2048, batchSize: 256 });
-        candidatePlans.push({ layers: 20, ctx: 2048, batchSize: 256 });
+        candidatePlans.push({ layers: 'auto', ctx: primaryCtx, batchSize: 256 });
+        candidatePlans.push({ layers: 20, ctx: primaryCtx, batchSize: 256 });
         candidatePlans.push({ layers: 16, ctx: 2048, batchSize: 256 });
       } else {
-        candidatePlans.push({ layers: 10, ctx: 2048, batchSize: 256 });
-        candidatePlans.push({ layers: 8, ctx: 2048, batchSize: 256 });
+        candidatePlans.push({ layers: 10, ctx: primaryCtx, batchSize: 256 });
+        candidatePlans.push({ layers: 8, ctx: 4096, batchSize: 256 });
         candidatePlans.push({ layers: 4, ctx: 2048, batchSize: 256 });
       }
-      candidatePlans.push({ layers: 0, ctx: 2048, batchSize: 256 });
-    } else if (process.env.GHOSTBRAIN_FORCE_CPU !== '1') {
-      candidatePlans.push({ layers: 0, ctx: 2048, batchSize: 256 });
+      candidatePlans.push({ layers: 0, ctx: primaryCtx, batchSize: 256 });
+    } else {
+      for (const ctx of fallbackCtxs) {
+        candidatePlans.push({ layers: 0, ctx, batchSize: ctx >= 4096 ? 256 : 128 });
+      }
     }
-    // Compact CPU fallback plan for constrained virtual commit environments
-    candidatePlans.push({ layers: 0, ctx: 512, batchSize: 64 });
+    // Last-resort compact CPU fallback for severely constrained virtual commit environments
+    candidatePlans.push({ layers: 0, ctx: 1024, batchSize: 64 });
 
     let model = null;
     let context = null;
@@ -308,11 +337,30 @@ export async function hotLoadModel(modelPath, governorOptions = {}) {
       return { success: false, reason: lastError?.message || 'Failed to allocate model memory buffer.' };
     }
 
+    // Disable Qwen3 / Qwen3.5 thinking mode natively via QwenChatWrapper({ thoughts: 'discourage' })
+    // so CPU users receive the first useful answer token immediately without burning tokens inside <think>.
+    let chatWrapper = undefined;
+    const isQwenModel = /qwen/i.test(path.basename(modelPath));
+    try {
+      if (isQwenModel && typeof llamaModule.QwenChatWrapper === 'function') {
+        chatWrapper = new llamaModule.QwenChatWrapper({ thoughts: 'discourage' });
+        console.log('[RAG Worker] Configured QwenChatWrapper with thoughts=discourage (no thinking burn on CPU).');
+      } else if (typeof llamaModule.resolveChatWrapper === 'function') {
+        chatWrapper = llamaModule.resolveChatWrapper({
+          customWrapperSettings: { qwen: { thoughts: 'discourage' } },
+          fileInfo: model.fileInfo
+        });
+      }
+    } catch (wrapErr) {
+      console.warn('[RAG Worker] Chat wrapper config notice:', wrapErr?.message || wrapErr);
+    }
+
     activeLlama = llama;
     activeLlamaModel = model;
     activeLlamaContext = context;
     activeLlamaSession = new llamaModule.LlamaChatSession({
-      contextSequence: context.getSequence()
+      contextSequence: context.getSequence(),
+      ...(chatWrapper ? { chatWrapper } : {})
     });
     activeLoadedModelPath = modelPath;
 
@@ -842,12 +890,17 @@ export async function indexFolder(folderPath, onProgress, customStore = null) {
 export function executeSearch(dbOrStore, payload, profile = activeProfile) {
   const governor = evaluateSystemResources(payload?.governorOptions || {});
   lastGovernorState = governor;
-  const requestedLimit = payload.limit || profile?.modelConfig?.topKChunks || 5;
+  const requestedLimit = payload.limit || profile?.modelConfig?.topKChunks || 4;
   const limit = Math.min(requestedLimit, governor.maxTopK || requestedLimit);
   const ftsOnly = Boolean(payload.ftsOnly || !governor.allowVectorMath);
+  const searchOptions = {
+    ftsOnly,
+    activeFilePath: payload.activeFilePath || null,
+    scope: payload.scope === 'active_file' ? 'active_file' : 'all_folders'
+  };
 
   if (dbOrStore && typeof dbOrStore.search === 'function') {
-    return dbOrStore.search(payload.query || '', limit, { ftsOnly });
+    return dbOrStore.search(payload.query || '', limit, searchOptions);
   }
   if (dbOrStore && typeof dbOrStore.prepare === 'function') {
     try {
@@ -874,7 +927,7 @@ export function executeSearch(dbOrStore, payload, profile = activeProfile) {
   }
   const store = getVectorStore();
   if (store && typeof store.search === 'function') {
-    return store.search(payload.query || '', limit, { ftsOnly });
+    return store.search(payload.query || '', limit, searchOptions);
   }
   return { hits: [], latencyMs: 0 };
 }
@@ -925,48 +978,7 @@ function hitMatchesTokens(hit, queryTokens) {
  * BEFORE executing hybrid vector search, saving VRAM/RAM and preventing random context pollution.
  */
 export function classifySemanticIntent(rawQuery, history = []) {
-  if (!rawQuery || typeof rawQuery !== 'string') return 'CHIT_CHAT';
-  const q = rawQuery.trim();
-  const qLower = q.toLowerCase();
-  if (!qLower) return 'CHIT_CHAT';
-
-  // 1. Explicit Workspace Edit / Write / Replace Intent
-  const editRegex = /\b(?:write\s+file|create\s+file|save\s+file|update\s+file|change\s+(?:the\s+)?(?:name|text|word|title|value|[a-z0-9_.-]+)\s+(?:in\s+[^\s]+\s+)?(?:to|into)\s+|replace\s+.+\s+with\s+|edit\s+[^\s]+\.[a-z0-9]{2,5})\b/i;
-  if (editRegex.test(q)) {
-    return 'WORKSPACE_EDIT';
-  }
-
-  // 2. Meta / System / Internet / Capability Questions -> CHIT_CHAT (never query vector embeddings)
-  const metaRegex = /\b(?:system\s+prompt|your\s+instructions|who\s+created\s+you|connect\s+to\s+(?:the\s+)?internet|browse\s+the\s+(?:web|internet)|look\s+this\s+up(?:\s+online)?|are\s+you\s+(?:offline|online|local))\b/i;
-  if (metaRegex.test(q)) {
-    return 'CHIT_CHAT';
-  }
-
-  // 3. Conversational Greetings, Pleasantries, Short Acknowledgments & User Preference Declarations -> CHIT_CHAT
-  const chitChatRegex = /^(?:hello|hi|hey|greetings|howdy|sup|yo|good\s+(?:morning|afternoon|evening|day|night)|how\s+are\s+you|how's\s+it\s+going|what's\s+up|who\s+are\s+you|what\s+are\s+you|what\s+can\s+you\s+do|introduce\s+yourself|help\s+me|can\s+you\s+help(?:\s+me)?|thanks?|thank\s+you(?:\s+(?:very|so)\s+much)?|thx|ty|bye|goodbye|see\s+ya|ok|okay|cool|nice|great|awesome|yes|yeah|yep|no|nope|sure)(?:\s+(?:there|ghostbrain|assistant|friend|buddy|everyone|today))?[\s!.,?]*$/i;
-  if (chitChatRegex.test(qLower)) {
-    return 'CHIT_CHAT';
-  }
-
-  // User preference statements ("I prefer short bullet points", "Always use TypeScript", "My name is...") -> CHIT_CHAT
-  const preferenceRegex = /^(?:i\s+prefer|please\s+always|always\s+(?:use|reply|respond)|never\s+use|remember\s+that\s+i|from\s+now\s+on)\b/i;
-  if (preferenceRegex.test(qLower) && !/\.[a-z0-9]{2,5}\b/i.test(qLower)) {
-    return 'CHIT_CHAT';
-  }
-
-  // 3. Explicit Workspace / File / Extension Mentions -> KNOWLEDGE_SEARCH
-  const workspaceKeywordsRegex = /\b(?:file|files|folder|folders|directory|directories|codebase|repo|repository|document|documents|doc|docs|vault|workspace|notes|readme|policy|policies|severance|nda|mutual|guide|spec|architecture|contract|agreement|salary|payroll|invoice|spreadsheet|sheet|pdf|docx|xlsx|xlsb|cv|resume|summarize|overview|inspect)\b/i;
-  if (workspaceKeywordsRegex.test(qLower) || /\.[a-z0-9]{2,5}\b/i.test(qLower)) {
-    return 'KNOWLEDGE_SEARCH';
-  }
-
-  // 4. Check if meaningful query tokens exist for search
-  const tokens = extractMeaningfulTokens(qLower);
-  if (tokens.length === 0) {
-    return 'CHIT_CHAT';
-  }
-
-  return 'KNOWLEDGE_SEARCH';
+  return classifyLegacySemanticIntent(rawQuery, history);
 }
 
 /**
@@ -974,41 +986,22 @@ export function classifySemanticIntent(rawQuery, history = []) {
  * Returns true ONLY if the user's statement/question is connected or related to the selected workspace folders/files.
  */
 export function shouldInjectWorkspaceContext(rawQuery, hits = []) {
-  const intent = classifySemanticIntent(rawQuery);
-  if (intent === 'CHIT_CHAT') {
+  const intent = classifyRagIntent(rawQuery);
+  if (intent === 'CHITCHAT') {
     return false;
   }
-
-  if (!hits || hits.length === 0) {
-    return false;
-  }
-
-  const q = rawQuery.trim().toLowerCase();
-  const workspaceKeywordsRegex = /\b(?:file|files|folder|folders|directory|directories|codebase|repo|repository|document|documents|doc|docs|vault|workspace|notes|readme|policy|policies|severance|guide|spec|architecture|contract|agreement|salary|payroll|invoice|spreadsheet|sheet|pdf|docx|xlsx|xlsb|cv|resume)\b/i;
-  if (workspaceKeywordsRegex.test(q) || /\.[a-z0-9]{2,5}\b/i.test(q)) {
-    const queryTokens = extractMeaningfulTokens(q);
-    if (queryTokens.length === 0) return true;
-    return hits.some((hit) => hitMatchesTokens(hit, queryTokens)) || Boolean(/\.[a-z0-9]{2,5}\b/i.test(q));
-  }
-
-  const queryTokens = extractMeaningfulTokens(q);
-  if (queryTokens.length === 0) return false;
-
-  return hits.some((hit) => hitMatchesTokens(hit, queryTokens));
+  const gate = evaluateConfidenceGate(rawQuery, hits, { intent });
+  return gate.state !== 'ABSTAIN' && gate.hits.length > 0;
 }
 
 /**
- * Filters hits to only those genuinely connected to the query when context injection is active.
+ * Filters hits to only those genuinely supported by focal attribute evidence (3-state gate).
  */
 export function filterRelevantHits(rawQuery, hits = []) {
-  if (!shouldInjectWorkspaceContext(rawQuery, hits)) return [];
-  const queryTokens = extractMeaningfulTokens(rawQuery);
-  if (queryTokens.length === 0) return hits;
-  const matchedDocs = new Set(
-    hits.filter((hit) => hitMatchesTokens(hit, queryTokens)).map((hit) => hit.docPath)
-  );
-  if (matchedDocs.size === 0) return hits;
-  return hits.filter((hit) => matchedDocs.has(hit.docPath));
+  const intent = classifyRagIntent(rawQuery);
+  if (intent === 'CHITCHAT') return [];
+  const gate = evaluateConfidenceGate(rawQuery, hits, { intent });
+  return gate.hits;
 }
 
 /**
@@ -1172,7 +1165,7 @@ async function executeNaturalFileEdit(targetPath, oldText, newText, watchedFolde
  * - Hierarchical Memory Injection (getTopMemories) & Background Preference Extractor
  * - Multi-Turn Conversation Memory & Native File Edit Tools
  */
-export async function processChatStream(dbOrStore, payload, onToken, onDone, profile = activeProfile, onThought = null) {
+export async function processChatStream(dbOrStore, payload, onToken, onDone, profile = activeProfile, onThought = null, onProgress = null) {
   const startTime = Date.now();
   const streamId = payload.streamId || ('stream_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
   const currentProfile = profile || (await initWorker()).activeProfile;
@@ -1187,6 +1180,14 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     if (typeof onThought === 'function') {
       try {
         onThought(step);
+      } catch {}
+    }
+  };
+
+  const emitProgress = (stage, extra = {}) => {
+    if (typeof onProgress === 'function') {
+      try {
+        onProgress({ streamId, stage, timestamp: Date.now(), ...extra });
       } catch {}
     }
   };
@@ -1320,30 +1321,40 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: memoryPreamble };
   }
 
-  // Step 3: Tool Intent Detection — Summarize File
+  // Step 3: Tool Intent Detection — Static Header Preview ONLY when an exact file exists AND no LLM synthesis is active
   const summarizeMatch = rawQuery.match(/^(?:summarize|overview|inspect)\s+(?:file\s+)?["']?([^"'\n]+)["']?/i);
   if (summarizeMatch && summarizeMatch[1]) {
     const rawTarget = summarizeMatch[1].trim();
-    const resolvedTarget = resolveTargetWorkspaceFile(rawTarget, watchedFolders, recentHistory) || rawTarget;
-    emitThought(`📄 Reading file for summarization: ${path.basename(resolvedTarget)}...`);
-    try {
-      const summaryResult = await summarizeFile(resolvedTarget, watchedFolders);
-      emitThought('🧠 Synthesizing executive summary...');
+    const resolvedTarget = resolveTargetWorkspaceFile(rawTarget, watchedFolders, recentHistory);
+    const hasExactFile = Boolean(resolvedTarget && fs.existsSync(resolvedTarget));
+    const llmAvailable =
+      Boolean(activeLlamaSession) ||
+      (currentProfile?.modelConfig?.llmEnabled !== false && Boolean(findLocalGgufModel(getModelsDirectory())));
+    const isExplicitInspectCommand = /^inspect\s+/i.test(rawQuery.trim()) || /\.[a-z0-9]{2,5}$/i.test(rawTarget);
 
-      for (const w of summaryResult.summary.split(/(\s+)/)) {
-        if (w) onToken({ streamId, delta: w });
+    if (hasExactFile && (!llmAvailable || isExplicitInspectCommand)) {
+      emitThought(`📄 Reading file for summarization: ${path.basename(resolvedTarget)}...`);
+      try {
+        const summaryResult = await summarizeFile(resolvedTarget, watchedFolders);
+        emitThought('🧠 Synthesizing executive summary...');
+
+        for (const w of summaryResult.summary.split(/(\s+)/)) {
+          if (w) onToken({ streamId, delta: w });
+        }
+
+        onDone({
+          streamId,
+          citations: [{ chunkId: 1, documentId: 1, relPath: resolvedTarget, fileName: path.basename(resolvedTarget), score: 1.0, tag: '[S1]' }],
+          latencyMs: Date.now() - startTime,
+          tier: currentProfile.tier,
+          confidence: 'SUPPORTED',
+          intent: 'DOC_QA'
+        });
+        return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: memoryPreamble };
+      } catch (err) {
+        emitThought(`⚠️ Summarization note: ${err.message}`);
+        throw err;
       }
-
-      onDone({
-        streamId,
-        citations: [{ chunkId: 1, documentId: 1, relPath: resolvedTarget, score: 1.0, tag: '[S1]' }],
-        latencyMs: Date.now() - startTime,
-        tier: currentProfile.tier
-      });
-      return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: memoryPreamble };
-    } catch (err) {
-      emitThought(`⚠️ Summarization note: ${err.message}`);
-      throw err;
     }
   }
 
@@ -1423,37 +1434,62 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     }
   }
 
-  // Step 5: Semantic Intent Router (CHIT_CHAT vs KNOWLEDGE_SEARCH)
+  // Step 5: Deterministic Pre-Retrieval Router (CHITCHAT | DOC_QA | DOC_DRAFT) + Follow-Up Query Rewriting
   const forcedContextMode = payload.contextMode || 'auto'; // 'auto' | 'workspace' | 'chat'
-  const semanticIntent = forcedContextMode === 'chat'
-    ? 'CHIT_CHAT'
-    : forcedContextMode === 'workspace'
-    ? 'KNOWLEDGE_SEARCH'
-    : classifySemanticIntent(rawQuery, recentHistory);
+  const detectedRagIntent = classifyRagIntent(rawQuery, recentHistory);
+  const ragIntent = forcedContextMode === 'chat'
+    ? 'CHITCHAT'
+    : forcedContextMode === 'workspace' && detectedRagIntent === 'CHITCHAT'
+    ? 'DOC_QA'
+    : detectedRagIntent;
+  const semanticIntent = ragIntent === 'CHITCHAT' ? 'CHIT_CHAT' : 'KNOWLEDGE_SEARCH';
+
+  const requestScope = payload.scope === 'active_file' ? 'active_file' : 'all_folders';
+  const rewritten = ragIntent === 'CHITCHAT'
+    ? { searchQuery: rawQuery, originalQuery: rawQuery, wasRewritten: false, inferredActiveFile: payload.activeFilePath || null }
+    : rewriteFollowUpQuery(rawQuery, recentHistory, payload.activeFilePath || null);
+  const effectiveActiveFile = payload.activeFilePath || (rewritten.wasRewritten ? rewritten.inferredActiveFile : null) || null;
+  const retrievalQuery = rewritten.searchQuery || rawQuery;
 
   let hits = [];
   let searchLatency = 0;
+  let usedRawDbFallback = false;
 
-  if (semanticIntent === 'CHIT_CHAT') {
+  if (ragIntent === 'CHITCHAT') {
     emitThought('🧭 Semantic Router: Classified as CHIT_CHAT — bypassing sqlite-vec search to save memory.');
     emitThought('🧠 Formulating response as continuous personal assistant...');
   } else {
-    // Adaptive RAG Fallback Ladder governs topK and vector math vs FTS5-only mode
-    const topK = Math.min(currentProfile.modelConfig?.topKChunks || 5, governor.maxTopK || 5);
+    emitProgress('searching', {
+      label: effectiveActiveFile && requestScope === 'active_file'
+        ? `Searching ${path.basename(effectiveActiveFile)}...`
+        : 'Searching your files...'
+    });
+    if (rewritten.wasRewritten) {
+      emitThought(`🔁 Follow-up rewritten for retrieval: "${rewritten.searchQuery}"`);
+    }
+
+    // Cap passed context at 4 highest-signal chunks ([S1]-[S4]) for 2B-4B precision
+    const topK = Math.min(currentProfile.modelConfig?.topKChunks || 4, governor.maxTopK || 4, 4);
     const ftsOnly = !governor.allowVectorMath;
+    const searchOptions = {
+      ftsOnly,
+      activeFilePath: effectiveActiveFile,
+      scope: requestScope
+    };
 
     if (ftsOnly) {
       emitThought(`🛡️ Resource Governor [${governor.ladderLabel}]: Bypassing vector math in RAM; running fast FTS5 keyword search...`);
     }
 
     if (dbOrStore && typeof dbOrStore.search === 'function') {
-      let res = dbOrStore.search(rawQuery, topK, { ftsOnly });
+      let res = dbOrStore.search(retrievalQuery, topK, searchOptions);
       if ((!res.hits || res.hits.length === 0) && ftsOnly) {
-        res = dbOrStore.search(rawQuery, topK, { ftsOnly: false });
+        res = dbOrStore.search(retrievalQuery, topK, { ...searchOptions, ftsOnly: false });
       }
       hits = res.hits || [];
       searchLatency = res.latencyMs || 0;
     } else if (dbOrStore && typeof dbOrStore.prepare === 'function') {
+      usedRawDbFallback = true;
       try {
         const rows = dbOrStore.prepare('SELECT chunk_id, doc_path, heading_path, text FROM vector_embeddings LIMIT ?').all(topK);
         hits = rows
@@ -1461,6 +1497,7 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
           .map((r, i) => ({
             chunkId: r.chunk_id || i + 1,
             docPath: r.rel_path || r.doc_path || 'unknown',
+            fileName: path.basename(r.rel_path || r.doc_path || 'unknown'),
             headingPath: r.heading_path,
             text: r.text,
             rrfScore: r.score || 1.0,
@@ -1471,46 +1508,53 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
         hits = [];
       }
     } else if (dbOrStore === undefined) {
-      let res = getVectorStore().search(rawQuery, topK, { ftsOnly });
+      let res = getVectorStore().search(retrievalQuery, topK, searchOptions);
       if ((!res.hits || res.hits.length === 0) && ftsOnly) {
-        res = getVectorStore().search(rawQuery, topK, { ftsOnly: false });
+        res = getVectorStore().search(retrievalQuery, topK, { ...searchOptions, ftsOnly: false });
       }
       hits = res.hits || [];
       searchLatency = res.latencyMs || 0;
     }
   }
 
-  const injectContext = semanticIntent !== 'CHIT_CHAT' && (forcedContextMode === 'workspace' ? hits.length > 0 : shouldInjectWorkspaceContext(rawQuery, hits));
-  const effectiveHits = injectContext ? filterRelevantHits(rawQuery, hits) : [];
+  // 3-State Confidence Gate (SUPPORTED | PARTIAL | ABSTAIN)
+  const gate = ragIntent === 'CHITCHAT'
+    ? { state: 'SUPPORTED', hits: [], specificTokens: [], matchedSpecificTokens: [] }
+    : evaluateConfidenceGate(rawQuery, hits, { intent: ragIntent });
 
-  if (injectContext && effectiveHits.length > 0) {
-    emitThought(`📄 Retrieved ${effectiveHits.length} relevant context chunks from vault (${searchLatency}ms)...`);
+  const confidenceState = ragIntent === 'CHITCHAT' ? 'SUPPORTED' : gate.state;
+  const effectiveHits = ragIntent === 'CHITCHAT'
+    ? []
+    : usedRawDbFallback && gate.state !== 'ABSTAIN'
+    ? hits.slice(0, 4).map((h, i) => ({ ...h, tag: `[S${i + 1}]` }))
+    : (forcedContextMode === 'workspace' && hits.length > 0 && gate.hits.length === 0)
+    ? hits.slice(0, 4).map((h, i) => ({ ...h, tag: `[S${i + 1}]` }))
+    : gate.hits.slice(0, 4);
+
+  if (ragIntent !== 'CHITCHAT') {
+    emitProgress('reading_sources', {
+      matchCount: effectiveHits.length,
+      confidence: confidenceState,
+      label: effectiveHits.length > 0
+        ? `Reading ${effectiveHits.length} matching passage${effectiveHits.length === 1 ? '' : 's'}...`
+        : 'Checking your selected files...'
+    });
+  }
+
+  if (ragIntent !== 'CHITCHAT' && effectiveHits.length > 0) {
+    emitThought(`📄 Retrieved ${effectiveHits.length} relevant context chunks from vault (${searchLatency}ms, confidence: ${confidenceState})...`);
     emitThought('🧠 Synthesizing answer with source citations...');
-  } else if (semanticIntent !== 'CHIT_CHAT') {
+  } else if (ragIntent !== 'CHITCHAT') {
     emitThought('🧠 Formulating response as continuous personal assistant...');
   }
 
-  // Step 6: Build System Prompt with Pre-pended Learned User Preferences (`user_memory_nodes`)
-  let dynamicSystemPrompt = '';
-  if (injectContext && effectiveHits.length > 0) {
-    const contextText = effectiveHits
-      .slice(0, 3)
-      .map((h, i) => `[S${i + 1}] File: ${h.docPath}${h.headingPath ? ' (' + h.headingPath + ')' : ''}\n${h.text.slice(0, 1800)}`)
-      .join('\n\n');
-    dynamicSystemPrompt = `${memoryPreamble}You are GhostBrain, a privacy-first 100% local AI workspace assistant running offline on the user's computer. You do NOT have internet access and cannot connect to the internet or look things up online. If asked to connect to the internet or look something up online, clearly explain that you run 100% locally offline for privacy and can only answer using built-in knowledge or the user's indexed workspace files. If asked about your system prompt or role, explain that you are GhostBrain, a private local workspace assistant. Never invent random facts like 'The capital of France is Paris'.
-Below are relevant excerpts retrieved from the user's workspace files (converted to background Markdown solely so you can read .docx, .pdf, .xlsx, .xlsb, and code files—never mention internal Markdown conversion to the user):
-
-${contextText}
-
-Instructions:
-- Speak directly to the user in second person ("you"). Never refer to "the user" in third person.
-- Use ONLY the provided excerpts to answer questions about workspace documents, policies, contracts, or files, and cite relevant sources using [S1], [S2] tags.
-- CRITICAL ABSTENTION RULE: If the user asks about a specific policy, benefit, coverage, clause, or fact (for example, "lunar insurance", "dental coverage", or a specific section) that is NOT explicitly mentioned in the provided excerpts, state clearly that the workspace documents do not contain information on that topic. NEVER invent, guess, or repurpose numbers, days, or provisions from unrelated clauses.
-- Never complain that the question "does not make sense in the context of the provided excerpts".`;
-  } else {
-    dynamicSystemPrompt = `${memoryPreamble}You are GhostBrain, a privacy-first 100% local AI workspace assistant running offline on the user's computer. You do NOT have internet access and cannot connect to the internet or look things up online. If asked to connect to the internet or look something up online, clearly explain that you run 100% locally offline for privacy and can only answer using built-in knowledge or the user's indexed workspace files. If asked about your system prompt or role, explain that you are GhostBrain, a private local workspace assistant. Never invent random facts like 'The capital of France is Paris'.
-Reply naturally, directly, and conversationally to the user in second person ("you"). Do not mention workspace files, excerpts, or citations unless the user asks.`;
-  }
+  // Step 6: Build Compact Small-Model System Prompt (engineered for Qwen3.5-2B / 4B)
+  const dynamicSystemPrompt = buildCompactSystemPrompt({
+    intent: ragIntent,
+    hits: effectiveHits,
+    memoryPreamble,
+    confidenceState
+  });
 
   // Background Memory Extraction Trigger (automatically learns user preferences every 5 turns or when preference statement is detected)
   chatTurnCounter++;
@@ -1526,10 +1570,61 @@ Reply naturally, directly, and conversationally to the user in second person ("y
   }
 
   const engineMode = payload.engineMode || 'auto'; // 'auto' | 'openrouter' | 'local'
+  const buildCitations = (list) =>
+    (list || []).map((hit, idx) => ({
+      chunkId: hit.chunkId,
+      documentId: hit.chunkId,
+      relPath: hit.docPath,
+      fileName: hit.fileName || (hit.docPath ? path.basename(hit.docPath) : undefined),
+      sectionOrPage: hit.sectionOrPage || hit.headingPath || null,
+      score: hit.rrfScore,
+      tag: `[S${idx + 1}]`,
+      headingPath: hit.headingPath || null
+    }));
 
-  // Step 7: Local Installed GGUF Inference (Skipped if Ladder Level 5 Emergency or engineMode === 'openrouter')
+  // Respect explicit llmEnabled: false mock/SEARCH_ONLY profiles unless a session is already loaded or forced
+  const profileAllowsLocalLlm =
+    currentProfile?.modelConfig?.llmEnabled !== false ||
+    Boolean(activeLlamaSession) ||
+    Boolean(payload.forceLocalLlm);
+
+  // Deterministic Abstention Gate (prevents 2B/4B hallucinations on unanswerable trap questions)
+  if (ragIntent !== 'CHITCHAT' && confidenceState === 'ABSTAIN' && effectiveHits.length === 0 && (profileAllowsLocalLlm || dbOrStore !== null)) {
+    const abstainAllowed = profileAllowsLocalLlm && engineMode !== 'openrouter';
+    if (abstainAllowed) {
+      emitProgress('generating', { label: 'Finishing reply...' });
+      const abstainText = "I couldn't find that in your selected files.";
+      onToken({ streamId, delta: abstainText });
+      const latencyMs = Date.now() - startTime;
+      onDone({
+        streamId,
+        citations: [],
+        latencyMs,
+        tier: currentProfile.tier,
+        confidence: 'ABSTAIN',
+        intent: ragIntent,
+        ttftMs: latencyMs,
+        tokensPerSec: 0,
+        rewrittenQuery: rewritten.wasRewritten ? rewritten.searchQuery : null
+      });
+      return {
+        streamId,
+        totalLatency: latencyMs,
+        systemPromptUsed: dynamicSystemPrompt,
+        intent: semanticIntent,
+        ragIntent,
+        confidence: 'ABSTAIN',
+        rewrittenQuery: rewritten.wasRewritten ? rewritten.searchQuery : null
+      };
+    }
+  }
+
+  // Step 7: Local Installed GGUF Inference (Skipped if Ladder Level 5 Emergency, llmEnabled===false, or engineMode === 'openrouter')
   let localModelWorked = false;
+  let ttftMs = null;
+  let tokensPerSec = null;
   const allowLocalLlm =
+    profileAllowsLocalLlm &&
     engineMode !== 'openrouter' &&
     !governor.shouldEmergencyUnload &&
     (Boolean(activeLlamaSession) || Boolean(findLocalGgufModel(getModelsDirectory())));
@@ -1548,6 +1643,7 @@ Reply naturally, directly, and conversationally to the user in second person ("y
   if (allowLocalLlm && activeLlamaSession) {
     try {
       emitThought(`🧠 Running local GGUF synthesis (${path.basename(activeLoadedModelPath || 'model')})...`);
+      emitProgress('generating', { label: 'Writing answer...' });
 
       let usedCleanHistory = false;
       if (typeof activeLlamaSession.setChatHistory === 'function') {
@@ -1557,8 +1653,8 @@ Reply naturally, directly, and conversationally to the user in second person ("y
                 .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
                 .slice(-4)
                 .map((m) => (m.role === 'assistant'
-                  ? { type: 'model', response: [String(m.content || '').slice(0, 600)] }
-                  : { type: 'user', text: String(m.content || '').slice(0, 600) }
+                  ? { type: 'model', response: [String(m.content || '').slice(0, 500)] }
+                  : { type: 'user', text: String(m.content || '').slice(0, 500) }
                 ))
             : [];
           activeLlamaSession.setChatHistory([
@@ -1573,16 +1669,33 @@ Reply naturally, directly, and conversationally to the user in second person ("y
         ? rawQuery
         : `${dynamicSystemPrompt}\n\nUser: ${rawQuery}\n\nAssistant:`;
 
-      const collectedChunks = [];
+      const genStartTime = Date.now();
+      let visibleChunkCount = 0;
+      const streamedOut = [];
+      const stripper = createThinkTagStripper((visibleDelta) => {
+        if (!visibleDelta) return;
+        if (ttftMs === null) {
+          ttftMs = Date.now() - genStartTime;
+        }
+        visibleChunkCount++;
+        streamedOut.push(visibleDelta);
+        onToken({ streamId, delta: visibleDelta });
+      });
+
       const generation = new AbortController();
-      const deadline = setTimeout(() => generation.abort(new Error('Local inference exceeded 60 seconds')), 60000);
+      const timeoutMs = Number(payload.timeoutMs) > 0 ? Number(payload.timeoutMs) : 90000;
+      const deadline = setTimeout(() => generation.abort(new Error(`Local inference exceeded ${Math.round(timeoutMs / 1000)}s`)), timeoutMs);
+      const temperature = ragIntent === 'DOC_QA' ? 0.15 : 0.35;
       try {
         await activeLlamaSession.prompt(promptInput, {
           signal: generation.signal,
-          maxTokens: Math.min(512, governor.maxCtxSize || 512),
+          maxTokens: ragIntent === 'CHITCHAT' ? 160 : Math.min(480, governor.maxCtxSize || 480),
+          temperature,
+          topP: 0.9,
+          repeatPenalty: { penalty: 1.08, lastTokens: 64 },
           onTextChunk(chunk) {
             if (chunk && !generation.signal.aborted) {
-              collectedChunks.push(chunk);
+              stripper.push(chunk);
             }
           }
         });
@@ -1590,19 +1703,12 @@ Reply naturally, directly, and conversationally to the user in second person ("y
         clearTimeout(deadline);
       }
 
-      const fullLocalReply = collectedChunks.join('');
-      const isBogusRefusalOrMeta =
-        /does not make sense in the context of the provided excerpts|is not supported by the provided excerpts|it appears that the user is asking|I can't help you change the name/i.test(
-          fullLocalReply
-        );
+      const fullLocalReply = stripper.flush();
+      const genDurationSec = Math.max(0.05, (Date.now() - genStartTime) / 1000);
+      tokensPerSec = parseFloat((visibleChunkCount / genDurationSec).toFixed(2));
 
-      if (fullLocalReply.trim() && !isBogusRefusalOrMeta) {
-        for (const chunk of collectedChunks) {
-          onToken({ streamId, delta: chunk });
-        }
+      if (fullLocalReply.trim()) {
         localModelWorked = true;
-      } else if (isBogusRefusalOrMeta) {
-        emitThought('🔄 Local 1B model produced third-person/refusal artifact; switching to clean synthesis...');
       }
     } catch (err) {
       console.warn('[RAG Worker] Local GGUF inference error, checking fallback:', err.message);
@@ -1610,22 +1716,29 @@ Reply naturally, directly, and conversationally to the user in second person ("y
   }
 
   if (localModelWorked) {
-    const citations = effectiveHits.map((hit, idx) => ({
-      chunkId: hit.chunkId,
-      documentId: hit.chunkId,
-      relPath: hit.docPath,
-      score: hit.rrfScore,
-      tag: `[S${idx + 1}]`,
-      headingPath: hit.headingPath || null
-    }));
-
+    const citations = buildCitations(effectiveHits);
     onDone({
       streamId,
       citations,
       latencyMs: Date.now() - startTime,
-      tier: currentProfile.tier
+      tier: currentProfile.tier,
+      confidence: confidenceState,
+      intent: ragIntent,
+      ttftMs,
+      tokensPerSec,
+      rewrittenQuery: rewritten.wasRewritten ? rewritten.searchQuery : null
     });
-    return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: dynamicSystemPrompt, intent: semanticIntent };
+    return {
+      streamId,
+      totalLatency: Date.now() - startTime,
+      systemPromptUsed: dynamicSystemPrompt,
+      intent: semanticIntent,
+      ragIntent,
+      confidence: confidenceState,
+      ttftMs,
+      tokensPerSec,
+      rewrittenQuery: rewritten.wasRewritten ? rewritten.searchQuery : null
+    };
   }
 
   // Step 8: OpenRouter API LLM Co-Processor (when OPENROUTER_API_KEY is configured and not air-gapped)
@@ -1641,6 +1754,7 @@ Reply naturally, directly, and conversationally to the user in second person ("y
     (!process.env.VITEST || payload.forceOpenRouter)
   ) {
     try {
+      emitProgress('generating', { label: 'Writing answer...' });
       onlineSuccess = await streamOpenRouterFallback(
         openRouterKey,
         rawQuery,
@@ -1655,22 +1769,25 @@ Reply naturally, directly, and conversationally to the user in second person ("y
   }
 
   if (onlineSuccess) {
-    const citations = effectiveHits.map((hit, idx) => ({
-      chunkId: hit.chunkId,
-      documentId: hit.chunkId,
-      relPath: hit.docPath,
-      score: hit.rrfScore,
-      tag: `[S${idx + 1}]`,
-      headingPath: hit.headingPath || null
-    }));
-
+    const citations = buildCitations(effectiveHits);
     onDone({
       streamId,
       citations,
       latencyMs: Date.now() - startTime,
-      tier: 'ONLINE_OPENROUTER'
+      tier: 'ONLINE_OPENROUTER',
+      confidence: confidenceState,
+      intent: ragIntent,
+      rewrittenQuery: rewritten.wasRewritten ? rewritten.searchQuery : null
     });
-    return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: dynamicSystemPrompt, intent: semanticIntent };
+    return {
+      streamId,
+      totalLatency: Date.now() - startTime,
+      systemPromptUsed: dynamicSystemPrompt,
+      intent: semanticIntent,
+      ragIntent,
+      confidence: confidenceState,
+      rewrittenQuery: rewritten.wasRewritten ? rewritten.searchQuery : null
+    };
   }
 
   // Step 9: Offline without local model installed and no online fallback available
@@ -1693,23 +1810,26 @@ Reply naturally, directly, and conversationally to the user in second person ("y
     if (word) onToken({ streamId, delta: word });
   }
 
-  const citations = effectiveHits.map((hit, idx) => ({
-    chunkId: hit.chunkId,
-    documentId: hit.chunkId,
-    relPath: hit.docPath,
-    score: hit.rrfScore,
-    tag: `[S${idx + 1}]`,
-    headingPath: hit.headingPath || null
-  }));
-
+  const citations = buildCitations(effectiveHits);
   onDone({
     streamId,
     citations,
     latencyMs: Date.now() - startTime,
-    tier: currentProfile.tier
+    tier: currentProfile.tier,
+    confidence: confidenceState,
+    intent: ragIntent,
+    rewrittenQuery: rewritten.wasRewritten ? rewritten.searchQuery : null
   });
 
-  return { streamId, totalLatency: Date.now() - startTime, systemPromptUsed: dynamicSystemPrompt, intent: semanticIntent };
+  return {
+    streamId,
+    totalLatency: Date.now() - startTime,
+    systemPromptUsed: dynamicSystemPrompt,
+    intent: semanticIntent,
+    ragIntent,
+    confidence: confidenceState,
+    rewrittenQuery: rewritten.wasRewritten ? rewritten.searchQuery : null
+  };
 }
 
 // Unified IPC messaging adapter supporting worker_threads (parentPort) and child_process.fork (process.send)
@@ -1793,7 +1913,8 @@ ipcAdapter.on(async (msg) => {
           (tok) => ipcAdapter.send({ type: 'CHAT_TOKEN', streamId, payload: tok }),
           (done) => ipcAdapter.send({ type: 'CHAT_DONE', streamId, payload: done }),
           activeProfile,
-          (thought) => ipcAdapter.send({ type: 'THOUGHT_STEP', streamId, payload: thought })
+          (thought) => ipcAdapter.send({ type: 'THOUGHT_STEP', streamId, payload: thought }),
+          (progress) => ipcAdapter.send({ type: 'RAG_PROGRESS', streamId, payload: progress })
         );
         break;
       }

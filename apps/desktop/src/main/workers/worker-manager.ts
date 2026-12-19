@@ -37,7 +37,7 @@ export class WorkerManager {
   private initPromise: Promise<HardwareProfile> | null = null;
   private watchdogTimer: ReturnType<typeof setInterval> | null = null;
   private pendingRequests = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void; onProgress?: (value: any) => void; timer: ReturnType<typeof setTimeout> }>();
-  private streamCallbacks = new Map<string, { onToken: (token: { streamId: string; delta: string }) => void; onDone: (done: { streamId: string; citations: ChatCitation[]; latencyMs: number; tier?: string }) => void; onThought?: (step: string) => void; resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  private streamCallbacks = new Map<string, { onToken: (token: { streamId: string; delta: string }) => void; onDone: (done: { streamId: string; citations: ChatCitation[]; latencyMs: number; tier?: string; confidence?: string; intent?: string; ttftMs?: number | null; tokensPerSec?: number | null; rewrittenQuery?: string | null }) => void; onThought?: (step: string) => void; onProgress?: (progress: any) => void; resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 
   private constructor() {}
   public static getInstance(): WorkerManager { return WorkerManager.instance ||= new WorkerManager(); }
@@ -179,6 +179,7 @@ export class WorkerManager {
     if (!stream) return;
     if (msg.type === 'CHAT_TOKEN') { stream.timer.refresh(); stream.onToken(msg.payload); }
     else if (msg.type === 'THOUGHT_STEP') { stream.timer.refresh(); stream.onThought?.(msg.payload); }
+    else if (msg.type === 'RAG_PROGRESS') { stream.timer.refresh(); stream.onProgress?.(msg.payload); }
     else if (msg.type === 'ERROR' || msg.type === 'CHAT_DONE') {
       clearTimeout(stream.timer); this.streamCallbacks.delete(msg.streamId);
       if (msg.type === 'ERROR') stream.reject(new Error(msg.error));
@@ -262,12 +263,18 @@ export class WorkerManager {
     }
   }
 
-  public async streamChat(payload: ChatAskPayload, onToken: (token: { streamId: string; delta: string }) => void, onDone: (done: { streamId: string; citations: ChatCitation[]; latencyMs: number; tier?: string }) => void, onThought?: (step: string) => void): Promise<{ streamId: string }> {
+  public async streamChat(
+    payload: ChatAskPayload & { activeFilePath?: string | null; scope?: 'active_file' | 'all_folders' },
+    onToken: (token: { streamId: string; delta: string }) => void,
+    onDone: (done: { streamId: string; citations: ChatCitation[]; latencyMs: number; tier?: string; confidence?: string; intent?: string; ttftMs?: number | null; tokensPerSec?: number | null; rewrittenQuery?: string | null }) => void,
+    onThought?: (step: string) => void,
+    onProgress?: (progress: any) => void
+  ): Promise<{ streamId: string }> {
     if (!this.worker || !this.isWorkerReady) throw new Error('RAG worker is unavailable. Restart GhostBrain.');
     const streamId = (payload as any).streamId || `stream_${Date.now()}_${++this.reqIdCounter}`;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.streamCallbacks.delete(streamId); reject(new Error('Chat worker timed out after 120s')); }, 120000);
-      this.streamCallbacks.set(streamId, { onToken, onDone, onThought, resolve, reject, timer });
+      this.streamCallbacks.set(streamId, { onToken, onDone, onThought, onProgress, resolve, reject, timer });
       this.worker!.send({ type: 'CHAT_ASK', streamId, payload: { ...payload, streamId } });
     });
   }

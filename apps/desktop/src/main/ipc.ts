@@ -421,16 +421,21 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
-  handleSafeIpc('rag:search', 'search', async (_event, payload: { query: string; limit?: number }): Promise<SearchHit[]> => {
+  handleSafeIpc('rag:search', 'search', async (_event, payload: { query: string; limit?: number; activeFilePath?: string | null; scope?: 'active_file' | 'all_folders' }): Promise<SearchHit[]> => {
     try {
-      return await WorkerManager.getInstance().search({ query: payload.query, limit: payload.limit || 5 });
+      return await WorkerManager.getInstance().search({
+        query: payload.query,
+        limit: payload.limit || 4,
+        ...(payload.activeFilePath ? { activeFilePath: payload.activeFilePath } : {}),
+        ...(payload.scope ? { scope: payload.scope } : {})
+      } as any);
     } catch (err) {
       console.error('[IPC] rag:search failed:', err);
       throw err;
     }
   });
 
-  handleSafeIpc('chat:ask', 'chat', async (_event, payload: ChatAskPayload): Promise<ChatAskResponse> => {
+  handleSafeIpc('chat:ask', 'chat', async (_event, payload: ChatAskPayload & { activeFilePath?: string | null; scope?: 'active_file' | 'all_folders' }): Promise<ChatAskResponse> => {
     try {
       return await WorkerManager.getInstance().streamChat(
         payload,
@@ -447,6 +452,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         (thoughtStep) => {
           if (!mainWindow.isDestroyed()) {
             mainWindow.webContents.send('rag:thought-step', thoughtStep);
+          }
+        },
+        (progress) => {
+          if (!mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('rag:progress', progress);
           }
         }
       );

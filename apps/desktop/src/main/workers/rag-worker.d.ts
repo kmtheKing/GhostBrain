@@ -80,7 +80,14 @@ export function indexFolder(
 
 export function executeSearch(
   dbOrStore: any,
-  payload: { query: string; limit?: number; ftsOnly?: boolean; governorOptions?: any },
+  payload: {
+    query: string;
+    limit?: number;
+    ftsOnly?: boolean;
+    activeFilePath?: string | null;
+    scope?: 'active_file' | 'all_folders';
+    governorOptions?: any;
+  },
   profile?: any
 ): {
   hits: any[];
@@ -89,25 +96,59 @@ export function executeSearch(
   error?: string;
 };
 
+export interface RagProgressEvent {
+  streamId: string;
+  stage: 'searching' | 'reading_sources' | 'generating';
+  label: string;
+  matchCount?: number;
+  confidence?: 'SUPPORTED' | 'PARTIAL' | 'ABSTAIN';
+  timestamp: number;
+}
+
 export function processChatStream(
   dbOrStore: any,
   payload: {
     query: string;
     streamId?: string;
-    conversationId?: number;
+    conversationId?: number | string;
+    activeFilePath?: string | null;
+    scope?: 'active_file' | 'all_folders';
     forceOpenRouter?: boolean;
+    forceLocalLlm?: boolean;
     isAirGapped?: boolean;
     triggerMemoryExtraction?: boolean;
+    timeoutMs?: number;
     engineMode?: 'auto' | 'openrouter' | 'local';
     contextMode?: 'auto' | 'workspace' | 'chat';
     history?: Array<{ role: string; content: string; citations?: any[] }>;
     governorOptions?: any;
   },
   onToken: (token: { streamId: string; delta: string }) => void,
-  onDone: (done: { streamId: string; citations: any[]; latencyMs: number; tier?: string }) => void,
+  onDone: (done: {
+    streamId: string;
+    citations: any[];
+    latencyMs: number;
+    tier?: string;
+    confidence?: 'SUPPORTED' | 'PARTIAL' | 'ABSTAIN';
+    intent?: 'CHITCHAT' | 'DOC_QA' | 'DOC_DRAFT';
+    ttftMs?: number | null;
+    tokensPerSec?: number | null;
+    rewrittenQuery?: string | null;
+  }) => void,
   profile?: any,
-  onThought?: ((step: string) => void) | null
-): Promise<{ streamId: string; totalLatency?: number; systemPromptUsed?: string; intent?: string }>;
+  onThought?: ((step: string) => void) | null,
+  onProgress?: ((progress: RagProgressEvent) => void) | null
+): Promise<{
+  streamId: string;
+  totalLatency?: number;
+  systemPromptUsed?: string;
+  intent?: string;
+  ragIntent?: 'CHITCHAT' | 'DOC_QA' | 'DOC_DRAFT';
+  confidence?: 'SUPPORTED' | 'PARTIAL' | 'ABSTAIN';
+  ttftMs?: number | null;
+  tokensPerSec?: number | null;
+  rewrittenQuery?: string | null;
+}>;
 
 export function safeReadFile(filePath: string, allowedRoots?: string[], options?: any): Promise<{
   path: string;

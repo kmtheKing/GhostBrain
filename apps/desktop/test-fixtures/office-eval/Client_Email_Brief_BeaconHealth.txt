@@ -1,0 +1,20 @@
+From: Rachel Gomez <rachel.gomez@beaconhealth.example>
+To: Maya Lin <maya@harborview.example>
+Date: March 18, 2026
+Subject: Beacon Health Patient Intake Redesign — Brief & Budget Constraints
+
+Hi Maya,
+
+Thanks for jumping on our intro call yesterday. Here is a quick written brief for our internal review before we finalize a statement of work.
+
+- Target Launch: June 30, 2026 (strict deadline ahead of our Austin clinic opening).
+- Primary Goal: Redesign our digital patient intake packet so new patients can complete onboarding in under 4 minutes on mobile.
+- Budget Cap: Our leadership capped Phase 1 design and prototyping at $14,000 total.
+- Compliance Note: All mockups must use synthetic patient names only—no real patient records are ever shared with contractors.
+- Stakeholder Signoff: Dr. Samuel Okafor (Clinical Director) has final approval on clinical wording, and I own UX approval.
+
+Please send a brief scope note and your earliest kickoff date by Friday, March 27, 2026.
+
+Best,
+Rachel Gomez
+Director of Digital Experience, Beacon Health
