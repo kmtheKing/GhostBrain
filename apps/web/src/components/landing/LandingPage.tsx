@@ -1,27 +1,33 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, FormEvent } from 'react';
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Check,
-  ChevronRight,
+  ChevronDown,
+  Copy,
   Cpu,
-  Database,
   Download,
-  FileCheck,
+  Edit3,
+  Eye,
+  FileText,
   Folder,
-  HardDrive,
-  KeyRound,
+  Layers,
   Lock,
   MessageSquare,
-  QrCode as QrCodeIcon,
+  Monitor,
+  Phone,
+  Save,
   Search,
-  ShieldCheck,
+  Shield,
+  Sliders,
   Sparkles,
+  X,
 } from 'lucide-react';
 import {
-  FAQ_ITEMS,
-  PROTOTYPE_DOCUMENTS,
-  PROTOTYPE_QUERIES,
+  PLATFORM_DOWNLOADS,
   R2_INSTALLER_FILENAME,
+  R2_INSTALLER_SHA256,
   R2_INSTALLER_SIZE_MB,
   R2_INSTALLER_URL,
   R2_INSTALLER_VERSION,
@@ -36,69 +42,41 @@ export interface LayoutProps {
   children: React.ReactNode;
 }
 
-export const SiteHeader: React.FC<{
-  currentRoute: SiteRoute;
+export const SiteFooter: React.FC<{
   onNavigate: (route: SiteRoute) => void;
   onEnterRemote: () => void;
-}> = ({ currentRoute, onNavigate, onEnterRemote }) => {
+}> = ({ onNavigate }) => {
   return (
-    <header className="gb-header">
-      <div className="gb-shell gb-header-row">
-        <div className="flex items-center gap-3">
-          <a
-            href="/"
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigate('/');
-            }}
-            className="flex items-center gap-3 group"
-            aria-label="GhostBrain Home"
-          >
-            <img
-              src="/brand-icon.png"
-              alt="GhostBrain mark"
-              width={36}
-              height={36}
-              className="w-9 h-9 rounded-lg border border-[rgba(244,245,247,0.14)] shadow-md group-hover:border-[#EF1A2D] transition"
-            />
-            <div className="flex flex-col">
-              <span className="gb-display-font font-bold text-lg tracking-tight text-[#F4F5F7] flex items-center gap-2">
-                GhostBrain
-                <span className="px-1.5 py-0.5 text-[10px] font-mono bg-[rgba(239,26,45,0.16)] text-[#EF1A2D] border border-[rgba(239,26,45,0.35)] rounded">
-                  v{R2_INSTALLER_VERSION}
-                </span>
-              </span>
-              <span className="text-[11px] font-mono text-[#9CA3B2] hidden sm:inline">
-                Local-First AI Workspace
-              </span>
-            </div>
-          </a>
-        </div>
+    <footer className="footer public-footer">
+      <div className="wrap">
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate('/');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="block"
+        >
+          <img
+            src="/assets/ghostbrain-horizontal-lockup.png"
+            alt="GhostBrain"
+            className="lockup"
+          />
+        </a>
 
-        <nav className="gb-nav" aria-label="Primary Navigation">
-          <a
-            href="/"
-            aria-current={currentRoute === '/' ? 'page' : undefined}
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigate('/');
-            }}
-          >
-            Overview
-          </a>
+        <nav aria-label="Site information">
           <a
             href="/hardware"
-            aria-current={currentRoute === '/hardware' ? 'page' : undefined}
             onClick={(e) => {
               e.preventDefault();
               onNavigate('/hardware');
             }}
           >
-            Hardware Calculator
+            Hardware
           </a>
           <a
             href="/security"
-            aria-current={currentRoute === '/security' ? 'page' : undefined}
             onClick={(e) => {
               e.preventDefault();
               onNavigate('/security');
@@ -107,240 +85,42 @@ export const SiteHeader: React.FC<{
             Security
           </a>
           <a
-            href="/pricing"
-            aria-current={currentRoute === '/pricing' ? 'page' : undefined}
+            href="/quickstart"
             onClick={(e) => {
               e.preventDefault();
-              onNavigate('/pricing');
+              onNavigate('/quickstart');
             }}
           >
-            Pricing
+            Quickstart
           </a>
           <a
-            href="/download"
-            aria-current={currentRoute === '/download' ? 'page' : undefined}
+            href="/privacy"
             onClick={(e) => {
               e.preventDefault();
-              onNavigate('/download');
+              onNavigate('/privacy');
             }}
           >
-            Download
+            Privacy
           </a>
           <a
-            href="/remote"
+            href="/terms"
             onClick={(e) => {
               e.preventDefault();
-              onEnterRemote();
+              onNavigate('/terms');
             }}
-            className="inline-flex items-center gap-1.5"
           >
-            <QrCodeIcon className="w-3.5 h-3.5 text-[#EF1A2D]" />
-            /remote
+            Terms
+          </a>
+          <a
+            href="/refunds"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/refunds');
+            }}
+          >
+            Refunds
           </a>
         </nav>
-
-        <div className="flex items-center gap-2.5">
-          <a
-            href={R2_INSTALLER_URL}
-            onClick={(e) => {
-              if (currentRoute !== '/download') {
-                e.preventDefault();
-                onNavigate('/download');
-              }
-            }}
-            className="gb-cta-primary !min-h-[40px] !px-4 !text-xs"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Download Free (.exe)</span>
-          </a>
-        </div>
-      </div>
-    </header>
-  );
-};
-
-export const SiteFooter: React.FC<{
-  onNavigate: (route: SiteRoute) => void;
-  onEnterRemote: () => void;
-}> = ({ onNavigate, onEnterRemote }) => {
-  return (
-    <footer className="gb-footer">
-      <div className="gb-shell">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-10 border-b border-[rgba(244,245,247,0.08)]">
-          <div className="md:col-span-5">
-            <div className="flex items-center gap-3">
-              <img
-                src="/brand-icon.png"
-                alt="GhostBrain mark"
-                width={32}
-                height={32}
-                className="w-8 h-8 rounded-lg border border-[rgba(244,245,247,0.14)]"
-              />
-              <span className="gb-display-font font-bold text-lg text-[#F4F5F7]">
-                GhostBrain
-              </span>
-            </div>
-            <p className="text-xs text-[#9CA3B2] mt-3 max-w-sm leading-relaxed">
-              The privacy-first local AI workspace. 100% offline document search, cited answers, and in-place office editing.
-            </p>
-            <div className="mt-4 font-mono text-[11px] text-[#9CA3B2]">
-              Release: <strong className="text-[#F4F5F7]">{R2_INSTALLER_FILENAME}</strong> · Merchant of Record: <strong className="text-[#F4F5F7]">Dodo Payments</strong>
-            </div>
-          </div>
-
-          <div className="md:col-span-2 space-y-2">
-            <div className="font-mono text-xs uppercase text-[#F4F5F7] font-semibold">
-              Product
-            </div>
-            <ul className="space-y-1.5 list-none p-0 text-xs">
-              <li>
-                <a
-                  href="/"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/');
-                  }}
-                  className="hover:text-[#F4F5F7]"
-                >
-                  Overview
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/hardware"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/hardware');
-                  }}
-                  className="hover:text-[#F4F5F7]"
-                >
-                  Hardware Calculator
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/pricing"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/pricing');
-                  }}
-                  className="hover:text-[#F4F5F7]"
-                >
-                  Pricing &amp; Plans
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/download"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/download');
-                  }}
-                  className="hover:text-[#F4F5F7]"
-                >
-                  Download (.exe)
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          <div className="md:col-span-2 space-y-2">
-            <div className="font-mono text-xs uppercase text-[#F4F5F7] font-semibold">
-              Architecture
-            </div>
-            <ul className="space-y-1.5 list-none p-0 text-xs">
-              <li>
-                <a
-                  href="/security"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/security');
-                  }}
-                  className="hover:text-[#F4F5F7]"
-                >
-                  Security Architecture
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/remote"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onEnterRemote();
-                  }}
-                  className="hover:text-[#F4F5F7]"
-                >
-                  /remote Companion
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/quickstart"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/quickstart');
-                  }}
-                  className="hover:text-[#F4F5F7]"
-                >
-                  Quickstart Guide
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          <div className="md:col-span-3 space-y-2">
-            <div className="font-mono text-xs uppercase text-[#F4F5F7] font-semibold">
-              Legal
-            </div>
-            <ul className="space-y-1.5 list-none p-0 text-xs">
-              <li>
-                <a
-                  href="/privacy"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/privacy');
-                  }}
-                  className="hover:text-[#F4F5F7]"
-                >
-                  Privacy Policy
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/terms"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/terms');
-                  }}
-                  className="hover:text-[#F4F5F7]"
-                >
-                  Terms of Service
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/refunds"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/refunds');
-                  }}
-                  className="hover:text-[#F4F5F7]"
-                >
-                  14-Day Refund Policy
-                </a>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="pt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[#9CA3B2]">
-          <span>
-            &copy; {new Date().getFullYear()} GhostBrain (VinHub Labs). All rights reserved.
-          </span>
-          <span className="font-mono text-[11px]">
-            Obsidian #06070A &middot; Slate #11141C &middot; Crimson #EF1A2D
-          </span>
-        </div>
       </div>
     </footer>
   );
@@ -359,22 +139,82 @@ export const SiteLayout: React.FC<LayoutProps> = ({
     if (descEl) {
       descEl.setAttribute('content', meta.description);
     }
-    const canonicalEl = document.querySelector('link[rel="canonical"]');
-    if (canonicalEl) {
-      canonicalEl.setAttribute(
-        'href',
-        `https://ghostbrain.kamalmoayed.workers.dev${meta.canonicalPath}`
-      );
-    }
   }, [currentRoute]);
 
+  const isHome = currentRoute === '/';
+
   return (
-    <div className="gb-web gb-canvas-backdrop min-h-screen flex flex-col text-[#F4F5F7]">
-      <SiteHeader
-        currentRoute={currentRoute}
-        onNavigate={onNavigate}
-        onEnterRemote={onEnterRemote}
-      />
+    <div className="dark public-v4 min-h-screen flex flex-col bg-[#111412] text-[#F5F3EE]">
+      {!isHome && (
+        <header className="wrap landscape-nav py-3.5 border-b border-[#353E36] bg-[#111412]">
+          <a
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="site-brand"
+            aria-label="GhostBrain Home"
+          >
+            <img
+              src="/assets/logo.png"
+              alt=""
+              width={28}
+              height={28}
+              className="glyph inline-block w-7 h-7 object-contain"
+            />
+            <b>GhostBrain</b>
+          </a>
+
+          <nav aria-label="Public site" className="flex items-center gap-7 text-sm font-medium">
+            <a
+              href="/#showcase"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/');
+                setTimeout(() => {
+                  document.getElementById('showcase')?.scrollIntoView({ behavior: 'smooth' });
+                }, 100);
+              }}
+            >
+              Desktop
+            </a>
+            <a
+              href="/#pricing"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/');
+                setTimeout(() => {
+                  document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
+                }, 100);
+              }}
+            >
+              Pricing
+            </a>
+            <a
+              href="/remote"
+              onClick={(e) => {
+                e.preventDefault();
+                onEnterRemote();
+              }}
+            >
+              Remote
+            </a>
+          </nav>
+
+          <a
+            href="/download"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/download');
+            }}
+            className="btn primary public-cta font-bold"
+          >
+            Get GhostBrain
+          </a>
+        </header>
+      )}
       <main id="main" className="flex-1">
         {children}
       </main>
@@ -386,781 +226,1039 @@ export const SiteLayout: React.FC<LayoutProps> = ({
 export const HomePageContent: React.FC<{
   onNavigate: (route: SiteRoute) => void;
 }> = ({ onNavigate }) => {
-  // Simulator State: 4 Core Tabs
-  const [activeTab, setActiveTab] = useState<'chat' | 'docs' | 'engine' | 'license'>('chat');
+  // Hero Prompt state
+  const [promptInput, setPromptInput] = useState('');
+  const [promptResult, setPromptResult] = useState<boolean>(false);
+  const [copiedSha, setCopiedSha] = useState<boolean>(false);
 
-  // Simulator: Chat & Search View State
-  const [selectedQueryId, setSelectedQueryId] = useState<string>('q1');
-  const [activePreviewDocId, setActivePreviewDocId] = useState<string>('doc-1');
+  // Desktop Showcase state
+  const [deskNav, setDeskNav] = useState<'assistant' | 'knowledge' | 'activity' | 'devices' | 'settings'>('assistant');
+  const [selectedFile, setSelectedFile] = useState<number>(0);
+  const [editMode, setEditMode] = useState<boolean>(false);
+  const [savedDraft, setSavedDraft] = useState<boolean>(false);
+  const [draftContent, setDraftContent] = useState<string>(
+    'Both parties agree to keep project documentation and proprietary materials confidential for three years from the effective date. Neither party shall disclose proprietary information without prior written approval.'
+  );
+  const [saveStatus, setSaveStatus] = useState<string | null>(null);
 
-  // Simulator: Document Vault View State
-  const [vaultSelectedDocId, setVaultSelectedDocId] = useState<string>('doc-1');
-  const [simSavedNotice, setSimSavedNotice] = useState<string | null>(null);
+  const sampleQuestion = 'How long does the confidentiality clause last?';
 
-  // Simulator: Engine View State (Friendly Labels - No Raw Names!)
-  const [selectedEngineTier, setSelectedEngineTier] = useState<string>('balanced');
-
-  // Simulator: License View State
-  const [simulatedLicenseTier, setSimulatedLicenseTier] = useState<'FREE' | 'PRO' | 'CLINIC'>('FREE');
-  const [simLicenseKeyInput, setSimLicenseKeyInput] = useState<string>('');
-  const [simLicenseActivated, setSimLicenseActivated] = useState<boolean>(false);
-
-  // Active items derived from state
-  const activeQuery =
-    PROTOTYPE_QUERIES.find((q) => q.id === selectedQueryId) ?? PROTOTYPE_QUERIES[0];
-  const activeChatDoc =
-    PROTOTYPE_DOCUMENTS.find((d) => d.id === activePreviewDocId) ?? PROTOTYPE_DOCUMENTS[0];
-  const activeVaultDoc =
-    PROTOTYPE_DOCUMENTS.find((d) => d.id === vaultSelectedDocId) ?? PROTOTYPE_DOCUMENTS[0];
-
-  const handleSimulateSave = (fileName: string) => {
-    setSimSavedNotice(`Updated ${fileName} · Created backup: ${fileName}.bak`);
-    setTimeout(() => setSimSavedNotice(null), 3000);
+  const handleUseSampleQuestion = () => {
+    setPromptInput(sampleQuestion);
+    setPromptResult(true);
   };
 
-  const handleSimulateActivate = () => {
-    if (simLicenseKeyInput.trim().length > 0) {
-      setSimLicenseActivated(true);
-      setSimulatedLicenseTier('PRO');
+  const handlePromptSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (promptInput.trim().length > 0) {
+      setPromptResult(true);
     }
+  };
+
+  const isMatchingQuery = (q: string) => {
+    const lower = q.toLowerCase();
+    return (
+      lower.includes('confidential') ||
+      lower.includes('clause') ||
+      lower.includes('last') ||
+      lower.includes('contract') ||
+      lower.includes('agreement') ||
+      lower.includes('three year') ||
+      lower.includes('how long')
+    );
+  };
+
+  const handleSaveDraft = () => {
+    setSaveStatus('Draft saved to local workspace cache.');
+    setTimeout(() => setSaveStatus(null), 3000);
+  };
+
+  const copyChecksum = () => {
+    navigator.clipboard?.writeText(R2_INSTALLER_SHA256).catch(() => {});
+    setCopiedSha(true);
+    setTimeout(() => setCopiedSha(false), 2000);
   };
 
   return (
     <>
       {/* =====================================================================
-       * 1. CENTERED PUNCHY HERO SECTION
+       * 1. FULL-BLEED DUSK HERO WITH ARCHIVE-AT-DUSK BACKGROUND
        * ===================================================================== */}
-      <section className="py-16 md:py-24 text-center">
-        <div className="gb-shell max-w-4xl mx-auto flex flex-col items-center">
-          <div className="inline-flex items-center gap-2 gb-crimson-pill">
-            <span className="gb-diamond" />
-            <span>100% Offline AI · Windows 10/11 Desktop App · Zero Cloud</span>
-          </div>
+      <section className="landscape-hero" id="home">
+        <img
+          src="/assets/archive-at-dusk.webp"
+          alt=""
+          className="landscape-image"
+          fetchPriority="high"
+        />
 
-          <h1 className="gb-display-font text-4xl sm:text-6xl font-extrabold tracking-tight text-[#F4F5F7] mt-6 leading-[1.08]">
-            The Privacy-First AI That Lives On Your Machine
-          </h1>
+        <div className="wrap landscape-nav">
+          <a
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="site-brand"
+            aria-label="GhostBrain Home"
+          >
+            <img
+              src="/assets/logo.png"
+              alt=""
+              width={28}
+              height={28}
+              className="glyph"
+            />
+            <b>GhostBrain</b>
+          </a>
 
-          <p className="text-[#9CA3B2] text-lg md:text-xl mt-5 max-w-2xl leading-relaxed">
-            Search, chat with, and edit local <strong className="text-[#F4F5F7]">.docx</strong> and <strong className="text-[#F4F5F7]">.xlsx</strong> files with instant cited answers — zero cloud, zero leaks, and zero subscriptions required to start.
-          </p>
-
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+          <nav aria-label="Public site">
             <a
-              href={R2_INSTALLER_URL}
+              href="#showcase"
               onClick={(e) => {
                 e.preventDefault();
-                onNavigate('/download');
+                document.getElementById('showcase')?.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="gb-cta-primary text-sm"
             >
-              <Download className="w-4 h-4" />
-              <span>Download Free Starter ({R2_INSTALLER_SIZE_MB})</span>
+              Desktop
             </a>
             <a
-              href="#simulator"
+              href="#pricing"
               onClick={(e) => {
                 e.preventDefault();
-                document.getElementById('simulator')?.scrollIntoView({ behavior: 'smooth' });
+                document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="gb-cta-secondary text-sm"
             >
-              <span>Try Desktop Simulator &darr;</span>
+              Pricing
             </a>
-          </div>
+            <a
+              href="/remote"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/remote');
+              }}
+            >
+              Remote
+            </a>
+            <a
+              href="#workflow"
+              className="nav-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('workflow')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              Workflow
+            </a>
+            <a
+              href="#hardware"
+              className="nav-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('hardware')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              Hardware
+            </a>
+            <a
+              href="#security"
+              className="nav-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('security')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              Security
+            </a>
+            <a
+              href="#companion"
+              className="nav-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('companion')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              Companion
+            </a>
+            <a
+              href="#download"
+              className="nav-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('download')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              Download
+            </a>
+            <a
+              href="#quickstart"
+              className="nav-secondary"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('quickstart')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              Quickstart
+            </a>
+          </nav>
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-mono text-[#9CA3B2]">
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-              Free Starter: $0 Forever
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-              2 GB OS Memory Reserve
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-              Zero Account Required
-            </span>
-          </div>
+          <a
+            href="#download"
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById('download')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+            className="btn primary public-cta"
+          >
+            Get GhostBrain
+          </a>
         </div>
+
+        <div className="wrap landscape-center">
+          <div className="hero-platform">Private AI for Windows</div>
+          <h1>
+            Answers from<br />your own files.
+          </h1>
+          <p>Ask about documents on your PC and open the passage behind each answer.</p>
+
+          <form onSubmit={handlePromptSubmit} className="landing-prompt">
+            <label htmlFor="hero-question">Try the assistant</label>
+            <input
+              id="hero-question"
+              name="question"
+              autoComplete="off"
+              maxLength={300}
+              value={promptInput}
+              onChange={(e) => setPromptInput(e.target.value)}
+              placeholder="Ask a question about a sample file"
+            />
+            <div className="prompt-controls">
+              <span>
+                <FileText className="w-3.5 h-3.5 inline mr-1 text-[#304E37]" />
+                Sample documents
+              </span>
+              <button
+                type="button"
+                onClick={handleUseSampleQuestion}
+                className="prompt-sample-btn font-semibold"
+                title="Show sample answer in 1 click"
+              >
+                Show sample answer
+              </button>
+              <button
+                type="submit"
+                aria-label="Show sample answer"
+                className="prompt-send"
+              >
+                <ArrowUp className="w-4 h-4" />
+              </button>
+            </div>
+
+            {promptResult && (
+              <div className="landing-result" role="status">
+                {isMatchingQuery(promptInput) ? (
+                  <>
+                    <div className="flex items-center gap-2 text-[#304E37] font-semibold mb-1">
+                      <Check className="w-4 h-4 text-[#304E37]" />
+                      <span>Verified Citation Found</span>
+                    </div>
+                    <p className="text-sm text-[#20241E] leading-relaxed">
+                      The confidentiality clause lasts <strong>three years</strong> from the agreement's effective date. It covers project documentation and proprietary materials.
+                    </p>
+                    <div className="flex items-center justify-between pt-1 text-xs">
+                      <span className="text-[#525D51]">Source: Studio agreement.docx · Section 8.1</span>
+                      <a
+                        href="#showcase"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          document.getElementById('showcase')?.scrollIntoView({ behavior: 'smooth' });
+                        }}
+                        className="text-[#304E37] font-semibold underline underline-offset-2 hover:text-[#203626]"
+                      >
+                        Explore in desktop showcase ↓
+                      </a>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 text-[#7A6321] font-semibold mb-1">
+                      <Sparkles className="w-4 h-4 text-[#7A6321]" />
+                      <span>No matching passage in sample files</span>
+                    </div>
+                    <p className="text-xs text-[#525D51] leading-relaxed">
+                      "{promptInput}" is not covered in <code>Studio agreement.docx</code>. Try the preset sample question to see local citation extraction in action:
+                    </p>
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={handleUseSampleQuestion}
+                        className="text-xs font-semibold px-2.5 py-1.5 rounded-md bg-[#EAE8DD] hover:bg-[#DDD9CB] text-[#20241E] inline-flex items-center gap-1.5 transition"
+                      >
+                        <span>Show sample answer for: "How long does the confidentiality clause last?"</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </form>
+        </div>
+
+        <a
+          className="hero-down"
+          href="#showcase"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById('showcase')?.scrollIntoView({ behavior: 'smooth' });
+          }}
+        >
+          Explore the desktop <ChevronDown className="w-4 h-4 inline ml-1" />
+        </a>
       </section>
 
       {/* =====================================================================
-       * 2. INTERACTIVE DESKTOP APP SIMULATOR (THE CENTERPIECE)
+       * 2. DESKTOP WORKSTATION SHOWCASE (#showcase)
        * ===================================================================== */}
-      <section id="simulator" className="py-12 md:py-20 border-t border-[rgba(244,245,247,0.08)] bg-[#080A0F]">
-        <div className="gb-shell">
-          <div className="text-center max-w-2xl mx-auto mb-8">
-            <span className="gb-crimson-pill">
-              <span className="gb-diamond" />
-              Interactive Desktop Simulator
-            </span>
-            <h2 className="gb-display-font text-2xl md:text-4xl font-bold text-[#F4F5F7] mt-3">
-              Experience GhostBrain Like It&apos;s Already Installed
-            </h2>
-            <p className="text-[#9CA3B2] text-sm md:text-base mt-2">
-              Click through the tabs below to explore how the desktop app searches local files, grounds answers with citations, and manages your offline vault.
-            </p>
+      <section id="showcase" className="landscape-showcase">
+        <div className="wrap">
+          <div className="section-lead">
+            <h2>From question to source.</h2>
+            <p>Chat in the center. Read and edit a draft from Knowledge on the right.</p>
           </div>
 
-          {/* Desktop Window Frame Wrapper */}
-          <div className="gb-workbench max-w-5xl mx-auto">
-            {/* Window Titlebar */}
-            <div className="gb-workbench-titlebar">
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-[#EF1A2D]" />
-                <span className="w-3 h-3 rounded-full bg-[#262C3A]" />
-                <span className="w-3 h-3 rounded-full bg-[#262C3A]" />
-                <span className="font-mono text-xs text-[#F4F5F7] ml-2 font-medium">
-                  GhostBrain Desktop — Offline Local Workspace
-                </span>
-              </div>
-              <div className="flex items-center gap-2 font-mono text-[11px] text-[#9CA3B2]">
-                <span className="px-2 py-0.5 rounded bg-[#06070A] border border-[rgba(244,245,247,0.1)] text-[#EF1A2D] font-semibold">
-                  ● 100% OFFLINE
-                </span>
-              </div>
-            </div>
-
-            {/* Window Layout: Tabbed Sidebar + Main Content Screen */}
-            <div className="grid grid-cols-1 md:grid-cols-12 min-h-[460px]">
-              {/* Simulated App Navigation Sidebar */}
-              <div className="md:col-span-4 bg-[#11141C] p-3 md:p-4 border-r border-[rgba(244,245,247,0.08)] flex flex-col justify-between">
-                <div className="space-y-1">
-                  <div className="font-mono text-[10px] uppercase text-[#9CA3B2] tracking-wider px-3 py-1">
-                    Desktop Navigation
+          <div className="concept-showcase" aria-label="GhostBrain desktop workspace preview">
+            <div className="app-frame three-pane dark">
+              <aside className="desk-rail">
+                <a className="desk-brand" href="#showcase" aria-label="GhostBrain Assistant">
+                  <img src="/assets/logo.png" className="glyph" alt="" width={24} height={24} />
+                  <span>GhostBrain</span>
+                </a>
+                <nav className="side-nav" aria-label="Desktop workspace">
+                  <button
+                    type="button"
+                    className="btn work-tab"
+                    aria-current={deskNav === 'assistant' ? 'page' : undefined}
+                    onClick={() => setDeskNav('assistant')}
+                  >
+                    <MessageSquare className="ico" />
+                    <span>Assistant</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn work-tab"
+                    aria-current={deskNav === 'knowledge' ? 'page' : undefined}
+                    onClick={() => setDeskNav('knowledge')}
+                  >
+                    <Folder className="ico" />
+                    <span>Knowledge</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn work-tab"
+                    aria-current={deskNav === 'activity' ? 'page' : undefined}
+                    onClick={() => setDeskNav('activity')}
+                  >
+                    <Cpu className="ico" />
+                    <span>Activity</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn work-tab"
+                    aria-current={deskNav === 'devices' ? 'page' : undefined}
+                    onClick={() => setDeskNav('devices')}
+                  >
+                    <Monitor className="ico" />
+                    <span>Devices</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn work-tab"
+                    aria-current={deskNav === 'settings' ? 'page' : undefined}
+                    onClick={() => setDeskNav('settings')}
+                  >
+                    <Sliders className="ico" />
+                    <span>Settings</span>
+                  </button>
+                </nav>
+                <div className="side-bottom">
+                  <button type="button" className="btn work-tab">
+                    <Layers className="ico" />
+                    <span>First-run setup</span>
+                  </button>
+                  <div className="side-status">
+                    <Lock className="ico" /> <span>Local workspace</span>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('chat')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium text-left transition cursor-pointer ${
-                      activeTab === 'chat'
-                        ? 'bg-[#EF1A2D] text-white shadow'
-                        : 'text-[#9CA3B2] hover:bg-[#181C27] hover:text-[#F4F5F7]'
-                    }`}
-                  >
-                    <MessageSquare className="w-4 h-4 shrink-0" />
-                    <span>Chat &amp; Search</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('docs')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium text-left transition cursor-pointer ${
-                      activeTab === 'docs'
-                        ? 'bg-[#EF1A2D] text-white shadow'
-                        : 'text-[#9CA3B2] hover:bg-[#181C27] hover:text-[#F4F5F7]'
-                    }`}
-                  >
-                    <Folder className="w-4 h-4 shrink-0" />
-                    <span>Document Vault</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('engine')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium text-left transition cursor-pointer ${
-                      activeTab === 'engine'
-                        ? 'bg-[#EF1A2D] text-white shadow'
-                        : 'text-[#9CA3B2] hover:bg-[#181C27] hover:text-[#F4F5F7]'
-                    }`}
-                  >
-                    <Cpu className="w-4 h-4 shrink-0" />
-                    <span>AI Engine &amp; RAM</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('license')}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium text-left transition cursor-pointer ${
-                      activeTab === 'license'
-                        ? 'bg-[#EF1A2D] text-white shadow'
-                        : 'text-[#9CA3B2] hover:bg-[#181C27] hover:text-[#F4F5F7]'
-                    }`}
-                  >
-                    <KeyRound className="w-4 h-4 shrink-0" />
-                    <span>Air-Gap License</span>
-                  </button>
                 </div>
+              </aside>
 
-                {/* Sidebar Footer: System Status */}
-                <div className="mt-4 p-3 rounded-lg bg-[#06070A] border border-[rgba(244,245,247,0.06)] font-mono text-[11px] text-[#9CA3B2]">
-                  <div className="flex items-center justify-between text-[#F4F5F7]">
-                    <span>Local Vault:</span>
-                    <span className="text-[#EF1A2D] font-bold">2 Files Indexed</span>
-                  </div>
-                  <div className="mt-1 text-[10px]">
-                    OS Memory Reserve: 2,048 MB Floor
-                  </div>
+              <div className="workbar">
+                <div className="work-location">
+                  <span>Workspace</span>
+                  <ArrowRight className="ico" />
+                  <strong>Assistant</strong>
+                </div>
+                <div className="workbar-right">
+                  <span className="demo-label">Design preview</span>
+                  <span className="controls" aria-hidden="true">— &nbsp; □ &nbsp; ×</span>
                 </div>
               </div>
 
-              {/* Simulated Content Stage */}
-              <div className="md:col-span-8 p-5 md:p-6 bg-[#06070A] flex flex-col justify-between">
-                {/* VIEW 1: CHAT & SEARCH */}
-                {activeTab === 'chat' && (
-                  <div className="space-y-4">
-                    <div className="text-xs font-mono text-[#9CA3B2]">
-                      CLICK A SAMPLE QUESTION TO TEST LOCAL GROUNDED SYNTHESIS:
-                    </div>
-
-                    {/* Clickable Sample Prompts */}
-                    <div className="flex flex-wrap gap-2">
-                      {PROTOTYPE_QUERIES.map((q) => (
-                        <button
-                          key={q.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedQueryId(q.id);
-                            setActivePreviewDocId(q.targetDocId);
-                          }}
-                          className={`px-3 py-2 rounded-lg text-xs font-medium text-left transition cursor-pointer border ${
-                            selectedQueryId === q.id
-                              ? 'bg-[rgba(239,26,45,0.18)] border-[#EF1A2D] text-[#F4F5F7]'
-                              : 'bg-[#11141C] border-[rgba(244,245,247,0.1)] text-[#9CA3B2] hover:text-[#F4F5F7]'
-                          }`}
-                        >
-                          &ldquo;{q.prompt}&rdquo;
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Assistant Response Card */}
-                    <div className="p-4 rounded-xl bg-[#11141C] border border-[rgba(244,245,247,0.09)] space-y-3">
-                      <div className="flex items-center justify-between text-[11px] font-mono text-[#9CA3B2]">
-                        <span>GHOSTBRAIN LOCAL ASSISTANT</span>
-                        <span className="text-[#EF1A2D]">Grounded with Citations</span>
-                      </div>
-
-                      <p className="text-sm text-[#F4F5F7] leading-relaxed">
-                        {activeQuery.answerText}
-                      </p>
-
-                      <div className="pt-2">
-                        <button
-                          type="button"
-                          onClick={() => setActivePreviewDocId(activeQuery.targetDocId)}
-                          className="gb-cite"
-                        >
-                          {activeQuery.citationBadge}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Grounded Document Preview Drawer */}
-                    <div className="p-4 rounded-xl bg-[#141720] border border-[rgba(244,245,247,0.12)]">
-                      <div className="flex items-center justify-between text-xs font-mono text-[#9CA3B2] mb-1">
-                        <span className="text-[#F4F5F7] font-semibold">
-                          Source Document: {activeChatDoc.name}
-                        </span>
-                        <span>{activeChatDoc.type}</span>
-                      </div>
-                      <p className="text-xs text-[#9CA3B2] italic leading-relaxed mt-2 p-2.5 rounded bg-[#06070A] border border-[rgba(244,245,247,0.06)]">
-                        &ldquo;{activeChatDoc.citedClause}&rdquo;
-                      </p>
-                      <div className="mt-2 text-[11px] font-mono text-[#EF1A2D]">
-                        &check; Exact passage located in local folder with 0 cloud queries
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* VIEW 2: DOCUMENT VAULT */}
-                {activeTab === 'docs' && (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono text-[#9CA3B2]">
-                        WATCHED LOCAL FOLDER: MY DOCUMENTS (2 FILES)
-                      </span>
-                      <span className="text-xs font-mono text-[#EF1A2D]">
-                        Auto-Sync Active
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {PROTOTYPE_DOCUMENTS.map((doc) => (
-                        <button
-                          key={doc.id}
-                          type="button"
-                          onClick={() => setVaultSelectedDocId(doc.id)}
-                          className={`p-3.5 rounded-xl text-left border transition cursor-pointer ${
-                            vaultSelectedDocId === doc.id
-                              ? 'bg-[rgba(239,26,45,0.14)] border-[#EF1A2D]'
-                              : 'bg-[#11141C] border-[rgba(244,245,247,0.08)] hover:border-[rgba(244,245,247,0.2)]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between font-mono text-[11px]">
-                            <span className="px-1.5 py-0.5 rounded bg-[#06070A] text-[#EF1A2D] font-bold">
-                              {doc.type}
-                            </span>
-                            <span className="text-[#9CA3B2]">{doc.size}</span>
-                          </div>
-                          <div className="text-xs font-semibold text-[#F4F5F7] mt-2 truncate">
-                            {doc.name}
-                          </div>
-                          <div className="text-[11px] text-[#9CA3B2] mt-0.5">
-                            {doc.folder}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Document Details & In-Place Action */}
-                    <div className="p-4 rounded-xl bg-[#11141C] border border-[rgba(244,245,247,0.08)] space-y-3">
-                      <div className="text-xs font-semibold text-[#F4F5F7] flex items-center justify-between">
-                        <span>Selected File: {activeVaultDoc.name}</span>
-                        <span className="font-mono text-xs text-[#9CA3B2]">
-                          {activeVaultDoc.modified}
-                        </span>
-                      </div>
-
-                      <div className="p-3 rounded-lg bg-[#06070A] border border-[rgba(244,245,247,0.06)] text-xs text-[#9CA3B2] leading-relaxed">
-                        {activeVaultDoc.citedClause}
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => handleSimulateSave(activeVaultDoc.name)}
-                          className="gb-cta-primary !min-h-[36px] !px-3.5 !text-xs cursor-pointer"
-                        >
-                          <FileCheck className="w-3.5 h-3.5" />
-                          Simulate Edit &amp; Save (.bak backup)
-                        </button>
-                        <span className="text-[11px] font-mono text-[#9CA3B2]">
-                          Automatic atomic backup guard
-                        </span>
-                      </div>
-
-                      {simSavedNotice && (
-                        <div className="p-2 rounded bg-[rgba(239,26,45,0.16)] border border-[rgba(239,26,45,0.35)] text-xs font-mono text-[#F4F5F7]">
-                          &check; {simSavedNotice}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* VIEW 3: AI ENGINE & RAM */}
-                {activeTab === 'engine' && (
-                  <div className="space-y-4">
+              <section className="work-surface light" aria-label="Workspace content">
+                <div className="desktop-content focus-chat">
+                  <div className="focus-top">
                     <div>
-                      <div className="text-xs font-mono text-[#9CA3B2]">
-                        LOCAL AI ENGINE SELECTION (FRIENDLY PROFILES)
-                      </div>
-                      <p className="text-xs text-[#9CA3B2] mt-1">
-                        GhostBrain automatically detects your hardware and selects the best profile without needing manual tuning.
-                      </p>
+                      <span className="mono">Assistant</span>
+                      <h2>Confidentiality review</h2>
                     </div>
-
-                    <div className="space-y-2.5">
-                      {[
-                        {
-                          id: 'compact',
-                          title: 'Compact Local Engine',
-                          detail: 'Fast CPU inference · Runs easily on 4–8 GB laptops',
-                          recommended: 'Standard laptops',
-                        },
-                        {
-                          id: 'balanced',
-                          title: 'Balanced Reasoning Engine',
-                          detail: 'High-speed synthesis · Recommended for 8–16 GB machines',
-                          recommended: 'Pro workstations',
-                        },
-                        {
-                          id: 'studio',
-                          title: 'High-Performance Studio Engine',
-                          detail: 'Full GPU acceleration · Active on 16–32 GB+ PCs',
-                          recommended: 'Power users & clinics',
-                        },
-                      ].map((eng) => (
-                        <div
-                          key={eng.id}
-                          onClick={() => setSelectedEngineTier(eng.id)}
-                          className={`p-3.5 rounded-xl border flex items-center justify-between cursor-pointer transition ${
-                            selectedEngineTier === eng.id
-                              ? 'bg-[rgba(239,26,45,0.14)] border-[#EF1A2D]'
-                              : 'bg-[#11141C] border-[rgba(244,245,247,0.08)] hover:border-[rgba(244,245,247,0.2)]'
-                          }`}
-                        >
-                          <div>
-                            <div className="text-xs font-bold text-[#F4F5F7] flex items-center gap-2">
-                              {eng.title}
-                              {selectedEngineTier === eng.id && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#EF1A2D] text-white font-mono">
-                                  ACTIVE
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-[#9CA3B2] mt-0.5">
-                              {eng.detail}
-                            </div>
-                          </div>
-                          <span className="text-[11px] font-mono text-[#9CA3B2] hidden sm:inline">
-                            {eng.recommended}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="p-3.5 rounded-xl bg-[#11141C] border border-[rgba(244,245,247,0.08)] font-mono text-xs flex items-center justify-between">
-                      <span className="text-[#9CA3B2]">OS Safety Floor:</span>
-                      <span className="text-[#EF1A2D] font-bold">2,048 MB RAM Reserved</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* VIEW 4: AIR-GAP LICENSE */}
-                {activeTab === 'license' && (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono text-[#9CA3B2]">
-                        OFFLINE ENTITLEMENT STATUS
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded text-xs font-mono font-semibold ${
-                          simulatedLicenseTier === 'FREE'
-                            ? 'bg-[#181C27] text-[#9CA3B2] border border-[rgba(244,245,247,0.1)]'
-                            : 'bg-[rgba(239,26,45,0.2)] text-[#EF1A2D] border border-[#EF1A2D]'
-                        }`}
-                      >
-                        {simulatedLicenseTier === 'FREE'
-                          ? 'FREE STARTER (1 FOLDER)'
-                          : 'PERSONAL PRO (UNLIMITED)'}
-                      </span>
-                    </div>
-
-                    <div className="p-4 rounded-xl bg-[#11141C] border border-[rgba(244,245,247,0.08)] space-y-3">
-                      <label
-                        htmlFor="sim-license-key"
-                        className="block text-xs font-mono text-[#F4F5F7]"
-                      >
-                        Simulate License Key Activation:
-                      </label>
-                      <div className="flex gap-2">
-                        <input
-                          id="sim-license-key"
-                          type="text"
-                          placeholder="GB1.eyJ0aWVyIjoiUEVSU09OQUwifQ..."
-                          value={simLicenseKeyInput}
-                          onChange={(e) => setSimLicenseKeyInput(e.target.value)}
-                          className="flex-1 px-3 py-2 rounded-lg bg-[#06070A] border border-[rgba(244,245,247,0.14)] text-xs font-mono text-[#F4F5F7] outline-none focus:border-[#EF1A2D]"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleSimulateActivate}
-                          className="gb-cta-primary !min-h-[36px] !px-4 !text-xs cursor-pointer"
-                        >
-                          Activate
-                        </button>
-                      </div>
-
-                      {simLicenseActivated ? (
-                        <div className="text-xs font-mono text-[#10B981] bg-[rgba(16,185,129,0.12)] p-2.5 rounded-lg border border-[rgba(16,185,129,0.3)]">
-                          &check; License key verified offline in 0.4ms. Unlimited folders unlocked!
-                        </div>
-                      ) : (
-                        <div className="text-[11px] text-[#9CA3B2]">
-                          Free Starter allows 1 watched folder forever. Pro keys activate instantly without contacting any server.
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs text-[#9CA3B2]">
-                      <span>Need a license key?</span>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('/pricing')}
-                        className="font-mono text-[#EF1A2D] hover:underline cursor-pointer"
-                      >
-                        View Pricing Plans &rarr;
+                    <div className="work-actions">
+                      <button className="btn knowledge-toggle" type="button">
+                        <Folder className="ico" /> Files
+                      </button>
+                      <button className="btn secondary" type="button" onClick={() => setPromptInput('')}>
+                        New chat +
                       </button>
                     </div>
                   </div>
-                )}
 
-                {/* Simulator Bottom Status Bar */}
-                <div className="mt-4 pt-3 border-t border-[rgba(244,245,247,0.08)] flex items-center justify-between text-[11px] font-mono text-[#9CA3B2]">
-                  <span>Local SQLite + Vector Store Active</span>
-                  <span className="text-[#F4F5F7]">Zero Cloud Telemetry</span>
+                  <div className="focus-thread">
+                    <div className="focus-prompt">
+                      <span className="thread-key">You</span>
+                      <h3>How long does the confidentiality clause last?</h3>
+                    </div>
+                    <div className="focus-response">
+                      <div className="thread-key">
+                        <img src="/assets/logo.png" className="glyph" alt="" width={16} height={16} />
+                        <span>GhostBrain</span>
+                        <span className="ml-auto text-xs text-[#6c7769] font-normal">Sample answer</span>
+                      </div>
+                      <p>
+                        The confidentiality clause lasts <strong>three years</strong> from the agreement's effective date. It covers project documentation and proprietary materials.
+                      </p>
+                      <button className="citation" type="button" onClick={() => setSelectedFile(0)}>
+                        1 · Studio agreement, Section 8.1 →
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="composer">
+                    <input placeholder="Ask about your files…" readOnly />
+                    <button className="btn primary icon" type="button" aria-label="Send">
+                      <ArrowUp className="ico" />
+                    </button>
+                  </div>
                 </div>
-              </div>
+              </section>
+
+              <aside className="knowledge-rail light" id="work-knowledge" aria-label="Knowledge file panel">
+                <div className="knowledge-head">
+                  <div>
+                    <h2>Knowledge</h2>
+                    <p>Sample files</p>
+                  </div>
+                </div>
+
+                <div className="file-list" aria-label="Sample files">
+                  <button
+                    type="button"
+                    className="file-item"
+                    aria-pressed={selectedFile === 0}
+                    onClick={() => {
+                      setSelectedFile(0);
+                      setDraftContent('Both parties agree to keep project documentation and proprietary materials confidential for three years from the effective date. Processed 100% offline.');
+                    }}
+                  >
+                    <FileText className="ico" />
+                    <span>
+                      <strong>Studio_Agreement.docx</strong>
+                      <small>DOCX · Legal Contracts</small>
+                    </span>
+                    <ArrowRight className="ico" />
+                  </button>
+                  <button
+                    type="button"
+                    className="file-item"
+                    aria-pressed={selectedFile === 1}
+                    onClick={() => {
+                      setSelectedFile(1);
+                      setDraftContent('All patient intake records, diagnostic charts, and clinical guidelines must remain encrypted on physical local media with zero outbound telemetry.');
+                    }}
+                  >
+                    <FileText className="ico" />
+                    <span>
+                      <strong>Clinic_Compliance_Manual.pdf</strong>
+                      <small>PDF · Medical Compliance</small>
+                    </span>
+                    <ArrowRight className="ico" />
+                  </button>
+                </div>
+
+                <article className="file-preview">
+                  <header>
+                    <span className="file-section">{selectedFile === 0 ? 'Section 8.1' : 'Section 4.2'}</span>
+                    <h3>{selectedFile === 0 ? 'Confidentiality' : 'Air-Gap Protocol'}</h3>
+                  </header>
+                  <div className="file-tools" aria-label="File preview mode">
+                    <button
+                      type="button"
+                      aria-pressed={!editMode}
+                      onClick={() => setEditMode(false)}
+                    >
+                      View
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={editMode}
+                      onClick={() => setEditMode(true)}
+                    >
+                      Edit draft
+                    </button>
+                  </div>
+                  {editMode ? (
+                    <form
+                      className="sample-editor"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setEditMode(false);
+                        setSavedDraft(true);
+                        setTimeout(() => setSavedDraft(false), 2500);
+                      }}
+                    >
+                      <label htmlFor="draft-text">Sample excerpt</label>
+                      <textarea
+                        id="draft-text"
+                        rows={5}
+                        value={draftContent}
+                        onChange={(e) => setDraftContent(e.target.value)}
+                      />
+                      <p>Draft edits stay in this preview.</p>
+                      <div className="btns">
+                        <button className="btn primary" type="submit">
+                          Save draft
+                        </button>
+                        <button
+                          className="btn"
+                          type="button"
+                          onClick={() => setEditMode(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div className="preview-copy">
+                        {selectedFile === 0 ? (
+                          <>
+                            Both parties agree to keep project documentation and proprietary materials confidential for{' '}
+                            <mark>three years from the effective date</mark>. Processed 100% offline.
+                          </>
+                        ) : (
+                          <>
+                            All patient intake records, diagnostic charts, and clinical guidelines must remain encrypted on physical disk with{' '}
+                            <mark>zero outbound network telemetry</mark>.
+                          </>
+                        )}
+                      </div>
+                      <div className="file-foot" role="status">
+                        {savedDraft ? 'Sample draft saved.' : 'Air-gapped excerpt'}
+                      </div>
+                    </>
+                  )}
+                </article>
+              </aside>
             </div>
           </div>
         </div>
       </section>
 
       {/* =====================================================================
-       * 3. THREE-STEP "HOW IT WORKS" SECTION (Distinct Elevated Container)
+       * 3. WORKFLOW & HOW IT WORKS SECTION (#workflow)
        * ===================================================================== */}
-      <section className="py-20 md:py-28 border-t border-[rgba(244,245,247,0.08)] bg-[#0B0D14]">
-        <div className="gb-shell">
-          <div className="text-center max-w-2xl mx-auto mb-12">
-            <span className="gb-crimson-pill">
-              <span className="gb-diamond" />
-              Three-Step Workflow
-            </span>
-            <h2 className="gb-display-font text-3xl md:text-4xl font-bold text-[#F4F5F7] mt-3">
-              How GhostBrain Works in Practice
-            </h2>
-            <p className="text-[#9CA3B2] text-sm md:text-base mt-2">
-              No complex setup. No cloud accounts. From installer to cited answers in under two minutes.
+      <section id="workflow" className="landscape-workflow py-20 bg-[#111412] border-t border-[#353E36]">
+        <div className="wrap workflow-grid">
+          <div>
+            <span className="section-kicker">Interactive Workflow</span>
+            <h2>Instant Recall. Invisible Footprint.</h2>
+            <p className="text-[#A4B3A2] mb-6 text-base leading-relaxed">
+              Point GhostBrain at your local directory. It vectorizes thousands of PDFs and documents into a secure local database instantly, bypassing the cloud entirely.
             </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="gb-panel p-6 flex flex-col justify-between">
-              <div>
-                <div className="w-10 h-10 rounded-xl bg-[rgba(239,26,45,0.14)] text-[#EF1A2D] flex items-center justify-center font-mono font-bold text-sm mb-4">
-                  01
-                </div>
-                <h3 className="gb-display-font text-xl font-bold text-[#F4F5F7]">
-                  Connect Local Folder
-                </h3>
-                <p className="text-sm text-[#9CA3B2] mt-2.5 leading-relaxed">
-                  Point GhostBrain to any working folder on your PC. It reads your .docx, .xlsx, and .pdf documents locally, creating an offline index in seconds.
-                </p>
-              </div>
-              <div className="mt-6 font-mono text-xs text-[#EF1A2D]">
-                Automatic file save sync
-              </div>
-            </div>
-
-            <div className="gb-panel p-6 flex flex-col justify-between">
-              <div>
-                <div className="w-10 h-10 rounded-xl bg-[rgba(239,26,45,0.14)] text-[#EF1A2D] flex items-center justify-center font-mono font-bold text-sm mb-4">
-                  02
-                </div>
-                <h3 className="gb-display-font text-xl font-bold text-[#F4F5F7]">
-                  Ask with Instant Citations
-                </h3>
-                <p className="text-sm text-[#9CA3B2] mt-2.5 leading-relaxed">
-                  Ask natural questions about your contracts, finances, or notes. GhostBrain responds with clear answers and clickable citation tags.
-                </p>
-              </div>
-              <div className="mt-6 font-mono text-xs text-[#EF1A2D]">
-                Exact paragraph citations
-              </div>
-            </div>
-
-            <div className="gb-panel p-6 flex flex-col justify-between">
-              <div>
-                <div className="w-10 h-10 rounded-xl bg-[rgba(239,26,45,0.14)] text-[#EF1A2D] flex items-center justify-center font-mono font-bold text-sm mb-4">
-                  03
-                </div>
-                <h3 className="gb-display-font text-xl font-bold text-[#F4F5F7]">
-                  Edit In-Place with Backups
-                </h3>
-                <p className="text-sm text-[#9CA3B2] mt-2.5 leading-relaxed">
-                  Preview or edit cited clauses directly from the app. GhostBrain saves your file and automatically creates a .bak backup copy for safety.
-                </p>
-              </div>
-              <div className="mt-6 font-mono text-xs text-[#EF1A2D]">
-                Automated .bak backup copy
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* =====================================================================
-       * 4. STREAMLINED PRICING SUMMARY SECTION
-       * ===================================================================== */}
-      <section className="py-20 md:py-28 border-t border-[rgba(244,245,247,0.08)]">
-        <div className="gb-shell">
-          <div className="text-center max-w-2xl mx-auto mb-12">
-            <span className="gb-crimson-pill">
-              <span className="gb-diamond" />
-              Transparent Pricing
-            </span>
-            <h2 className="gb-display-font text-3xl md:text-4xl font-bold text-[#F4F5F7] mt-3">
-              Simple Plans. 100% Offline Software.
-            </h2>
-            <p className="text-[#9CA3B2] text-sm md:text-base mt-2">
-              Download free for 1 folder, or upgrade to Personal Pro for unlimited vaults across your PC.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto items-stretch">
-            {/* Free Starter */}
-            <div className="gb-panel p-6 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-[#9CA3B2] uppercase font-bold">
-                    Free Starter
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-[#181C27] text-xs font-mono text-[#F4F5F7]">
-                    Default
-                  </span>
-                </div>
-                <div className="mt-4 flex items-baseline gap-1">
-                  <span className="gb-display-font text-4xl font-extrabold text-[#F4F5F7]">$0</span>
-                  <span className="text-xs text-[#9CA3B2]">forever</span>
-                </div>
-                <p className="text-xs text-[#9CA3B2] mt-2">
-                  Included with the desktop download. Perfect for trying GhostBrain on your primary folder.
-                </p>
-                <ul className="mt-6 space-y-2.5 text-xs text-[#F4F5F7] list-none p-0">
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-                    1 watched local folder
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-                    Offline search &amp; cited answers
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-                    2 GB OS RAM safety reserve
-                  </li>
-                </ul>
-              </div>
-              <div className="mt-8 pt-4 border-t border-[rgba(244,245,247,0.08)]">
+            <div>
+              <details open>
+                <summary>Choose your local directory</summary>
+                <p>Open Knowledge on your PC and select any litigation, research, or patient folder. Indexing runs 100% locally on your machine.</p>
+              </details>
+              <details>
+                <summary>Trace every verified citation</summary>
+                <p>Open a citation beside the conversation to read the exact passage in context, complete with document provenance.</p>
+              </details>
+              <details>
+                <summary>Stateless mobile pairing</summary>
+                <p>Tunnel into your local workspace securely with ephemeral QR handshakes. When severed, zero data remains on the phone.</p>
                 <a
-                  href={R2_INSTALLER_URL}
+                  href="/remote"
                   onClick={(e) => {
                     e.preventDefault();
-                    onNavigate('/download');
+                    onNavigate('/remote');
                   }}
-                  className="gb-cta-secondary w-full text-xs"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  Download Free
+                  Preview phone pairing &rarr;
                 </a>
-              </div>
-            </div>
-
-            {/* Personal Pro */}
-            <div className="gb-panel-crimson p-6 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-[#EF1A2D] uppercase font-bold">
-                    Personal Pro
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-[#EF1A2D] text-xs font-mono text-white font-bold">
-                    Popular
-                  </span>
-                </div>
-                <div className="mt-4 flex items-baseline gap-1">
-                  <span className="gb-display-font text-4xl font-extrabold text-[#F4F5F7]">$49</span>
-                  <span className="text-xs text-[#9CA3B2]">/ year</span>
-                </div>
-                <p className="text-xs text-[#9CA3B2] mt-2">
-                  For professionals and founders who need to search across multiple local folders and drives.
-                </p>
-                <ul className="mt-6 space-y-2.5 text-xs text-[#F4F5F7] list-none p-0">
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-                    Unlimited watched folders &amp; drives
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-                    In-place .docx &amp; .xlsx editing
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-                    Offline cryptographic license key
-                  </li>
-                </ul>
-              </div>
-              <div className="mt-8 pt-4 border-t border-[rgba(244,245,247,0.08)]">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/pricing')}
-                  className="gb-cta-primary w-full text-xs cursor-pointer"
-                >
-                  <KeyRound className="w-3.5 h-3.5" />
-                  Get Personal Pro ($49/yr)
-                </button>
-              </div>
-            </div>
-
-            {/* Clinic Air-Gap */}
-            <div className="gb-panel p-6 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-[#9CA3B2] uppercase font-bold">
-                    Clinic / Air-Gap
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-[#181C27] text-xs font-mono text-[#F4F5F7]">
-                    Regulated
-                  </span>
-                </div>
-                <div className="mt-4 flex items-baseline gap-1">
-                  <span className="gb-display-font text-4xl font-extrabold text-[#F4F5F7]">$199</span>
-                  <span className="text-xs text-[#9CA3B2]">/ year</span>
-                </div>
-                <p className="text-xs text-[#9CA3B2] mt-2">
-                  For healthcare clinics, law firms, and research labs requiring verified air-gapped compliance.
-                </p>
-                <ul className="mt-6 space-y-2.5 text-xs text-[#F4F5F7] list-none p-0">
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-                    Hard Air-Gap Lock (sockets disabled)
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-                    AES-256 encrypted local database
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="w-3.5 h-3.5 text-[#EF1A2D]" />
-                    Tamper-evident local audit logs
-                  </li>
-                </ul>
-              </div>
-              <div className="mt-8 pt-4 border-t border-[rgba(244,245,247,0.08)]">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/pricing')}
-                  className="gb-cta-secondary w-full text-xs cursor-pointer"
-                >
-                  <Lock className="w-3.5 h-3.5 text-[#EF1A2D]" />
-                  Get Clinic License
-                </button>
-              </div>
+              </details>
             </div>
           </div>
 
-          <div className="mt-10 text-center">
-            <button
-              type="button"
-              onClick={() => onNavigate('/pricing')}
-              className="inline-flex items-center gap-2 font-mono text-xs text-[#EF1A2D] hover:underline cursor-pointer"
-            >
-              <span>View Full Feature Comparison &amp; Activation Guide &rarr;</span>
-            </button>
+          {/* Right Card: Archive File Citation Excerpt */}
+          <div className="archive-file">
+            <div className="archive-excerpt">
+              <span>
+                <FileText className="w-3.5 h-3.5 inline mr-1 text-[#304E37]" />
+                Studio_Agreement.docx
+              </span>
+              <h3>Confidentiality</h3>
+              <p>
+                Both parties agree to keep project documentation and proprietary materials confidential for{' '}
+                <mark>three years from the effective date</mark>. Processed 100% offline.
+              </p>
+              <small>Sample document · Section 8.1 · Air-Gapped</small>
+            </div>
           </div>
         </div>
       </section>
 
       {/* =====================================================================
-       * 5. FAQ SECTION
+       * 4. HARDWARE SECTION (#hardware)
        * ===================================================================== */}
-      <section className="py-20 border-t border-[rgba(244,245,247,0.08)] bg-[#0B0D14]">
-        <div className="gb-shell max-w-4xl">
-          <div className="text-center mb-10">
-            <span className="gb-crimson-pill">
-              <span className="gb-diamond" />
-              Frequently Asked Questions
-            </span>
-            <h2 className="gb-display-font text-3xl font-bold text-[#F4F5F7] mt-3">
-              Common Questions About GhostBrain
-            </h2>
+      <section className="public-segment hardware-section" id="hardware">
+        <div className="wrap segment-grid">
+          <div>
+            <span className="section-kicker">Hardware</span>
+            <h2>Adaptive Silicon Profiling.</h2>
+            <p>
+              Engineered to run smoothly on the hardware you already own, capping memory usage to protect your multitasking workflow.
+            </p>
+            <a
+              href="#download"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('download')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              See Windows setup ↘
+            </a>
+          </div>
+          <dl className="capability-list">
+            <div>
+              <dt>Rapid Cryptographic Indexing</dt>
+              <dd>Leverage BLAKE3 hashing to instantly pinpoint matching passages without spinning up heavy language models. Turn messy Downloads folders and quarterly reports into a searchable workspace in seconds.</dd>
+            </div>
+            <div>
+              <dt>CPU-First Inference</dt>
+              <dd>Whisper-quiet processing designed to run efficiently on standard 8GB and 16GB office laptops. No dedicated gaming hardware or IT department required.</dd>
+            </div>
+            <div>
+              <dt>Memory &amp; Storage Respect</dt>
+              <dd>GhostBrain caps its memory usage dynamically so you can keep your spreadsheets, emails, and browser tabs open. Keep your primary OS drive clean by routing storage directly to secondary drives.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * 5. SECURITY SECTION (#security)
+       * ===================================================================== */}
+      <section className="public-segment security-section" id="security">
+        <div className="wrap segment-grid">
+          <div>
+            <span className="section-kicker">Security</span>
+            <h2>Zero Telemetry. Total Sovereignty.</h2>
+            <p>
+              Built for strict legal and medical privacy requirements. Passes compliance audits by default because the network connection is mathematically severed.
+            </p>
+            <a
+              href="/remote"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/remote');
+              }}
+            >
+              See how remote access works ↘
+            </a>
+          </div>
+          <div className="security-steps">
+            <div>
+              <Folder className="ico text-[#304E37]" />
+              <div>
+                <b>Air-Gapped Ingestion</b>
+                <p>Your litigation notes, financial PDFs, and patient intake guidelines are parsed, chunked, and stored strictly on your physical disk. Zero cloud processing means zero risk of external data breaches.</p>
+              </div>
+            </div>
+            <div>
+              <Search className="ico text-[#304E37]" />
+              <div>
+                <b>Offline Cryptographic Licensing</b>
+                <p>Validate your Pro or Clinic Air-Gap license entirely offline via Ed25519 signatures. No always-online DRM, and no background servers tracking your usage.</p>
+              </div>
+            </div>
+            <div>
+              <Phone className="ico text-[#304E37]" />
+              <div>
+                <b>Stateless Mobile Relay</b>
+                <p>Need remote access? Ephemeral QR handshakes ensure your desktop remains the brain, passing zero permanent data to your mobile network.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * 6. MOBILE COMPANION SECTION (#companion)
+       * ===================================================================== */}
+      <section className="public-segment companion-section" id="companion">
+        <div className="wrap segment-grid">
+          <div>
+            <span className="section-kicker">Mobile companion</span>
+            <h2>Mobile Access. Desktop Fortress.</h2>
+            <p>
+              Tunnel into your local workspace securely. Your files stay on your PC, and when you sever the desktop connection, the bridge vanishes instantly leaving zero traces on your mobile device.
+            </p>
+            <a
+              href="/remote"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/remote');
+              }}
+              className="btn primary"
+            >
+              See how remote access works ↗
+            </a>
+          </div>
+          <div className="companion-preview">
+            <img
+              loading="lazy"
+              width={390}
+              height={800}
+              src="/assets/screens/remote-chat.png"
+              alt="Approved mobile chat with a source card"
+            />
+            <img
+              loading="lazy"
+              width={390}
+              height={800}
+              src="/assets/screens/remote-source.png"
+              alt="Approved mobile source detail with a highlighted passage"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * 7. PRICING SECTION (#pricing)
+       * ===================================================================== */}
+      <section className="public-segment price-section" id="pricing">
+        <div className="wrap">
+          <div className="section-lead">
+            <span className="section-kicker">Pricing</span>
+            <h2>Find your plan.</h2>
+            <p>Compare GhostBrain's desktop and companion plan categories.</p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {FAQ_ITEMS.slice(0, 4).map((faq) => (
-              <div key={faq.question} className="gb-panel p-5">
-                <h3 className="gb-display-font text-base font-bold text-[#F4F5F7]">
-                  {faq.question}
-                </h3>
-                <p className="text-xs text-[#9CA3B2] mt-2 leading-relaxed">
-                  {faq.answer}
-                </p>
+          <div className="plans">
+            <article className="plan">
+              <span className="tag tint">Free Starter</span>
+              <h2>Free</h2>
+              <p>Start with the local desktop workspace.</p>
+              <div className="price">
+                $0 <small>/ forever</small>
+              </div>
+              <ul>
+                <li><Check className="ico" />1 watched folder</li>
+                <li><Check className="ico" />Fast local hybrid search (&lt;20ms)</li>
+                <li><Check className="ico" />Cited paragraph answers</li>
+                <li><Check className="ico" />100% offline &amp; zero telemetry</li>
+              </ul>
+              <a
+                href="#download"
+                onClick={(e) => {
+                  e.preventDefault();
+                  document.getElementById('download')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="btn"
+              >
+                Download for Windows &rarr;
+              </a>
+            </article>
+
+            <article className="plan lead">
+              <span className="tag tint">Most Popular</span>
+              <h2>Personal Pro</h2>
+              <p>For professionals &amp; founders with more files.</p>
+              <div className="price">
+                $49 <small>/ year</small>
+              </div>
+              <ul>
+                <li><Check className="ico" />Unlimited watched folders &amp; drives</li>
+                <li><Check className="ico" />In-place .docx &amp; .xlsx editing (.bak backups)</li>
+                <li><Check className="ico" />All hardware engine performance tiers</li>
+                <li><Check className="ico" />Offline cryptographic key via Dodo</li>
+              </ul>
+              <a
+                href="/pricing"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/pricing');
+                }}
+                className="btn primary"
+              >
+                Get Personal Pro &rarr;
+              </a>
+            </article>
+
+            <article className="plan">
+              <span className="tag tint">Mobile Companion</span>
+              <h2>Cloud+</h2>
+              <p>Personal Pro with phone companion &amp; cloud co-processing.</p>
+              <div className="price">
+                $4 <small>/ month</small>
+              </div>
+              <ul>
+                <li><Check className="ico" />Everything in Personal Pro</li>
+                <li><Check className="ico" />Hosted /remote companion relay</li>
+                <li><Check className="ico" />Zero-knowledge E2EE QR pairing</li>
+                <li><Check className="ico" />Optional cloud co-processor with privacy guard</li>
+              </ul>
+              <a
+                href="/pricing"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/pricing');
+                }}
+                className="btn"
+              >
+                Subscribe to Cloud+ &rarr;
+              </a>
+            </article>
+
+            <article className="plan">
+              <span className="tag tint">Air-Gap Enforced</span>
+              <h2>Clinic Air-Gap</h2>
+              <p>For law firms, healthcare, &amp; research labs.</p>
+              <div className="price">
+                $199 <small>/ year</small>
+              </div>
+              <ul>
+                <li><Check className="ico" />Hard Air-Gap Lock (sockets disabled)</li>
+                <li><Check className="ico" />AES-256 encrypted database storage</li>
+                <li><Check className="ico" />Tamper-evident local audit logging</li>
+                <li><Check className="ico" />Auditable air-gapped deployment architecture</li>
+              </ul>
+              <a
+                href="/pricing"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/pricing');
+                }}
+                className="btn"
+              >
+                Get Clinic License &rarr;
+              </a>
+            </article>
+          </div>
+
+          <p className="price-note mt-8 text-center text-sm text-[#8E9B8A]">
+            Already have a key? Open <strong>Settings &rarr; License &amp; Plan</strong> in the desktop app.
+          </p>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * 8. WINDOWS & MACOS DOWNLOAD SECTION (#download)
+       * ===================================================================== */}
+      <section className="public-segment download-section" id="download">
+        <div className="wrap">
+          <div className="section-lead mb-6">
+            <span className="section-kicker">Windows download</span>
+            <h2>Air-Gapped Deployment in Minutes.</h2>
+            <p>
+              Download the self-contained Windows installer. No cloud configuration, no heavy dependencies—just install, select a folder, and experience an entirely private second brain.
+            </p>
+          </div>
+
+          {/* Platform Cards: Windows 10/11 & macOS */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {PLATFORM_DOWNLOADS.map((platform) => (
+              <div
+                key={platform.id}
+                className={`p-6 md:p-8 rounded-xl border flex flex-col justify-between ${
+                  platform.status === 'available'
+                    ? 'border-[#6B806D] bg-[#263229] shadow-xl'
+                    : 'border-[#353E36] bg-[#1B201C] opacity-80'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-base font-bold text-[#F5F3EE]">
+                      <Monitor className="w-5 h-5 text-[#A7F3D0]" />
+                      <span>{platform.name}</span>
+                    </div>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full font-mono text-xs font-semibold ${
+                        platform.status === 'available'
+                          ? 'bg-[#3D5C45] text-[#A7F3D0]'
+                          : 'bg-[#111412] text-[#869282] border border-[#353E36]'
+                      }`}
+                    >
+                      {platform.status === 'available' ? 'Available Now' : 'Coming Soon'}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 font-mono text-xs text-[#C0C5BC]">
+                    Architecture: {platform.architecture}
+                  </div>
+
+                  {platform.status === 'available' ? (
+                    <div className="mt-4 space-y-2">
+                      <p className="text-sm text-[#D1D9CF]">
+                        Includes Free Starter (50 queries for 1 watched folder). Self-contained NSIS installer with local search engine.
+                      </p>
+                      <div className="text-xs font-mono text-[#A7F3D0]">
+                        File: {platform.filename} ({platform.size})
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-4 text-sm text-[#C0C5BC]">
+                      macOS native build: Coming Soon (Universal binary for Apple Silicon and Intel).
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-8 pt-4 border-t border-[#4A634E]/60">
+                  {platform.status === 'available' ? (
+                    <div className="space-y-3">
+                      <a
+                        href={platform.downloadUrl}
+                        download={platform.filename}
+                        className="btn primary w-full text-center py-3 font-bold text-sm bg-[#F4F1EA] text-[#1A1E19] hover:bg-[#E8E4DA] rounded-full flex items-center justify-center gap-2 transition"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Download for Windows (x64)</span>
+                      </a>
+                      <div className="flex items-center justify-between text-[11px] font-mono text-[#9BA898] pt-1">
+                        <span>SHA-256 Checksum</span>
+                        <button
+                          type="button"
+                          onClick={copyChecksum}
+                          className="hover:text-white flex items-center gap-1 cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>{copiedSha ? 'Copied!' : 'Copy Hash'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full py-3 rounded-full border border-[#353E36] bg-[#111412] text-xs font-mono text-[#869282] cursor-not-allowed"
+                    >
+                      macOS Build in Progress
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
+          </div>
+
+          {/* 3-Step Offline Setup Guide */}
+          <div className="mt-10 p-6 rounded-xl border border-[#353E36] bg-[#1B201C]">
+            <div className="font-mono text-xs uppercase tracking-wider text-[#A7F3D0] mb-4">
+              3-Step Offline Setup &amp; Activation
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="space-y-1">
+                <div className="text-sm font-bold text-[#F5F3EE]">1. Run Installer</div>
+                <p className="text-xs text-[#C0C5BC]">
+                  Double-click the setup file to install GhostBrain on your Windows workstation. No admin rights required.
+                </p>
+              </div>
+              <div className="space-y-1">
+                <div className="text-sm font-bold text-[#F5F3EE]">2. Choose Local Folders</div>
+                <p className="text-xs text-[#C0C5BC]">
+                  Add your project notes, contracts, or reference folders. Indexing runs 100% locally on your machine.
+                </p>
+              </div>
+              <div className="space-y-1">
+                <div className="text-sm font-bold text-[#F5F3EE]">3. Ask Instant Questions</div>
+                <p className="text-xs text-[#C0C5BC]">
+                  Query your knowledge base with cited passages or connect your phone companion securely via local relay.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * 9. QUICKSTART SECTION (#quickstart)
+       * ===================================================================== */}
+      <section className="public-segment start-section" id="quickstart">
+        <div className="wrap segment-grid">
+          <div>
+            <span className="section-kicker">Quickstart</span>
+            <h2>Ask your first question.</h2>
+            <p>Start with a small folder you already know.</p>
+            <a
+              href="/quickstart"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/quickstart');
+              }}
+              className="btn secondary"
+            >
+              Preview desktop setup ↗
+            </a>
+          </div>
+          <ol className="start-list">
+            <li>
+              <b>Open GhostBrain</b>
+              <p>Follow the first-run setup on your PC.</p>
+            </li>
+            <li>
+              <b>Add a folder</b>
+              <p>Wait for the desktop to index the files you selected.</p>
+            </li>
+            <li>
+              <b>Check a citation</b>
+              <p>Open the passage to see where the answer came from.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * 10. POLICIES SECTION
+       * ===================================================================== */}
+      <section className="public-segment policy-section" aria-labelledby="policies-title">
+        <div className="wrap">
+          <div className="section-lead">
+            <h2 id="policies-title">Policies</h2>
+            <p>
+              Illustrative summaries for this design preview. The published policies govern use and purchases.
+            </p>
+          </div>
+          <div className="policies">
+            <article id="privacy">
+              <h3>Privacy</h3>
+              <p>Desktop processing, remote access, and purchases.</p>
+            </article>
+            <article id="terms">
+              <h3>Terms</h3>
+              <p>License scope, service availability, and billing.</p>
+            </article>
+            <article id="refunds">
+              <h3>Refunds</h3>
+              <p>Refund requests, cancellations, and support.</p>
+            </article>
           </div>
         </div>
       </section>

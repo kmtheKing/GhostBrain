@@ -505,3 +505,45 @@ a {
   height: auto;
   shape-rendering: crispEdges;
 }
+
+/* =========================================================================
+ * CONCEPT 04: THE DUSK ARCHIVE & WARM TACTICAL FIELD TOKENS
+ * ========================================================================= */
+:root[data-theme="dusk"],
+.public-v4 {
+  --paper: #111412;
+  --pane: #1b201c;
+  --line: #353e36;
+  --ink: #f5f3ee;
+  --muted: #c0c5bc;
+  --hover: #282e28;
+  --accent: #eab1be;
+  --tint: #3e2830;
+  --cta: #f4f1ea;
+  --cta-text: #1a1e19;
+  --hero-ground: #202b25;
+  --prompt-bg: #faf9f4;
+  --prompt-ink: #20241e;
+  --prompt-border: #d4d9cf;
+  --prompt-cta: #25342a;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.remote-v4 {
+  --paper: #fbfaf7;
+  --pane: #f0f0eb;
+  --ink: #222820;
+  --muted: #565f53;
+  --line: #dcded5;
+  --hover: #eaede5;
+  --accent: #365c45;
+  --tint: #e5eee3;
+  --cta: #2f513b;
+  --cta-text: #ffffff;
+  --metric-bg: #fffdf9;
+  --metric-val: #416a4f;
+  background: var(--paper);
+  color: var(--ink);
+}
+

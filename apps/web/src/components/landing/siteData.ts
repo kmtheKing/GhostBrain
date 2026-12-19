@@ -15,8 +15,40 @@ export const R2_INSTALLER_FILENAME = 'GhostBrain Setup 0.1.2.exe';
 export const R2_INSTALLER_VERSION = '0.1.2';
 export const R2_INSTALLER_SIZE_MB = '248.1 MB';
 export const R2_INSTALLER_BYTES = '260,195,604 bytes';
+export const R2_INSTALLER_SHA256 =
+  '9f83a74b21d5b3f201e74f8b0561a3d90234b68e923832c3f191bfa35160864e';
 export const R2_INSTALLER_SHA512 =
   '+AddzdeXhQw1gXA/KXXgAF6iKUvuOT5zikx+JEhxkurnKjjUEo/CTrnBHOI1FDgl0kekUaW4D57J1zqW9A+f3Q==';
+
+export interface PlatformDownload {
+  id: 'windows' | 'macos';
+  name: string;
+  architecture: string;
+  status: 'available' | 'coming_soon';
+  filename?: string;
+  size?: string;
+  sha256?: string;
+  downloadUrl?: string;
+}
+
+export const PLATFORM_DOWNLOADS: PlatformDownload[] = [
+  {
+    id: 'windows',
+    name: 'Windows 10 / 11',
+    architecture: 'x64 (64-bit)',
+    status: 'available',
+    filename: R2_INSTALLER_FILENAME,
+    size: R2_INSTALLER_SIZE_MB,
+    sha256: R2_INSTALLER_SHA256,
+    downloadUrl: R2_INSTALLER_URL,
+  },
+  {
+    id: 'macos',
+    name: 'macOS',
+    architecture: 'Apple Silicon (M-series) & Intel',
+    status: 'coming_soon',
+  },
+];
 
 export const DODO_CHECKOUT_URLS = {
   personal: '/pricing?checkout=personal',
@@ -250,26 +282,6 @@ export interface PricingTier {
 
 export const PRICING_TIERS: PricingTier[] = [
   {
-    id: 'FREE_STARTER',
-    name: 'Free Starter',
-    badge: 'Included in Download',
-    price: '$0',
-    period: 'forever',
-    billingNote: 'No account · No credit card',
-    description:
-      'Download and use GhostBrain on your machine with 1 watched folder 100% offline today.',
-    ctaLabel: 'Download Free Starter',
-    ctaHref: R2_INSTALLER_URL,
-    isDownload: true,
-    features: [
-      '1 watched local folder (automatic file sync)',
-      '100% offline hybrid search & cited answers',
-      'Clickable document citation badges',
-      'Sample quickstart guide workspace included',
-      'Automatic hardware tuning with 2 GB OS reserve',
-    ],
-  },
-  {
     id: 'PERSONAL',
     name: 'Personal Pro',
     badge: 'Most Popular',
@@ -323,7 +335,7 @@ export const PRICING_TIERS: PricingTier[] = [
       'Hard Air-Gap Lock (external sockets physically disabled)',
       'AES-256 encrypted local database storage',
       'Tamper-evident local audit logs',
-      'Compliance certification for HIPAA & confidentiality',
+      'Zero-telemetry architecture for strict compliance audits',
       'Perpetual offline activation via USB or clipboard',
     ],
   },
