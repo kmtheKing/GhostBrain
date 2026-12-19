@@ -150,6 +150,19 @@ export function ContextPanel({
   }, [source, isSpreadsheet, isDocx, isPdf]);
 
   useEffect(() => {
+    const activePath = source?.path || null;
+    (window as any).__gbActiveFilePath = activePath;
+    window.dispatchEvent(new CustomEvent('ghostbrain:active-file-changed', { detail: { path: activePath } }));
+  }, [source?.path]);
+
+  useEffect(() => {
+    return () => {
+      (window as any).__gbActiveFilePath = null;
+      window.dispatchEvent(new CustomEvent('ghostbrain:active-file-changed', { detail: { path: null } }));
+    };
+  }, []);
+
+  useEffect(() => {
     panel.current?.querySelector<HTMLButtonElement>('button')?.focus();
   }, []);
 
@@ -280,6 +293,8 @@ export function ContextPanel({
     <aside
       ref={panel}
       id="context-panel"
+      data-purpose="source-preview-panel"
+      data-active-file={source?.path || ''}
       className={`gb-context-panel ${isExpanded ? 'gb-context-panel-expanded' : ''}`}
       aria-label="Source context"
       onKeyDown={(event) => {
@@ -290,12 +305,12 @@ export function ContextPanel({
         }
       }}
     >
-      <header className="gb-context-header">
-        <h2>
+      <header className="gb-context-header" style={{ flexWrap: 'wrap', gap: '8px' }}>
+        <h2 style={{ minWidth: 0, flex: '1 1 180px' }}>
           {isSpreadsheet ? <FileSpreadsheet size={18} /> : isPdf ? <BookOpen size={18} /> : <FileText size={18} />}
           {source ? addonLabel : 'Office & Document Addons'}
         </h2>
-        <div className="gb-context-actions">
+        <div className="gb-context-actions" style={{ flexWrap: 'wrap', gap: '6px' }}>
           {source && onSelectFile && (
             <Button
               variant="secondary"

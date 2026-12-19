@@ -14,7 +14,27 @@ export function citationName(citation:any):string {
  const raw=[citation?.relPath,citation?.file,citation?.docPath].find(value=>typeof value==='string'&&value.trim());
  return raw?raw.replace(/\\/g,'/').split('/').filter(Boolean).pop()||'Desktop source':'Desktop source';
 }
+export const QUICK_NOTE_PREFIX = '[[GHOSTBRAIN_NOTE]]';
+
+export function formatQuickNotePayload(title: string, body: string): string {
+ return `${QUICK_NOTE_PREFIX}${JSON.stringify({
+  title: title.trim() || 'Quick Note',
+  body: body.trim()
+ })}`;
+}
+
 export function readableRemoteMessage(content:string,citations:any[]=[]):string {
+ if(content.trimStart().startsWith(QUICK_NOTE_PREFIX)){
+  const raw=content.trimStart().slice(QUICK_NOTE_PREFIX.length).trim();
+  try{
+   const parsed=JSON.parse(raw);
+   const title=String(parsed?.title||'Quick Note').trim();
+   const body=String(parsed?.body||'').trim();
+   return body?`Note to PC: ${title} — ${body}`:`Note to PC: ${title}`;
+  }catch{
+   return `Note to PC: ${raw}`;
+  }
+ }
  if(!content.startsWith('[GhostBrain Fast Search Results - Vault Search]'))return content;
  let value=content.replace('[GhostBrain Fast Search Results - Vault Search]\n','Local search results\n');
  value=value.replace(/^.*<!--\s*FILE:.*$/gm,'').replace(/^\s*PAGE:\s*\d+\s*(?:-->)?\s*$/gm,'');

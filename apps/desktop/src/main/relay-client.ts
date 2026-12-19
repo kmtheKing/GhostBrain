@@ -29,6 +29,7 @@ import {
 } from '@ghostbrain/core';
 import type { RelayWireMessage, EncryptedEnvelope } from '@ghostbrain/shared-types';
 import { WorkerManager } from './workers/worker-manager.js';
+import { isQuickCaptureNoteCommand, saveEncryptedQuickNote } from './remote/note-capture.js';
 
 export interface ActiveSession {
   peerFingerprint: string;
@@ -392,6 +393,42 @@ export class RelayClient extends EventEmitter {
     const assistant: any = { id: `ast_${streamId}`, conversationId, role: 'assistant', content: '', thoughts: [], citations: [], createdAt: createdAt + 1, timestamp: createdAt + 1, streaming: true };
     this.persistMessage(user); this.broadcastMessageToPeers(user); this.emit('message_received', user);
     this.activeMessages.add(assistant.id); this.persistMessage(assistant); this.broadcastMessageToPeers(assistant); this.emit('message_received', assistant);
+    if (isQuickCaptureNoteCommand(user.content)) {
+      try {
+        const res = await saveEncryptedQuickNote(this.db, user.content);
+        this.activeMessages.delete(assistant.id);
+        assistant.streaming = false;
+        if (res.ok) {
+          assistant.content = `Saved note to your PC watched folder: **${res.data.fileName}**`;
+          assistant.citations = [{
+            chunkId: 1,
+            documentId: 1,
+            relPath: res.data.savedPath,
+            fileName: res.data.fileName,
+            headingPath: 'Remote Quick Note',
+            score: 1.0,
+            tag: '[S1]'
+          }];
+        } else {
+          assistant.content = res.error.userMessage;
+          assistant.citations = [];
+        }
+        this.persistMessage(assistant); this.broadcastMessageToPeers(assistant); this.emit('message_received', assistant);
+        const payload = { type: 'DONE', messageId: assistant.id, conversationId, streamId, citations: assistant.citations, latencyMs: Date.now() - createdAt, tier: 'QUICK_NOTE', fullText: assistant.content };
+        this.broadcastStreamEvent(payload); this.emit('stream_done', payload);
+      } catch (err) {
+        this.activeMessages.delete(assistant.id);
+        assistant.streaming = false;
+        assistant.content = 'Could not save the note to your PC right now. Please try again.';
+        this.persistMessage(assistant); this.broadcastMessageToPeers(assistant); this.emit('message_received', assistant);
+        const payload = { type: 'DONE', messageId: assistant.id, conversationId, streamId, citations: [], latencyMs: Date.now() - createdAt, tier: 'QUICK_NOTE', fullText: assistant.content };
+        this.broadcastStreamEvent(payload); this.emit('stream_done', payload);
+        console.error('[RelayClient] Quick note capture failed:', err);
+      } finally {
+        this.queryBusy = false;
+      }
+      return;
+    }
     try {
       await WorkerManager.getInstance().streamChat({ query: user.content, streamId } as any,
         token => {

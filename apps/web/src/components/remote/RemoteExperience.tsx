@@ -32,6 +32,34 @@ export default function RemoteExperience() {
     return () => window.removeEventListener('hashchange', handleHash);
   }, []);
 
+  // Reconnect resilience when network returns or mobile tab regains focus
+  useEffect(() => {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const attemptReconnect = () => {
+      const snap = relayClient.getSnapshot();
+      if (!snap.paired) return;
+      const recoverableError =
+        snap.status === 'error' &&
+        /no authenticated session|closed|unreachable|timed out/i.test(snap.error || '');
+      if (snap.status === 'disconnected' || recoverableError) {
+        if (retryTimer) clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => {
+          void relayClient.connect().catch(() => {});
+        }, 400);
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') attemptReconnect();
+    };
+    window.addEventListener('online', attemptReconnect);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      window.removeEventListener('online', attemptReconnect);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
   return (
     <>
       <MobileRemote

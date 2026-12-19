@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { Alert, Button, Dialog, Drawer, EmptyState } from '../../ui';
 import { useRelayClient } from '../../hooks/useRelayClient';
-import { citationName, readableRemoteMessage } from './remote-presentation';
+import { citationName, formatQuickNotePayload, readableRemoteMessage } from './remote-presentation';
 import { UserErrorBanner } from '../common/UserErrorBanner';
 import { logWebDiagnostic, toUserSafeError, type UserSafeError } from '../../lib/errors';
 
@@ -59,6 +59,10 @@ export function MobileRemote({
   const [busy, setBusy] = useState(false);
   const [showSampleMetrics, setShowSampleMetrics] = useState(false);
   const [previewGpu, setPreviewGpu] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteTitle, setNoteTitle] = useState('');
+  const [noteBody, setNoteBody] = useState('');
+  const [noteStatus, setNoteStatus] = useState('');
 
   const connected = remote.status === 'connected';
   const connecting = remote.status === 'connecting' || remote.status === 'handshaking';
@@ -111,6 +115,23 @@ export function MobileRemote({
       setError(null);
     } catch (cause) {
       setError(logWebDiagnostic('remote:send', cause));
+    }
+  };
+
+  const sendNoteToPc = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!noteBody.trim() || !connected || remote.isStreaming) return;
+    try {
+      setError(null);
+      setNoteStatus('');
+      await remote.sendQuery(formatQuickNotePayload(noteTitle, noteBody));
+      setNoteTitle('');
+      setNoteBody('');
+      setNoteOpen(false);
+      setNoteStatus('Note sent securely to your PC.');
+      setTimeout(() => setNoteStatus(''), 4000);
+    } catch (cause) {
+      setError(logWebDiagnostic('remote:send-note', cause));
     }
   };
 
@@ -240,17 +261,80 @@ export function MobileRemote({
                       </p>
                     </div>
 
-                    {connected && remote.timeline.length > 0 && (
-                      <button
-                        type="button"
-                        disabled={remote.isStreaming}
-                        onClick={() => setConfirm('clear')}
-                        className="text-xs text-[#565F53] hover:text-[#222820] underline"
-                      >
-                        Clear
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {connected && (
+                        <button
+                          type="button"
+                          data-purpose="open-note-capture-btn"
+                          onClick={() => {
+                            setNoteOpen((v) => !v);
+                            setNoteStatus('');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E5EEE3] text-[#2F513B] border border-[#D4E1D4] text-[11px] font-semibold hover:bg-[#DAE7D8] transition cursor-pointer"
+                        >
+                          <Send className="w-3 h-3" />
+                          <span>Send Note to PC</span>
+                        </button>
+                      )}
+                      {connected && remote.timeline.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={remote.isStreaming}
+                          onClick={() => setConfirm('clear')}
+                          className="text-xs text-[#565F53] hover:text-[#222820] underline"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {noteStatus && (
+                    <div role="status" className="mb-3 px-3 py-2 rounded-lg bg-[#E5EEE3] border border-[#D4E1D4] text-[#2F513B] text-xs font-medium">
+                      {noteStatus}
+                    </div>
+                  )}
+
+                  {connected && noteOpen && (
+                    <form
+                      data-purpose="note-capture-form"
+                      onSubmit={sendNoteToPc}
+                      className="mb-3 p-3 rounded-xl bg-[#FFFDF9] border border-[#D4E1D4] space-y-2 shadow-sm"
+                    >
+                      <input
+                        type="text"
+                        value={noteTitle}
+                        onChange={(e) => setNoteTitle(e.target.value)}
+                        placeholder="Note title (optional)"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-[#FBFAF7] border border-[#DCDED5] text-xs outline-none"
+                      />
+                      <textarea
+                        rows={3}
+                        data-purpose="note-capture-input"
+                        value={noteBody}
+                        onChange={(e) => setNoteBody(e.target.value)}
+                        placeholder="Type a note to save as .md inside your PC watched folder…"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-[#FBFAF7] border border-[#DCDED5] text-xs outline-none resize-none"
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setNoteOpen(false)}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#DCDED5] text-xs text-[#565F53] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          data-purpose="send-note-to-pc-btn"
+                          disabled={!noteBody.trim() || remote.isStreaming}
+                          className="px-3 py-1.5 rounded-lg bg-[#2F513B] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                        >
+                          Send Note to PC
+                        </button>
+                      </div>
+                    </form>
+                  )}
 
                   {/* Connected Timeline */}
                   {connected && remote.timeline.length > 0 ? (
@@ -264,7 +348,7 @@ export function MobileRemote({
                         >
                           {msg.role === 'user' ? (
                             <div className="bg-[#E6EEE4] text-[#263B29] border border-[#D3E1D0] px-3.5 py-2 rounded-xl rounded-tr-sm text-xs font-medium max-w-[88%] leading-relaxed">
-                              {msg.content}
+                              {readableRemoteMessage(msg.content, msg.citations)}
                             </div>
                           ) : (
                             <div className="bg-[#FFFDF9] text-[#222820] border border-[#DCDED5] p-3 rounded-xl rounded-tl-sm text-xs max-w-[92%] space-y-2 shadow-sm">
@@ -345,7 +429,10 @@ export function MobileRemote({
                 </div>
 
                 {/* Pinned Bottom Touch Composer */}
-                <form className="remote-pinned-composer mt-auto" onSubmit={send}>
+                <form
+                  className="remote-pinned-composer mt-auto flex items-center gap-2 p-2 rounded-2xl bg-[#FFFDF9] border border-[#C9D3C4] shadow-sm focus-within:border-[#2F513B] focus-within:ring-2 focus-within:ring-[#2F513B]/15 transition"
+                  onSubmit={send}
+                >
                   <input
                     id="remote-question"
                     type="text"
@@ -357,12 +444,12 @@ export function MobileRemote({
                         ? 'Ask about your files…'
                         : 'Pair PC to query files…'
                     }
-                    className="flex-1 text-xs"
+                    className="flex-1 min-w-0 bg-transparent px-2.5 py-1.5 text-sm text-[#222820] placeholder:text-[#6B7468] outline-none disabled:opacity-60"
                   />
                   <button
                     type="submit"
                     disabled={!input.trim() || !connected || remote.isStreaming}
-                    className="send-btn"
+                    className="send-btn shrink-0 w-10 h-10 rounded-xl bg-[#2F513B] text-white flex items-center justify-center shadow-sm hover:bg-[#3D684C] disabled:bg-[#D4DBD0] disabled:text-[#7E877B] disabled:cursor-not-allowed transition cursor-pointer"
                     aria-label="Send message"
                   >
                     <ArrowUp className="w-4 h-4" />
@@ -549,13 +636,13 @@ export function MobileRemote({
                 </div>
 
                 {/* CPU Card */}
-                <div className="remote-metric-card">
-                  <div className="remote-metric-head">
-                    <div className="remote-metric-title">
+                <div className="remote-metric-card p-3.5 rounded-xl bg-[#FFFDF9] border border-[#DCDED5] space-y-2 shadow-sm">
+                  <div className="remote-metric-head flex items-center justify-between gap-2">
+                    <div className="remote-metric-title flex items-center gap-2 text-xs font-semibold text-[#222820]">
                       <Cpu className="w-4 h-4 text-[#2F513B]" />
                       <span>CPU Load</span>
                     </div>
-                    <span className="remote-metric-reading">
+                    <span className="remote-metric-reading text-sm font-bold font-mono text-[#2F513B]">
                       {cpuPct !== null ? `${cpuPct}%` : '—'}
                     </span>
                   </div>
@@ -563,9 +650,9 @@ export function MobileRemote({
                     {telemetry?.cpuModel || 'Processor load during background tasks'}
                   </div>
                   {cpuPct !== null && (
-                    <div className="remote-metric-bar">
+                    <div className="remote-metric-bar w-full h-2 rounded-full bg-[#E6E9E0] overflow-hidden">
                       <div
-                        className="remote-metric-bar-fill"
+                        className="remote-metric-bar-fill h-full rounded-full bg-[#2F513B] transition-all duration-300"
                         style={{ width: `${Math.min(100, Math.max(0, cpuPct))}%` }}
                       />
                     </div>
@@ -573,13 +660,13 @@ export function MobileRemote({
                 </div>
 
                 {/* RAM Allocation Card */}
-                <div className="remote-metric-card">
-                  <div className="remote-metric-head">
-                    <div className="remote-metric-title">
+                <div className="remote-metric-card p-3.5 rounded-xl bg-[#FFFDF9] border border-[#DCDED5] space-y-2 shadow-sm">
+                  <div className="remote-metric-head flex items-center justify-between gap-2">
+                    <div className="remote-metric-title flex items-center gap-2 text-xs font-semibold text-[#222820]">
                       <HardDrive className="w-4 h-4 text-[#2F513B]" />
                       <span>Host RAM Allocation</span>
                     </div>
-                    <span className="remote-metric-reading">
+                    <span className="remote-metric-reading text-sm font-bold font-mono text-[#2F513B]">
                       {usedRamGb ? `${usedRamGb} / ${totalRamGb} GB` : '—'}
                     </span>
                   </div>
@@ -587,9 +674,9 @@ export function MobileRemote({
                     Guaranteed 2,048 MB OS safety floor reserve
                   </div>
                   {ramPct !== null && (
-                    <div className="remote-metric-bar">
+                    <div className="remote-metric-bar w-full h-2 rounded-full bg-[#E6E9E0] overflow-hidden">
                       <div
-                        className="remote-metric-bar-fill"
+                        className="remote-metric-bar-fill h-full rounded-full bg-[#2F513B] transition-all duration-300"
                         style={{ width: `${Math.min(100, Math.max(0, ramPct))}%` }}
                       />
                     </div>
@@ -598,20 +685,20 @@ export function MobileRemote({
 
                 {/* Conditional GPU Acceleration Card */}
                 {(showSampleMetrics && previewGpu) ? (
-                  <div className="remote-metric-card border-[#6B806D] bg-[#F4F9F2]">
-                    <div className="remote-metric-head">
-                      <div className="remote-metric-title">
+                  <div className="remote-metric-card p-3.5 rounded-xl border border-[#6B806D] bg-[#F4F9F2] space-y-2 shadow-sm">
+                    <div className="remote-metric-head flex items-center justify-between gap-2">
+                      <div className="remote-metric-title flex items-center gap-2 text-xs font-semibold text-[#222820]">
                         <Activity className="w-4 h-4 text-[#2F513B]" />
                         <span>DirectML GPU Acceleration</span>
                       </div>
-                      <span className="remote-metric-reading text-[#2F513B]">38%</span>
+                      <span className="remote-metric-reading text-sm font-bold font-mono text-[#2F513B]">38%</span>
                     </div>
                     <div className="text-[11px] text-[#565F53]">
                       Active local hardware acceleration in use
                     </div>
-                    <div className="remote-metric-bar">
+                    <div className="remote-metric-bar w-full h-2 rounded-full bg-[#DCE6DA] overflow-hidden">
                       <div
-                        className="remote-metric-bar-fill"
+                        className="remote-metric-bar-fill h-full rounded-full bg-[#2F513B] transition-all duration-300"
                         style={{ width: '38%' }}
                       />
                     </div>
@@ -697,21 +784,32 @@ export function MobileRemote({
           </div>
 
           {/* Strict 5-Tab Bottom Dock Navigation */}
-          <nav className="remote-tabbar-5" aria-label="Companion Navigation">
-            {REMOTE_TABS.map(({ id, name, Icon }) => (
-              <button
-                type="button"
-                key={id}
-                aria-current={section === id ? 'page' : undefined}
-                onClick={() => {
-                  setSource(null);
-                  setSection(id);
-                }}
-              >
-                <Icon className="w-4 h-4" aria-hidden="true" />
-                <span>{name}</span>
-              </button>
-            ))}
+          <nav
+            className="remote-tabbar-5 grid grid-cols-5 gap-1 w-full bg-[#FFFDF8] border-t border-[#DCDED5] px-2 py-2 shrink-0"
+            aria-label="Companion Navigation"
+          >
+            {REMOTE_TABS.map(({ id, name, Icon }) => {
+              const active = section === id;
+              return (
+                <button
+                  type="button"
+                  key={id}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => {
+                    setSource(null);
+                    setSection(id);
+                  }}
+                  className={`flex flex-col items-center justify-center gap-1 min-h-[48px] w-full px-1 py-1.5 rounded-xl text-[11px] leading-tight transition cursor-pointer ${
+                    active
+                      ? 'bg-[#E5EEE3] text-[#2F513B] font-semibold'
+                      : 'text-[#565F53] hover:bg-[#F0F2EC] hover:text-[#222820] font-medium'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate max-w-full">{name}</span>
+                </button>
+              );
+            })}
           </nav>
 
           {/* Citation Source Drawer */}
