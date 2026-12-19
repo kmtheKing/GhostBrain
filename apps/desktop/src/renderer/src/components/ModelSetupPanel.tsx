@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ModelCatalogItem, SystemTelemetry } from '@ghostbrain/shared-types';
-import { Alert, Badge, Button, Dialog, Progress } from '../../../../../web/src/ui';
+import { Alert, Badge, Button, Dialog } from '../../../../../web/src/ui';
 import { UserErrorBanner } from './UserErrorBanner';
 import { toUserSafeError, type UserSafeError } from '../errors';
 import type { HardwareProfileView, IntelligenceTierId } from '../env';
@@ -230,43 +230,65 @@ export function ModelSetupPanel({
       {notice && <p role="status">{notice}</p>}
 
       {(busy || orderedCatalog.some((item) => item.isDownloading)) && (
-        <div className="gb-settings-card">
-          {progress ? (
-            <>
-              <Progress
-                label={
-                  progress.status === 'verifying'
-                    ? `Verifying ${progress.modelName}…`
-                    : progress.status === 'activating'
-                    ? `Activating ${progress.modelName} in memory…`
-                    : `Downloading ${progress.modelName}`
-                }
-                value={Number.isFinite(progress.percent) ? progress.percent : undefined}
-              />
-              {progress.status !== 'verifying' && progress.status !== 'activating' && (
-                <p className="gb-muted" style={{ margin: '0.35rem 0 0', fontSize: '0.82rem' }}>
-                  {progress.downloadedMB ?? 0} MB / {progress.totalMB ?? 0} MB
-                  {progress.speedMBps > 0 ? ` · ${progress.speedMBps} MB/s` : ''}
-                  {formatEta(progress.etaSeconds) ? ` · ${formatEta(progress.etaSeconds)}` : ''}
-                </p>
-              )}
-            </>
-          ) : (
-            <p role="status">Connecting to model server…</p>
+        <div className="gb-settings-card gb-download-card" data-purpose="download-progress-card">
+          {progress ? (() => {
+            const pct = Number.isFinite(progress.percent)
+              ? Math.max(0, Math.min(100, Math.round(progress.percent)))
+              : 0;
+            const title =
+              progress.status === 'verifying'
+                ? `Verifying ${progress.modelName}…`
+                : progress.status === 'activating'
+                ? `Activating ${progress.modelName} in memory…`
+                : `Downloading ${progress.modelName}`;
+            const etaText = formatEta(progress.etaSeconds);
+            return (
+              <>
+                <div className="gb-download-header">
+                  <span className="gb-download-name" data-purpose="download-model-name">
+                    {title}
+                  </span>
+                  <span className="gb-download-pct" data-purpose="download-model-pct">
+                    {pct}%
+                  </span>
+                </div>
+                <div
+                  className="gb-download-track"
+                  role="progressbar"
+                  aria-label={title}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={pct}
+                  data-purpose="model-download-progress"
+                >
+                  <div className="gb-download-fill" style={{ width: `${pct}%` }} />
+                </div>
+                {progress.status !== 'verifying' && progress.status !== 'activating' && (
+                  <p className="gb-download-meta">
+                    {progress.downloadedMB ?? 0} MB / {progress.totalMB ?? 0} MB
+                    {progress.speedMBps > 0 ? ` · ${progress.speedMBps} MB/s` : ''}
+                    {etaText ? ` · ${etaText}` : ''}
+                  </p>
+                )}
+              </>
+            );
+          })() : (
+            <p role="status" style={{ margin: 0 }}>Connecting to model server…</p>
           )}
           {(progress?.modelName || orderedCatalog.find((item) => item.isDownloading)?.name) &&
             progress?.status !== 'activating' &&
             progress?.status !== 'verifying' && (
-              <div style={{ marginTop: '0.6rem' }}>
+              <div className="gb-download-actions">
                 <Button
-                  variant="secondary"
+                  variant="danger"
+                  data-purpose="pause-download-btn"
                   onClick={() => {
                     const name =
                       progress?.modelName || orderedCatalog.find((item) => item.isDownloading)?.name;
                     void window.ghostbrain
                       .cancelInstallModel?.(name)
                       .then(() => {
-                        setNotice('Download paused. Progress is saved — click Resume Download anytime.');
+                        setNotice('Download paused. Progress is saved — click Resume download anytime.');
                         void refresh();
                       })
                       .catch((err) => setError(toUserSafeError(err, 'model')));
@@ -321,7 +343,7 @@ export function ModelSetupPanel({
                   : item.isInstalled
                   ? 'Downloaded on this PC. Click Activate to load it into memory.'
                   : item.hasPartial
-                  ? `Paused at ${Math.round((item.partialSizeBytes || 0) / (1024 * 1024))} MB. Click Resume Download to continue.`
+                  ? `Paused at ${Math.round((item.partialSizeBytes || 0) / (1024 * 1024))} MB. Click Resume download to continue.`
                   : 'Not downloaded yet'}
               </p>
               <div className="gb-row" onClick={(e) => e.stopPropagation()}>
@@ -342,14 +364,15 @@ export function ModelSetupPanel({
                   </Button>
                 ) : (
                   <Button
-                    variant={isRec ? 'primary' : 'secondary'}
+                    variant={item.hasPartial || isRec ? 'primary' : 'secondary'}
+                    data-purpose={item.hasPartial ? 'resume-download-btn' : `download-${itemTier.toLowerCase()}-btn`}
                     disabled={!!busy || isDeleting || !!item.isDownloading || !item.downloadUrl}
                     onClick={() => {
                       handleSelectTier(itemTier);
                       void perform(item.name, () => window.ghostbrain.installModel!(item.name));
                     }}
                   >
-                    {item.hasPartial ? 'Resume Download' : `Download ${item.tierLabel || ''}`.trim()}
+                    {item.hasPartial ? 'Resume download' : `Download ${item.tierLabel || ''}`.trim()}
                   </Button>
                 )}
                 {(item.isInstalled || item.hasPartial) && (

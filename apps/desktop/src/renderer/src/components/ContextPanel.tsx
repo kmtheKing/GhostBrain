@@ -321,6 +321,14 @@ export function ContextPanel({
           >
             {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </IconButton>
+          <Button
+            variant="secondary"
+            data-purpose="close-addons-btn"
+            onClick={onClose}
+            aria-label="Back to workspace"
+          >
+            <ChevronLeft size={15} /> Back
+          </Button>
           <IconButton label="Close context panel" variant="ghost" onClick={onClose}>
             <X size={18} />
           </IconButton>

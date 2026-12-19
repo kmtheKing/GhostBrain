@@ -56,3 +56,380 @@
 }
 
 @theme inline { --font-sans:var(--gb-font-ui); --font-mono:var(--gb-font-code); }
+
+/* =========================================================================
+ * DAY 4A: DESKTOP TOKEN ALIASES & UNLAYERED UI PRIMITIVES
+ * Placed outside @layer so Tailwind v4 Preflight never resets button/dialog styles.
+ * ========================================================================= */
+:root,
+:root[data-theme="dark"] {
+  --gb-muted: var(--gb-text-2);
+  --gb-surface-2: var(--gb-raised);
+  --gb-separator: var(--gb-border);
+  --gb-font-ui: var(--gb-sans);
+  --gb-font-code: var(--gb-mono);
+  --gb-success: var(--gb-ok);
+  --gb-warning: var(--gb-warn);
+  --gb-error: var(--gb-danger);
+  --gb-radius-lg: var(--gb-r-3);
+  --gb-overlay: rgba(6, 7, 10, 0.76);
+  --gb-duration: 180ms;
+}
+
+:root[data-theme="light"] {
+  --gb-muted: var(--gb-text-2);
+  --gb-surface-2: var(--gb-raised);
+  --gb-separator: var(--gb-border);
+  --gb-font-ui: var(--gb-sans);
+  --gb-font-code: var(--gb-mono);
+  --gb-success: var(--gb-ok);
+  --gb-warning: var(--gb-warn);
+  --gb-error: var(--gb-danger);
+  --gb-radius-lg: var(--gb-r-3);
+  --gb-overlay: rgba(11, 13, 19, 0.56);
+  --gb-duration: 180ms;
+}
+
+/* Global .gb-button system (primary, secondary, ghost, danger) */
+.gb-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--gb-action);
+  color: #ffffff;
+  font-family: var(--gb-font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 6px 18px rgba(239, 26, 45, 0.25);
+}
+
+.gb-button:hover:not(:disabled) {
+  background: var(--gb-action-hover);
+  transform: translateY(-1px);
+}
+
+.gb-button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.gb-button:focus-visible {
+  outline: 2px solid var(--gb-action);
+  outline-offset: 2px;
+}
+
+.gb-button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.gb-button[data-variant="primary"] {
+  background: var(--gb-action);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 6px 18px rgba(239, 26, 45, 0.25);
+}
+
+.gb-button[data-variant="primary"]:hover:not(:disabled) {
+  background: var(--gb-action-hover);
+}
+
+.gb-button[data-variant="secondary"] {
+  background: var(--gb-raised);
+  color: var(--gb-text);
+  border-color: var(--gb-border-strong);
+  box-shadow: none;
+}
+
+.gb-button[data-variant="secondary"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gb-raised) 82%, var(--gb-text) 18%);
+  border-color: color-mix(in srgb, var(--gb-border-strong) 70%, var(--gb-text) 30%);
+}
+
+.gb-button[data-variant="ghost"] {
+  background: transparent;
+  color: var(--gb-text-2);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.gb-button[data-variant="ghost"]:hover:not(:disabled) {
+  background: var(--gb-raised);
+  color: var(--gb-text);
+  border-color: var(--gb-border);
+}
+
+.gb-button[data-variant="danger"] {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #b91c1c;
+  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.28);
+}
+
+.gb-button[data-variant="danger"]:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #991b1b;
+}
+
+.gb-icon-button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 8px;
+}
+
+/* Native <dialog> centering & backdrop */
+.gb-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto !important;
+  color: var(--gb-text);
+}
+
+.gb-dialog::backdrop {
+  background: rgba(6, 7, 10, 0.76);
+  backdrop-filter: blur(8px);
+}
+
+.gb-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.gb-dialog-head h2 {
+  font-size: 18px;
+  font-weight: 650;
+  margin: 0;
+  color: var(--gb-text);
+}
+
+/* Badge & Alert tone aliases used by Desktop components */
+.gb-badge[data-tone="success"] {
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--gb-ok);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.gb-badge[data-tone="warning"] {
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--gb-warn);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.gb-badge[data-tone="error"] {
+  background: rgba(239, 26, 45, 0.14);
+  color: var(--gb-danger);
+  border-color: rgba(239, 26, 45, 0.3);
+}
+
+.gb-alert[data-tone="success"] {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.gb-alert[data-tone="warning"] {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.gb-alert[data-tone="error"] {
+  border-color: rgba(239, 26, 45, 0.45);
+}
+
+/* Unclipped progress bar primitive */
+.gb-progress {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  display: grid;
+  gap: 8px;
+  background: transparent;
+  border-radius: 0;
+}
+
+.gb-progress label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gb-text);
+}
+
+.gb-progress progress {
+  width: 100%;
+  height: 10px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--gb-raised);
+  accent-color: var(--gb-action);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.gb-progress progress::-webkit-progress-bar {
+  background: var(--gb-raised);
+  border-radius: 999px;
+}
+
+.gb-progress progress::-webkit-progress-value {
+  background: var(--gb-action);
+  border-radius: 999px;
+  transition: width 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Standalone full-screen Onboarding setup gate */
+.gb-standalone-setup {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--gb-bg);
+  overflow: auto;
+}
+
+.gb-standalone-setup .gb-onboarding {
+  width: min(940px, 100%);
+  min-height: 540px;
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  border: 1px solid var(--gb-border-strong);
+  border-radius: 18px;
+  background: var(--gb-surface);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+}
+
+/* Download progress card (unclipped 4-row vertical layout) */
+.gb-download-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: visible;
+}
+
+.gb-download-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.gb-download-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gb-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.gb-download-pct {
+  font-size: 14px;
+  font-weight: 700;
+  font-family: var(--gb-font-code);
+  color: var(--gb-text);
+  flex-shrink: 0;
+}
+
+.gb-download-track {
+  width: 100%;
+  height: 12px;
+  min-height: 12px;
+  border-radius: 999px;
+  background: var(--gb-raised);
+  border: 1px solid var(--gb-border);
+  overflow: hidden;
+  position: relative;
+}
+
+.gb-download-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gb-action);
+  transition: width 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gb-download-meta {
+  font-size: 12.5px;
+  font-family: var(--gb-font-code);
+  color: var(--gb-text-2);
+  margin: 0;
+}
+
+.gb-download-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Centered viewport modal backdrop & card (Pair a device) */
+.gb-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(6, 7, 10, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.gb-modal-card {
+  width: min(460px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  border-radius: 20px;
+  border: 1px solid var(--gb-border-strong);
+  background: var(--gb-surface);
+  color: var(--gb-text);
+  padding: 24px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gb-modal-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--gb-text-2);
+}
+
+.gb-qr-card {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  padding: 16px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid rgba(11, 13, 19, 0.12);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+.gb-qr-card svg {
+  display: block;
+  width: 196px;
+  height: 196px;
+  shape-rendering: crispEdges;
+}

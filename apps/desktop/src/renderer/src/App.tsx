@@ -39,8 +39,25 @@ export function App() {
   useEffect(()=>{const media=window.matchMedia('(prefers-color-scheme: dark)');const update=()=>setSystemDark(media.matches);media.addEventListener('change',update);return()=>media.removeEventListener('change',update)},[]);
   const theme=themePreference==='system'?(systemDark?'dark':'light'):themePreference;
   const setTheme=(value:ThemePreference):boolean=>{try{localStorage.setItem('ghostbrain_theme',value);setThemePreference(value);return true}catch{return false}};
-  const [setupOpen,setSetupOpen]=useState(false);
-  useEffect(()=>{let active=true;void Promise.all([window.ghostbrain?.listFolders(),window.ghostbrain?.getSystemTelemetry()]).then(([folders,sys])=>{if(active&&folders&&sys)setSetupOpen(shouldShowOnboarding(folders.length,Boolean(sys.isModelOnline),sys.installedModels||[]))}).catch(()=>{});return()=>{active=false}},[]);
+  const [setupState,setSetupState]=useState<'checking'|'setup'|'workspace'>(()=>{
+    try{return localStorage.getItem('ghostbrain_onboarding_complete')==='1'?'workspace':'checking'}
+    catch{return 'checking'}
+  });
+  useEffect(()=>{
+    let active=true;
+    void Promise.all([window.ghostbrain?.listFolders(),window.ghostbrain?.getSystemTelemetry()])
+      .then(([folders,sys])=>{
+        if(!active)return;
+        if(folders&&sys){
+          const show=shouldShowOnboarding(folders,Boolean(sys.isModelOnline),sys.installedModels||[]);
+          setSetupState(show?'setup':'workspace');
+        }else{
+          setSetupState('workspace');
+        }
+      })
+      .catch(()=>{if(active)setSetupState('workspace')});
+    return()=>{active=false};
+  },[]);
   const [networkMode, setNetworkMode] = useState<NetworkMode>('cloud-relay');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAddDirOpen, setIsAddDirOpen] = useState(false);
@@ -339,7 +356,7 @@ export function App() {
   };
 
   const totalChunks = directories.reduce((acc, curr) => acc + curr.chunks, 0);
-  const showOnboarding = setupOpen;
+  const isSetupComplete = setupState === 'workspace';
 
   return (
     <div
@@ -417,55 +434,73 @@ export function App() {
         }}
       />
 
-      <div className="gb-shell-body" data-purpose="desktop-body">
-        <NavigationSidebar collapsed={sidebarCollapsed} onToggle={()=>setSidebarCollapsed(value=>!value)} active={isSettingsOpen?'settings':destination} onNavigate={id=>{if(id==='settings'){setSettingsTab('general');setIsSettingsOpen(true)}else{setDestination(id)}}}/>
-        <div className="gb-workspace">
-          {destination!=='assistant'&&<header className="gb-workspace-toolbar"><h1>{({assistant:'Assistant',knowledge:'My Knowledge',activity:'Recent Activity',devices:'Connected Devices',settings:'Settings'})[destination]}</h1></header>}
-          <div className="gb-route" hidden={destination!=='assistant'}><ErrorBoundary scope="assistant"><MainSearchArea indexedChunks={totalChunks} contextToggle={<IconButton label={contextOpen?'Hide context panel':'Show context panel'} variant="ghost" aria-expanded={contextOpen} aria-controls="context-panel" onClick={()=>{if(contextOpen)closeContext();else{sourceTrigger.current=document.activeElement as HTMLElement;setContextOpen(true)}}}><PanelRight size={18}/></IconButton>} onAddFolder={()=>{void window.ghostbrain?.addFolder().then(()=>reloadFolders()).catch((err)=>setAppError(toUserSafeError(err,'files')))}} onOpenSettings={handleInstallModelFromSidebar} onCitationClick={openSource}/></ErrorBoundary></div>
-          <div className="gb-route" hidden={destination!=='knowledge'}><ErrorBoundary scope="knowledge"><KnowledgeManagement directories={directories} onAddDirectory={async path => { await handleAddDirectory(path); }} onRemoveFolder={async (id, path) => { await handleRemoveFolder(id, path); }} onReindexFolder={async path => { await handleReindexFolder(path); }} onOpenFile={path => void openSource(path)} /></ErrorBoundary></div>
-          <div className="gb-route" hidden={destination!=='activity'}><ErrorBoundary scope="activity"><RecentActivity active={destination==='activity'} onOpenMessage={id=>{setDestination('assistant');requestAnimationFrame(()=>{const item=Array.from(document.querySelectorAll<HTMLElement>('[data-purpose]')).find(el=>el.dataset.purpose==='message-bubble-'+id);if(item){item.tabIndex=-1;item.focus();item.scrollIntoView({block:'center'})}else showToast('Open the Assistant to view your saved timeline.')})}}/></ErrorBoundary></div>
-          <div className="gb-route" hidden={destination!=='devices'}><ErrorBoundary scope="devices"><ConnectedDevices active={destination==='devices'} relayConnected={relayConnected}/></ErrorBoundary></div>
-        </div>
-        {contextOpen&&destination==='assistant'&&!isSettingsOpen&&<ContextPanel source={sourcePreview} onClose={closeContext} onSelectFile={path=>void openSource(path)}/>}
-      </div>
+      {!isSetupComplete ? (
+        setupState === 'setup' ? (
+          <Onboarding
+            folders={directories.length}
+            modelReady={Boolean(telemetry.isModelOnline)}
+            installedModels={telemetry.installedModels || []}
+            onComplete={() => {
+              setSetupState('workspace');
+              void reloadFolders();
+              void refreshTelemetry();
+            }}
+          />
+        ) : (
+          <div className="gb-standalone-setup gb-ui" aria-busy="true" />
+        )
+      ) : (
+        <>
+          <div className="gb-shell-body" data-purpose="desktop-body">
+            <NavigationSidebar collapsed={sidebarCollapsed} onToggle={()=>setSidebarCollapsed(value=>!value)} active={isSettingsOpen?'settings':destination} onNavigate={id=>{if(id==='settings'){setSettingsTab('general');setIsSettingsOpen(true)}else{setDestination(id)}}}/>
+            <div className="gb-workspace">
+              {destination!=='assistant'&&<header className="gb-workspace-toolbar"><h1>{({assistant:'Assistant',knowledge:'My Knowledge',activity:'Recent Activity',devices:'Connected Devices',settings:'Settings'})[destination]}</h1></header>}
+              <div className="gb-route" hidden={destination!=='assistant'}><ErrorBoundary scope="assistant"><MainSearchArea indexedChunks={totalChunks} contextToggle={<IconButton label={contextOpen?'Hide context panel':'Show context panel'} variant="ghost" aria-expanded={contextOpen} aria-controls="context-panel" onClick={()=>{if(contextOpen)closeContext();else{sourceTrigger.current=document.activeElement as HTMLElement;setContextOpen(true)}}}><PanelRight size={18}/></IconButton>} onAddFolder={()=>{void window.ghostbrain?.addFolder().then(()=>reloadFolders()).catch((err)=>setAppError(toUserSafeError(err,'files')))}} onOpenSettings={handleInstallModelFromSidebar} onCitationClick={openSource}/></ErrorBoundary></div>
+              <div className="gb-route" hidden={destination!=='knowledge'}><ErrorBoundary scope="knowledge"><KnowledgeManagement directories={directories} onAddDirectory={async path => { await handleAddDirectory(path); }} onRemoveFolder={async (id, path) => { await handleRemoveFolder(id, path); }} onReindexFolder={async path => { await handleReindexFolder(path); }} onOpenFile={path => void openSource(path)} /></ErrorBoundary></div>
+              <div className="gb-route" hidden={destination!=='activity'}><ErrorBoundary scope="activity"><RecentActivity active={destination==='activity'} onOpenMessage={id=>{setDestination('assistant');requestAnimationFrame(()=>{const item=Array.from(document.querySelectorAll<HTMLElement>('[data-purpose]')).find(el=>el.dataset.purpose==='message-bubble-'+id);if(item){item.tabIndex=-1;item.focus();item.scrollIntoView({block:'center'})}else showToast('Open the Assistant to view your saved timeline.')})}}/></ErrorBoundary></div>
+              <div className="gb-route" hidden={destination!=='devices'}><ErrorBoundary scope="devices"><ConnectedDevices active={destination==='devices'} relayConnected={relayConnected}/></ErrorBoundary></div>
+            </div>
+            {contextOpen&&destination==='assistant'&&!isSettingsOpen&&<ContextPanel source={sourcePreview} onClose={closeContext} onSelectFile={path=>void openSource(path)}/>}
+          </div>
 
-      {/* Bottom Status Bar */}
-      <StatusBar
-        engineAvailable={Boolean(window.ghostbrain)}
-        relayConnected={relayConnected}
-        totalChunks={totalChunks}
-        vectorModel="all-MiniLM-L6-v2"
-        latencyMs={lastResponseMs}
-        hardwareTier={
-          telemetry.isModelOnline
-            ? (telemetry.installedModels?.[0]?.includes('Qwen') ? 'Local model loaded' : telemetry.installedModels?.[0]?.includes('Llama') ? 'Local model loaded' : (telemetry.activeModel || 'Local model loaded'))
-            : 'SEARCH ONLY (No LLM)'
-        }
-        hostRamUsedMB={telemetry.hostUsedRamMB}
-        hostRamTotalMB={telemetry.hostTotalRamMB}
-      />
+          {/* Bottom Status Bar */}
+          <StatusBar
+            engineAvailable={Boolean(window.ghostbrain)}
+            relayConnected={relayConnected}
+            totalChunks={totalChunks}
+            vectorModel="all-MiniLM-L6-v2"
+            latencyMs={lastResponseMs}
+            hardwareTier={
+              telemetry.isModelOnline
+                ? (telemetry.installedModels?.[0]?.includes('Qwen') ? 'Local model loaded' : telemetry.installedModels?.[0]?.includes('Llama') ? 'Local model loaded' : (telemetry.activeModel || 'Local model loaded'))
+                : 'SEARCH ONLY (No LLM)'
+            }
+            hostRamUsedMB={telemetry.hostUsedRamMB}
+            hostRamTotalMB={telemetry.hostTotalRamMB}
+          />
 
-      {/* Settings Modal (Full Screen Workstation Dialog) */}
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        currentMode={networkMode}
-        currentModel={telemetry.activeModel}
-        telemetry={telemetry}
-        initialTab={settingsTab}
-        themePreference={themePreference}
-        onThemeChange={setTheme}
-        onNavigate={id=>{setIsSettingsOpen(false);setDestination(id)}}
-        onSave={handleSaveSettings}
-      />
+          {/* Settings Modal (Full Screen Workstation Dialog) */}
+          <SettingsModal
+            isOpen={isSettingsOpen}
+            onClose={() => setIsSettingsOpen(false)}
+            currentMode={networkMode}
+            currentModel={telemetry.activeModel}
+            telemetry={telemetry}
+            initialTab={settingsTab}
+            themePreference={themePreference}
+            onThemeChange={setTheme}
+            onNavigate={id=>{setIsSettingsOpen(false);setDestination(id)}}
+            onSave={handleSaveSettings}
+          />
 
-      {/* Add Directory Modal */}
-      <AddDirectoryModal
-        isOpen={isAddDirOpen}
-        onClose={() => setIsAddDirOpen(false)}
-        onAdd={handleAddDirectory}
-      />
-      {showOnboarding && <Onboarding folders={directories.length} modelReady={Boolean(telemetry.isModelOnline)} installedModels={telemetry.installedModels || []} onComplete={() => {setSetupOpen(false);setToastMessage('Workspace opened.')}} />}
+          {/* Add Directory Modal */}
+          <AddDirectoryModal
+            isOpen={isAddDirOpen}
+            onClose={() => setIsAddDirOpen(false)}
+            onAdd={handleAddDirectory}
+          />
+        </>
+      )}
     </div>
   );
 }
