@@ -62,8 +62,10 @@ type DeviceHistoryItem = {
 };
 type CapturedKnowledgeItem = {
   id?: string;
+  filename?: string;
   fileName?: string;
   name?: string;
+  absPath?: string;
   path?: string;
   relPath?: string;
   folder?: string;
@@ -552,7 +554,7 @@ export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,in
         </div>
       </section>}
       {tab==='llm'&&<section><h2>AI &amp; Performance</h2><p>Choose Mid, High, or Max for local answers. Your PC’s recommended tier keeps 2.0 GB of RAM free for Windows.</p><ModelSetupPanel refreshKey={hwRefreshKey} onChanged={()=>onSave(currentMode,currentModel)}/><div className="gb-settings-grid"><div className="gb-settings-card"><h3>Detected memory</h3><p>{system?`${(system.totalRamMB/1024).toFixed(1)} GB total · ${(system.freeRamMB/1024).toFixed(1)} GB free at last check`:'Unavailable'}</p></div><div className="gb-settings-card"><h3>Compute mode</h3><p>{hardware?(hardware.isCpuOnly?(hardware.forceCpuOnly?'CPU-only (forced for testing)':'CPU-only'):`${hardware.gpu.devices[0]||'Dedicated GPU'} (${Math.round(hardware.dedicatedVramMB/1024)} GB VRAM)`):'Managed by local worker'}</p></div></div></section>}
-      {(tab==='indexing'||tab==='search')&&<section><h2>Knowledge &amp; Indexing</h2><div className="gb-settings-card"><h3>Source monitoring</h3><p>Manage real folders, re-indexing and the global watcher from My Knowledge.</p><Button variant="secondary" onClick={()=>onNavigate('knowledge')}>Manage knowledge</Button></div><div className="gb-settings-card"><h3>Search style</h3><p>The current search service uses hybrid retrieval. Balanced, Exact Words and Meaning presets have no verified mapping and are unavailable.</p><p>Exclusions editing and watcher timing are not exposed through the current bridge.</p></div></section>}
+      {(tab==='indexing'||tab==='search')&&<section><h2>Knowledge &amp; Indexing</h2><div className="gb-settings-card"><h3>Source monitoring</h3><p>Manage real folders, re-indexing and the global watcher from Knowledge &amp; Documents.</p><Button variant="secondary" onClick={()=>onNavigate('knowledge')}>Manage knowledge</Button></div><div className="gb-settings-card"><h3>Search style</h3><p>The current search service uses hybrid retrieval. Balanced, Exact Words and Meaning presets have no verified mapping and are unavailable.</p><p>Exclusions editing and watcher timing are not exposed through the current bridge.</p></div></section>}
       {tab==='network'&&(()=>{
         const sortedDevices=[...(deviceHistory||[])].sort((a,b)=>getDeviceStatusMeta(a).rank-getDeviceStatusMeta(b).rank);
         const onlineCount=sortedDevices.filter(d=>getDeviceStatusMeta(d).rank===0).length;
@@ -613,7 +615,7 @@ export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,in
             ):sortedDevices.length===0?(
               <div className="gb-empty-inline">
                 <strong>No devices paired yet</strong>
-                <p>Pair your phone from Connected Devices by scanning a QR code. Every connected and revoked device will appear here.</p>
+                <p>Pair your phone from Paired Devices by scanning a QR code. Every connected and revoked device will appear here.</p>
               </div>
             ):(
               <div className="gb-device-history-list">
@@ -665,10 +667,10 @@ export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,in
             ):(
               <div className="gb-device-history-list">
                 {capturedList.map((item,idx)=>{
-                  const fileLabel=item.fileName||item.name||extractBasename(item.path||item.relPath);
-                  const pathLabel=item.folder||item.relPath||item.path||'Local knowledge folder';
+                  const fileLabel=item.filename||item.fileName||item.name||extractBasename(item.absPath||item.path||item.relPath);
+                  const pathLabel=item.folder||item.relPath||item.absPath||item.path||'Local knowledge folder';
                   const ts=item.timestamp||item.capturedAt||item.createdAt;
-                  return <article key={item.id||item.path||`${fileLabel}-${idx}`} className="gb-device-history-row">
+                  return <article key={item.id||item.absPath||item.path||`${fileLabel}-${idx}`} className="gb-device-history-row">
                     <span className="gb-privacy-item-icon" aria-hidden="true"><FileText size={16}/></span>
                     <div className="gb-device-history-main">
                       <div className="gb-device-history-head">
@@ -676,7 +678,7 @@ export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,in
                         {item.deviceName&&<Badge>{item.deviceName}</Badge>}
                       </div>
                       <div className="gb-device-history-meta">
-                        <span title={item.path||pathLabel}>{pathLabel}</span>
+                        <span title={item.absPath||item.path||pathLabel}>{pathLabel}</span>
                         <span>Saved: {formatTimestamp(ts)}</span>
                       </div>
                     </div>

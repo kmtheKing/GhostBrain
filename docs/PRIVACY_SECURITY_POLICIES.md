@@ -265,11 +265,11 @@ Honest security means stating clearly what GhostBrain protects against **and** w
 
 Every official GhostBrain Windows release is published on **GitHub Releases** with a verifiable SHA-256 checksum.
 
-- **Current Release:** `GhostBrain-Setup-0.1.2.exe` (`141.0 MB` / `147,802,280 bytes`)
+- **Current Release:** `GhostBrain-Setup-0.1.2.exe` (`141.0 MB` / `147,815,316 bytes`)
 - **Official Download:** `https://github.com/kmtheKing/GhostBrain/releases/download/v0.1.2/GhostBrain-Setup-0.1.2.exe`
 - **SHA-256 Checksum:**
   ```text
-  fb569688d37558c3a45a6a21f8689d49c0017d0327fdadc1834367cc53cb9e91
+  ea4e724812ade26225fc4bd498dc5f057bf8dc5e4e3a6a8e48a2f3b1028cc744
   ```
 
 ### How to Verify Before Running (Windows PowerShell)

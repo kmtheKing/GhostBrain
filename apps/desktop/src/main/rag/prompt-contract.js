@@ -306,7 +306,7 @@ export const GHOSTBRAIN_APP_KNOWLEDGE = `GhostBrain v0.1.2 — Official Product 
 
 2. Knowledge, Documents & Activities:
 - Open Workspace > Knowledge & Documents and add folders using the folder picker or drag-and-drop.
-- Documents are indexed locally into an encrypted SQLite database stored under %APPDATA%\\GhostBrain\\data.
+- Documents are indexed locally into a SQLite database stored under %APPDATA%\\GhostBrain\\data\\brain.sqlite, protected by your Windows login permissions and full-disk encryption such as BitLocker (your license key and relay private keys are encrypted with Windows DPAPI safeStorage).
 - Zero cloud uploads and zero telemetry. Removing a folder from GhostBrain never deletes your original files on disk.
 - Review every indexed document, edit, search, AI model change, and system/device event in Workspace > Activities with category filters.
 
@@ -318,7 +318,7 @@ export const GHOSTBRAIN_APP_KNOWLEDGE = `GhostBrain v0.1.2 — Official Product 
 4. Document Studio & Safe Backups:
 - View and edit .docx, .xlsx, .pdf, and .md files directly inside Workspace > Knowledge & Documents.
 - Built-in "• Unsaved" change guard and Ctrl+S save shortcut protect against accidental data loss.
-- Every save uses atomic temporary writes and creates an automatic .bak backup right beside the original file so you can always roll back safely.
+- Every save uses atomic temporary writes and creates an automatic sibling .bak backup right beside the original file before edits so you can always roll back safely.
 
 5. Connect My Phone (/remote):
 - Open System > Paired Devices and scan the QR code or enter the 8-character code at ghostbrain.kamalmoayed.workers.dev/remote.
@@ -370,10 +370,10 @@ export function buildAppHelpResponse(rawQuery = '') {
   if (/\b(?:without\s+internet|offline|online|local|privacy|private|telemetry|cloud|where\s+(?:are|is)\s+(?:my\s+)?(?:files|data|folders|index|database|sqlite|models?|chats?)|appdata|stored|saved)\b/.test(q)) {
     return (
       'Yes — GhostBrain works **100% offline** with zero cloud uploads and zero telemetry:\n' +
-      '- **Storage location:** Your encrypted local SQLite index and app data live under `%APPDATA%\\GhostBrain\\data` on your PC.\n' +
+      '- **Storage location:** Your local SQLite index (`%APPDATA%\\GhostBrain\\data\\brain.sqlite`) and app data live on your drive, protected by your Windows login permissions and disk encryption (such as **BitLocker**). Your license key and relay private keys are encrypted using Windows DPAPI (`safeStorage`).\n' +
       '- **Your original files** stay right in your chosen folders and are never uploaded or deleted when you remove a folder from GhostBrain.\n' +
       '- **Phone relay privacy:** Only when you enable **Connect My Phone**, encrypted **X25519 + AES-256-GCM** packets pass through the blind **Remote Connectivity Service**, which stores zero files or chats.\n' +
-      '- Read the full offline Privacy Policy anytime in **Settings → Privacy & Security**.'
+      '- Read the full offline Privacy Policy anytime in **System → Privacy**.'
     );
   }
 
@@ -383,14 +383,14 @@ export function buildAppHelpResponse(rawQuery = '') {
       '- **Search Only:** Instant local hybrid search (<20ms) with zero LLM memory needed.\n' +
       '- **Mid (`Qwen3.5` 2B), High (`Qwen3.5` 4B), Max (`Qwen3.5` 9B):** Full offline AI answers matched to your RAM and GPU.\n' +
       '- Keeps a guaranteed **2 GB OS RAM reserve** free for Windows at all times.\n' +
-      '- You can switch models or toggle **Force CPU-Only** under **Settings → AI & Performance** and **Settings → Advanced**.'
+      '- You can switch models under **System → AI Models** or toggle **Force CPU-Only** under **Settings → Advanced**.'
     );
   }
 
   if (/\b(?:citation|pin|this\s+file|all\s+folders|chip|summarize|deadlines|spot\s+risks|draft\s+email|folder|add|drag)\b/.test(q)) {
     return (
       'Here is how GhostBrain helps you work with your documents:\n' +
-      '- **My Knowledge:** Add folders via the folder picker or drag-and-drop; GhostBrain indexes them locally under `%APPDATA%\\GhostBrain\\data`.\n' +
+      '- **Knowledge & Documents:** Add folders via the folder picker or drag-and-drop; GhostBrain indexes them locally under `%APPDATA%\\GhostBrain\\data\\brain.sqlite`.\n' +
       '- **Clickable Citations:** Answers include inline `[S1]`–`[S4]` badges that jump straight to and highlight the exact source passage.\n' +
       '- **Focus Pinning:** Toggle between **This File** (the open document) and **All Folders**.\n' +
       '- **Office Action Chips:** One-click shortcuts for **Summarize**, **Deadlines**, **Spot risks**, and **Draft email**.'
@@ -409,7 +409,7 @@ export function buildAppHelpResponse(rawQuery = '') {
     'GhostBrain is your **100% offline local AI workspace** on Windows, organized into **2 sidebar categories**:\n' +
     '- **Workspace:**\n' +
     '  - **Assistant:** Local chat with clickable `[S1]`–`[S4]` citations, **Focus Pinning** (`This File` vs `All Folders`), and 4 **Office Action Chips** (`Summarize`, `Deadlines`, `Spot risks`, `Draft email`).\n' +
-    '  - **Knowledge & Documents:** Watched folders (picker or drag-and-drop), encrypted SQLite index under `%APPDATA%\\GhostBrain\\data`, `.docx`/`.xlsx`/`.pdf`/`.md` viewer, `• Unsaved` guard, `Ctrl+S`, and automatic `.bak` backups.\n' +
+    '  - **Knowledge & Documents:** Watched folders (picker or drag-and-drop), local SQLite index under `%APPDATA%\\GhostBrain\\data\\brain.sqlite` (protected by your Windows login / BitLocker; DPAPI `safeStorage` protects license & relay keys), `.docx`/`.xlsx`/`.pdf`/`.md` viewer, `• Unsaved` guard, `Ctrl+S`, and automatic sibling `.bak` backups before edits.\n' +
     '  - **Activities:** Persisted log of documents indexed, documents modified, searches, AI model changes, and system/device events with category filters.\n' +
     '- **System:**\n' +
     '  - **AI Models:** Hardware detection and `Search Only` / `Mid` (2B) / `High` (4B) / `Max` (9B) downloads with a guaranteed **2 GB OS RAM** reserve.\n' +

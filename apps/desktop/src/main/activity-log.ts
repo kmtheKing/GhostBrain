@@ -51,17 +51,30 @@ function readAllEvents(filePath: string): ActivityEvent[] {
   }
 }
 
+const VALID_CATEGORIES = new Set<ActivityCategory>(['indexed', 'modified', 'search', 'model', 'system']);
+const VALID_STATUSES = new Set<NonNullable<ActivityEvent['status']>>(['ok', 'info', 'warning']);
+
 export function recordActivity(input: ActivityInput): ActivityEvent {
-  const validCategories = new Set<ActivityCategory>(['indexed', 'modified', 'search', 'model', 'system']);
-  const category: ActivityCategory = validCategories.has(input.category) ? input.category : 'system';
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('Invalid activity payload');
+  }
+  const category: ActivityCategory = VALID_CATEGORIES.has(input.category) ? input.category : 'system';
+  const status: NonNullable<ActivityEvent['status']> =
+    input.status && VALID_STATUSES.has(input.status) ? input.status : 'ok';
+  const title = sanitizeText(input.title, 120);
+  const detail = sanitizeText(input.detail, 260);
+  const targetPath = sanitizeText(input.targetPath, 500);
+  const messageId = sanitizeText(input.messageId, 120);
+
+  // Always generate ID server-side to prevent spoofing or collisions from renderer callers
   const entry: ActivityEvent = {
-    id: input.id || `act-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    id: `act-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
     category,
-    title: sanitizeText(input.title, 120) || 'Workspace updated',
-    ...(input.detail ? { detail: sanitizeText(input.detail, 260) } : {}),
-    ...(input.targetPath ? { targetPath: sanitizeText(input.targetPath, 500) } : {}),
-    ...(input.messageId ? { messageId: sanitizeText(input.messageId, 120) } : {}),
-    status: input.status || 'ok',
+    title: title || 'Workspace updated',
+    ...(detail ? { detail } : {}),
+    ...(targetPath ? { targetPath } : {}),
+    ...(messageId ? { messageId } : {}),
+    status,
     createdAt: typeof input.createdAt === 'number' && Number.isFinite(input.createdAt) ? input.createdAt : Date.now()
   };
 

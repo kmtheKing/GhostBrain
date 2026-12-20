@@ -20,7 +20,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://updates.ghostbrain.app"
+        "url": "https://github.com/kmtheKing/GhostBrain/releases/latest/download"
       }
     ],
     "directories": {
@@ -74,6 +74,7 @@
       "icon": "build/icon.png"
     },
     "nsis": {
+      "artifactName": "GhostBrain-Setup-${version}.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

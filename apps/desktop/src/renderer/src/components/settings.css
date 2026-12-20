@@ -162,3 +162,25 @@
 @media(max-width:640px){.gb-device-history-row{flex-wrap:wrap}}
 .gb-path-copy-btn{margin-left:auto;display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:7px;border:1px solid var(--gb-border);background:var(--gb-surface);color:var(--gb-text);font-size:11.5px;font-weight:600;cursor:pointer;transition:border-color 140ms ease,color 140ms ease}
 .gb-path-copy-btn:hover{border-color:var(--gb-action);color:var(--gb-action)}
+
+/* Privacy Policy v1.0 At-a-Glance & Network Inventory */
+.gb-privacy-glance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.gb-privacy-glance-col{padding:13px 14px;border-radius:12px;border:1px solid var(--gb-border);background:var(--gb-bg);display:grid;gap:6px;align-content:start}
+.gb-privacy-glance-col h4{margin:0;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:var(--gb-text)}
+.gb-privacy-glance-col p{margin:0;font-size:12px;line-height:1.58;color:var(--gb-muted)}
+.gb-privacy-glance-col code{font-family:var(--gb-font-code);font-size:11px;padding:1px 4px;border-radius:4px;background:var(--gb-raised);border:1px solid var(--gb-border);color:var(--gb-text)}
+.gb-privacy-glance-col.is-local{border-color:rgba(16,185,129,0.3)}
+.gb-privacy-glance-col.is-local h4 svg{color:var(--gb-success)}
+.gb-privacy-glance-col.is-network h4 svg{color:var(--gb-warning,#f59e0b)}
+.gb-privacy-glance-col.is-never{border-color:rgba(239,26,45,0.24)}
+.gb-privacy-glance-col.is-never h4 svg{color:var(--gb-action)}
+.gb-privacy-table-wrap{overflow-x:auto;border:1px solid var(--gb-border);border-radius:10px}
+.gb-privacy-table{width:100%;border-collapse:collapse;font-size:12.5px;text-align:left}
+.gb-privacy-table th,.gb-privacy-table td{padding:10px 12px;border-bottom:1px solid var(--gb-border);vertical-align:top;line-height:1.5}
+.gb-privacy-table th{background:var(--gb-raised);font-size:11.5px;font-weight:650;color:var(--gb-text);white-space:nowrap}
+.gb-privacy-table td{color:var(--gb-muted)}
+.gb-privacy-table td strong{color:var(--gb-text)}
+.gb-privacy-table td code{font-family:var(--gb-font-code);font-size:11px;padding:1px 4px;border-radius:4px;background:var(--gb-raised);border:1px solid var(--gb-border);color:var(--gb-text)}
+.gb-privacy-table tbody tr:last-child td{border-bottom:none}
+.gb-muted-small{font-size:11px;color:var(--gb-muted);font-family:var(--gb-font-code);margin-top:2px;word-break:break-all}
+@media(max-width:960px){.gb-privacy-glance-grid{grid-template-columns:1fr}}

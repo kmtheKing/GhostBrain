@@ -1,5 +1,9 @@
 export type SiteRoute =
   | '/'
+  | '/why-ghostbrain'
+  | '/use-cases'
+  | '/how-it-works'
+  | '/docs'
   | '/hardware'
   | '/security'
   | '/download'
@@ -17,9 +21,9 @@ export const R2_INSTALLER_URL =
 export const R2_INSTALLER_FILENAME = 'GhostBrain-Setup-0.1.2.exe';
 export const R2_INSTALLER_VERSION = '0.1.2';
 export const R2_INSTALLER_SIZE_MB = '141.0 MB';
-export const R2_INSTALLER_BYTES = '147,813,519 bytes';
+export const R2_INSTALLER_BYTES = '147,815,316 bytes';
 export const R2_INSTALLER_SHA256 =
-  'e592711683a0b834c9c1afe5fb1dec7cc090b9c7a03eb09d022bd829ed4c228f';
+  'ea4e724812ade26225fc4bd498dc5f057bf8dc5e4e3a6a8e48a2f3b1028cc744';
 
 export interface PlatformDownload {
   id: 'windows' | 'macos';
@@ -85,6 +89,30 @@ export const ROUTE_META: Record<
     description:
       'The privacy-first AI that lives on your Windows PC. Search, chat with, and edit local .docx, .xlsx, and .pdf files 100% offline with clickable source citations.',
     canonicalPath: '/',
+  },
+  '/why-ghostbrain': {
+    title: 'Why GhostBrain? — Cloud AI vs. Windows Search vs. GhostBrain',
+    description:
+      'Cloud AI reads your secrets. Windows Search misses the answer. Compare GhostBrain side by side with cloud chatbots and built-in file search.',
+    canonicalPath: '/why-ghostbrain',
+  },
+  '/use-cases': {
+    title: 'Who It’s Built For — Legal, Clinics, Freelancers & Finance',
+    description:
+      'Real questions legal teams, medical clinics, freelancers, and finance operators solve privately on Windows with GhostBrain.',
+    canonicalPath: '/use-cases',
+  },
+  '/how-it-works': {
+    title: 'How GhostBrain Works — Local Indexing, Citations & Boundaries',
+    description:
+      'See how your PC becomes the brain: local folder allowlist, BLAKE3 + SQLite indexing, hybrid recall under 20 ms, and automatic sibling .bak backups.',
+    canonicalPath: '/how-it-works',
+  },
+  '/docs': {
+    title: 'Documentation & Guides — GhostBrain',
+    description:
+      'Step-by-step guides for installing GhostBrain on Windows, choosing AI models, editing safely with .bak backups, phone pairing, and offline licensing.',
+    canonicalPath: '/docs',
   },
   '/hardware': {
     title: 'Hardware & RAM Guide — GhostBrain Offline Desktop AI',
@@ -723,7 +751,7 @@ export const PRICING_TIERS: PricingTier[] = [
     checkoutKey: 'clinic',
     features: [
       'Hard Air-Gap Lock (outbound network disabled)',
-      'AES-256 encrypted local knowledge database',
+      'Local SQLite index on your Windows drive (Windows login / BitLocker) + Windows DPAPI protection for keys & license',
       'Tamper-evident local activity logs',
       'Works 100% offline — instant license key, zero phone-home',
     ],
@@ -953,7 +981,7 @@ export const HELP_CENTER_FAQS = [
   {
     question: 'How do .bak backups protect my Word and Excel files?',
     answer:
-      'Before GhostBrain saves any in-place edit to a .docx, .xlsx, or .md file, it automatically creates a timestamped .bak snapshot beside your original file so you can always inspect or restore the previous version.',
+      'Before GhostBrain saves any in-place edit to a .docx, .xlsx, or .md file, it creates an automatic sibling .bak backup before every save beside your original file so you can always inspect or revert the previous version.',
   },
   {
     question: 'Where do I get my license key after buying?',
@@ -1013,7 +1041,7 @@ export const DESKTOP_SHOWCASE_VIEWS: DesktopShowcaseView[] = [
     caption:
       'Add only the directories you choose, browse indexed Word, Excel, PDF, Markdown, and CSV files, and edit safely without moving originals.',
     callouts: [
-      { label: '.bak backup protection', detail: 'Timestamped .bak snapshots are written beside originals before any in-place save.' },
+      { label: '.bak backup protection', detail: 'An automatic sibling .bak backup is written beside originals before every save.' },
       { label: 'Folder sandbox', detail: 'GhostBrain never scans outside the folders you explicitly add.' },
       { label: 'Private local index', detail: 'Index data lives strictly in %APPDATA%\\GhostBrain\\data.' },
     ],

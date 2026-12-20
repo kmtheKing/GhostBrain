@@ -192,8 +192,24 @@ export class RelayClient extends EventEmitter {
     if (this.activeSessions.has(fp)) this.sendEncrypted(fp, { type: 'ERROR', code: 'REVOKED', error: 'Desktop revoked this device' });
     this.activeSessions.delete(fp); return this.pairedPeers.delete(fp);
   }
+  public resetInMemoryState(): void {
+    for (const fp of Array.from(this.activeSessions.keys())) {
+      try {
+        this.sendEncrypted(fp, { type: 'ERROR', code: 'REVOKED', error: 'Desktop data was reset' });
+      } catch {}
+    }
+    this.activeSessions.clear();
+    this.pairedPeers.clear();
+    this.failedPairingAttempts.clear();
+    this.conversationEpoch.clear();
+    this.activeMessages.clear();
+    this.emit('devices_updated');
+  }
   public getStatus(): { connected: boolean; peersCount: number; deviceId: string; activeSessions: number } {
     return { connected: this.isConnected, peersCount: this.pairedPeers.size, deviceId: this.identity.fingerprint, activeSessions: this.activeSessions.size };
+  }
+  public hasActivePairedDevices(): boolean {
+    return this.pairedPeers.size > 0;
   }
   public getSessionId(): string { return this.sessionId; }
   public async registerPairingCode(userCode: string, expiresAt: number): Promise<void> {

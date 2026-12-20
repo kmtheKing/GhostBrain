@@ -348,7 +348,7 @@ export function KnowledgeManagement({
         onClose={() => {
           if (!busy) setRemove(null);
         }}
-        title="Remove from My Knowledge?"
+        title="Remove from Knowledge & Documents?"
         description="GhostBrain will stop watching this folder and remove its indexed content. Original files are not deleted."
       >
         <div className="gb-row">

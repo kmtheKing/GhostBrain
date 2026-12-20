@@ -5,6 +5,10 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 const STATIC_ROUTES = [
+  'why-ghostbrain',
+  'use-cases',
+  'how-it-works',
+  'docs',
   'hardware',
   'security',
   'download',

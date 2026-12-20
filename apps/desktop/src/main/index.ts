@@ -12,6 +12,7 @@ import { registerIpcHandlers } from './ipc.js';
 import { FolderWatcherManager } from './indexer/watcher.js';
 import { WorkerManager } from './workers/worker-manager.js';
 import { RelayClient } from './relay-client.js';
+import { getActiveLicenseStatus } from './licensing.js';
 import { logger, setLoggerUserDataDir, installProcessErrorHandlers } from './logger.js';
 import { toUserSafeError } from './errors.js';
 
@@ -66,7 +67,7 @@ GhostBrain runs **100% offline** on your PC with **zero cloud uploads** and **ze
 
 ## 1. Knowledge & Documents
 1. Open **Workspace → Knowledge & Documents** and click **Add Folder** (or drag and drop any folder from your computer).
-2. GhostBrain indexes Markdown (\`.md\`), PDF (\`.pdf\`), Word (\`.docx\`), Excel (\`.xlsx\`, \`.csv\`), HTML, and source code into an encrypted local SQLite database under \`%APPDATA%\\GhostBrain\\data\`.
+2. GhostBrain indexes Markdown (\`.md\`), PDF (\`.pdf\`), Word (\`.docx\`), Excel (\`.xlsx\`, \`.csv\`), HTML, and source code into a local SQLite index under \`%APPDATA%\\GhostBrain\\data\\brain.sqlite\`, protected by your Windows login and full-disk encryption (such as **BitLocker**). Your license key and relay private keys are protected by Windows DPAPI (\`safeStorage\`).
 3. Removing a folder from GhostBrain never deletes your original files on disk.
 
 ## 2. Chat, Citations, Focus Pinning & Activities
@@ -76,7 +77,7 @@ GhostBrain runs **100% offline** on your PC with **zero cloud uploads** and **ze
 
 ## 3. Document Studio & Safe Backups
 - View and edit \`.docx\`, \`.xlsx\`, \`.pdf\`, and \`.md\` files directly inside **Knowledge & Documents** with the **\`• Unsaved\`** change guard and **\`Ctrl+S\`** save shortcut.
-- Every save uses atomic temporary writes and automatically saves a **\`.bak\` backup** right beside your original file.
+- Every save uses atomic temporary writes and automatically creates a sibling **\`.bak\` backup** right beside your original file before edits.
 
 ## 4. Connect My Phone (\`/remote\`)
 1. Open **System → Paired Devices** and start **Connect My Phone** to show a QR code and 8-character pairing code.
@@ -155,8 +156,30 @@ const autoUpdater: AppUpdater =
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
 
+function shouldAutoCheckUpdatesOnBoot(): boolean {
+  try {
+    const license = getActiveLicenseStatus(getDatabase());
+    if (license.effectiveTier === 'CLINIC') {
+      return false;
+    }
+    if (process.env.GHOSTBRAIN_AUTO_UPDATE === '1') {
+      return true;
+    }
+    const row = getDatabase()
+      .prepare("SELECT value FROM schema_meta WHERE key = 'auto_check_updates'")
+      .get() as { value?: string } | undefined;
+    // Default to false on first boot for a true zero-network offline startup
+    return row?.value === 'true';
+  } catch {
+    return false;
+  }
+}
+
 function setupAutoUpdater(): void {
-  const updatesUrl = process.env.GHOSTBRAIN_R2_UPDATES_URL || 'https://updates.ghostbrain.app';
+  const updatesUrl =
+    process.env.GHOSTBRAIN_UPDATES_URL ||
+    process.env.GHOSTBRAIN_R2_UPDATES_URL ||
+    'https://github.com/kmtheKing/GhostBrain/releases/latest/download';
   try {
     autoUpdater.setFeedURL({
       provider: 'generic',
@@ -220,6 +243,23 @@ function setupAutoUpdater(): void {
     } catch (err) {
       logger.error('ipc:download-update', err);
       return { ok: false, error: toUserSafeError(err, 'download') };
+    }
+  });
+
+  ipcMain.removeHandler('update:check-now');
+  ipcMain.handle('update:check-now', async () => {
+    try {
+      const result = await autoUpdater.checkForUpdates();
+      return {
+        ok: true,
+        data: {
+          version: result?.updateInfo?.version ?? null,
+          releaseDate: result?.updateInfo?.releaseDate ?? null
+        }
+      };
+    } catch (err) {
+      logger.warn('ipc:update:check-now', err);
+      return { ok: false, error: toUserSafeError(err, 'update') };
     }
   });
 }
@@ -306,14 +346,18 @@ if (!gotTheLock) {
 
       createWindow();
 
-      // Wire OTA auto-updater IPC listeners and check for updates on Cloudflare R2
+      // Wire OTA auto-updater IPC listeners; true zero-network default unless opted in (never on CLINIC air-gap tier)
       setupAutoUpdater();
-      try {
-        autoUpdater.checkForUpdates().catch((err) => {
-          console.warn('[AutoUpdater] Check for updates skipped or unreachable:', err?.message || err);
-        });
-      } catch (err) {
-        console.warn('[AutoUpdater] Could not initiate update check:', err);
+      if (shouldAutoCheckUpdatesOnBoot()) {
+        try {
+          autoUpdater.checkForUpdates().catch((err) => {
+            console.warn('[AutoUpdater] Check for updates skipped or unreachable:', err?.message || err);
+          });
+        } catch (err) {
+          console.warn('[AutoUpdater] Could not initiate update check:', err);
+        }
+      } else {
+        console.log('[AutoUpdater] Boot update check skipped (zero-network default; use on-demand Check for Updates).');
       }
 
       // Start background file watchers
@@ -321,9 +365,14 @@ if (!gotTheLock) {
         await watcherManager.startAll();
       }
 
-      // Initialize Zero-Knowledge Outbound Relay Tunnel
+      // Lazy Zero-Knowledge Outbound Relay Tunnel (zero outbound WebSocket traffic until a device is paired)
       try {
-        RelayClient.getInstance().start();
+        const relay = RelayClient.getInstance();
+        if (relay.hasActivePairedDevices()) {
+          relay.start();
+        } else {
+          console.log('[Main] Relay kept offline on boot (0 paired devices).');
+        }
       } catch (err) {
         console.warn('[Main] Relay client notice:', err);
       }

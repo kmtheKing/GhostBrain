@@ -1,0 +1,5 @@
+Contact: https://github.com/kmtheKing/GhostBrain/security/advisories/new
+Expires: 2027-12-20T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://ghostbrain.kamalmoayed.workers.dev/.well-known/security.txt
+Policy: https://ghostbrain.kamalmoayed.workers.dev/security

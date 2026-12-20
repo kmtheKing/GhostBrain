@@ -79,6 +79,7 @@ export interface RelayStatus {
   connected: boolean;
   deviceId?: string;
   peersCount: number;
+  activeSessions?: number;
 }
 
 export interface LicenseStatus {

@@ -1851,9 +1851,9 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
       const preview = hit.text.length > 240 ? hit.text.slice(0, 240) + '...' : hit.text;
       responseText += `[S${idx + 1}] **${hit.docPath}**${heading}:\n"${preview}"\n\n`;
     });
-    responseText += `Local inference is unavailable. Install a local model in Settings to generate answers. Cloud inference is disabled.`;
+    responseText += `Local inference is unavailable. Install a local model in System → AI Models to generate answers. Cloud inference is disabled.`;
   } else {
-    responseText = `No indexed document chunks matched this query. Local inference is unavailable. Add watched folders or install a local model in Settings. Cloud inference is disabled.`;
+    responseText = `No indexed document chunks matched this query. Local inference is unavailable. Add watched folders or install a local model in System → AI Models. Cloud inference is disabled.`;
   }
 
   for (const word of responseText.split(/(\s+)/)) {

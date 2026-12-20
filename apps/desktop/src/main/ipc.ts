@@ -99,8 +99,21 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     return listActivity(options);
   });
 
-  handleSafeIpc('activity:record', 'system', (_event, input: ActivityInput) => {
-    const entry = recordActivity(input);
+  handleSafeIpc('activity:record', 'system', (_event, input: unknown) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new Error('Activity payload must be a plain object.');
+    }
+    const raw = input as Record<string, unknown>;
+    const allowedCategories = new Set(['indexed', 'modified', 'search', 'model', 'system']);
+    const allowedStatuses = new Set(['ok', 'info', 'warning']);
+    const entry = recordActivity({
+      category: typeof raw.category === 'string' && allowedCategories.has(raw.category) ? (raw.category as any) : 'system',
+      title: typeof raw.title === 'string' ? raw.title : 'Workspace updated',
+      detail: typeof raw.detail === 'string' ? raw.detail : undefined,
+      targetPath: typeof raw.targetPath === 'string' ? raw.targetPath : undefined,
+      messageId: typeof raw.messageId === 'string' ? raw.messageId : undefined,
+      status: typeof raw.status === 'string' && allowedStatuses.has(raw.status) ? (raw.status as any) : 'ok'
+    });
     if (!mainWindow.isDestroyed()) {
       mainWindow.webContents.send('activity:recorded', entry);
     }
@@ -165,8 +178,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       if (msg?.role === 'user' && typeof msg?.content === 'string' && msg.content.trim()) {
         logAndEmitActivity({
           category: 'search',
-          title: 'Asked from Paired Phone',
-          detail: msg.content.trim().slice(0, 140),
+          title: 'Remote phone query received',
+          detail: 'Processed via encrypted Remote Connectivity Service',
           messageId: typeof msg.id === 'string' ? msg.id : undefined
         });
       }
@@ -202,8 +215,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       const isQuickNote = /^Quick-Note-/i.test(base);
       logAndEmitActivity({
         category: isQuickNote ? 'modified' : 'indexed',
-        title: isQuickNote ? `Phone note saved: ${base}` : `Indexed ${base}`,
-        detail: isQuickNote ? 'Added to your watched knowledge folder from a paired device' : String(evt.path),
+        title: isQuickNote ? 'Remote phone note saved' : `Indexed ${base}`,
+        detail: isQuickNote ? base : 'Updated local search index',
         targetPath: String(evt.path)
       });
     }
@@ -492,8 +505,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       if (payload?.query?.trim()) {
         logAndEmitActivity({
           category: 'search',
-          title: 'Local search run',
-          detail: `“${payload.query.trim().slice(0, 100)}” · ${hits.length} match${hits.length === 1 ? '' : 'es'}`
+          title: 'Local search completed',
+          detail: `${hits.length} match${hits.length === 1 ? '' : 'es'} found`
         });
       }
       return hits;
@@ -515,9 +528,9 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         logAndEmitActivity({
           category: 'search',
           title: payload.scope === 'active_file' && payload.activeFilePath
-            ? `Searched ${path.basename(payload.activeFilePath)}`
-            : 'Searched knowledge folders',
-          detail: `“${payload.query.trim().slice(0, 100)}” · ${hits.length} match${hits.length === 1 ? '' : 'es'}`,
+            ? 'Document search completed'
+            : 'Knowledge search completed',
+          detail: `${payload.scope === 'active_file' && payload.activeFilePath ? `${path.basename(payload.activeFilePath)} · ` : ''}${hits.length} match${hits.length === 1 ? '' : 'es'}`,
           targetPath: payload.activeFilePath || undefined
         });
       }
@@ -549,8 +562,8 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
             const count = Array.isArray((donePayload as any)?.citations) ? (donePayload as any).citations.length : 0;
             logAndEmitActivity({
               category: 'search',
-              title: 'Asked GhostBrain',
-              detail: `“${queryText.slice(0, 110)}” · ${scopeNote} · ${count} cited source${count === 1 ? '' : 's'}`,
+              title: 'Assistant search completed',
+              detail: `${scopeNote} · ${count} cited source${count === 1 ? '' : 's'}`,
               targetPath: payload?.activeFilePath || undefined
             });
           }
@@ -714,12 +727,14 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       return {
         connected: status.connected,
         deviceId: status.deviceId,
-        peersCount: status.peersCount
+        peersCount: status.peersCount,
+        activeSessions: status.activeSessions
       };
     } catch {
       return {
         connected: false,
-        peersCount: 0
+        peersCount: 0,
+        activeSessions: 0
       };
     }
   });
@@ -754,14 +769,35 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     return { isOnline: status.modelLoaded, tier: status.tier, model: status.modelLoaded && status.modelPath ? path.basename(status.modelPath) : null };
   }
 
-  // Device Pairing & RFC 8628 Sessions
+  // Device Pairing & RFC 8628 Sessions (lazy relay lifecycle + 6-min idle teardown)
+  let pairingIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearPairingIdleTimer = (): void => {
+    if (pairingIdleTimer) {
+      clearTimeout(pairingIdleTimer);
+      pairingIdleTimer = null;
+    }
+  };
+  relay.on('device_paired', () => {
+    clearPairingIdleTimer();
+  });
+
   handleSafeIpc('devices:generatePairing', 'relay', (): PairingSessionInfo => {
+    clearPairingIdleTimer();
     if (!relay.getStatus().connected) {
       try {
         relay.start();
       } catch (err) {
         console.warn('[IPC] Could not auto-start relay on pairing generation:', err);
       }
+    }
+    pairingIdleTimer = setTimeout(() => {
+      pairingIdleTimer = null;
+      if (!relay.hasActivePairedDevices()) {
+        relay.stop();
+      }
+    }, 6 * 60 * 1000);
+    if (typeof pairingIdleTimer.unref === 'function') {
+      pairingIdleTimer.unref();
     }
     const session = generatePairingCode(300);
     const identity = relay.getIdentity();
@@ -881,6 +917,10 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     if (!device) return false;
     db.prepare("UPDATE paired_devices SET status = 'revoked' WHERE id = ?").run(deviceId);
     relay.revokePairedDevice(device.fingerprint);
+    if (!relay.hasActivePairedDevices()) {
+      clearPairingIdleTimer();
+      relay.stop();
+    }
     broadcastDevices();
     logAndEmitActivity({
       category: 'system',
@@ -891,9 +931,15 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     return true;
   });
 
-  // Native OS Clipboard Copy
-  handleSafeIpc('system:copy-text', 'clipboard', (_e, text: string): boolean => {
-    clipboard.writeText(String(text ?? ''));
+  // Native OS Clipboard Copy (validated & capped)
+  handleSafeIpc('system:copy-text', 'clipboard', (_e, text: unknown): boolean => {
+    if (typeof text !== 'string') {
+      throw new Error('Clipboard value must be text.');
+    }
+    if (text.length > 1_000_000) {
+      throw new Error('Clipboard text exceeds maximum allowed length (1 MB).');
+    }
+    clipboard.writeText(text);
     return true;
   });
 
@@ -1108,6 +1154,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       throw new AppOperationalError('UNKNOWN_ERROR', 'No suitable model found for hardware profile');
     }
     const modelsDir = resolveModelsDirSafe();
+    logAndEmitActivity({
+      category: 'model',
+      title: 'Started model download',
+      detail: targetModel.name,
+      status: 'info'
+    });
 
     if (!mainWindow.isDestroyed()) {
       mainWindow.webContents.send('llm:download-progress', {
@@ -1136,6 +1188,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     );
 
     if (downloadResult.canceled) {
+      logAndEmitActivity({
+        category: 'model',
+        title: 'Paused model download',
+        detail: `${targetModel.name} progress saved locally`,
+        status: 'info'
+      });
       return { success: false, canceled: true, modelName: targetModel.name };
     }
 
@@ -1171,6 +1229,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
           profile.tier = hw.gpu.hasGpu ? 'GPU_HIGH' : 'CPU_LITE';
         }
       }
+
+      logAndEmitActivity({
+        category: 'model',
+        title: 'Completed model download',
+        detail: loadRes.success ? `${targetModel.name} downloaded and active` : `${targetModel.name} downloaded and saved locally`
+      });
 
       return {
         success: true,
@@ -1403,6 +1467,9 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         purgeTableIfExists(table);
       }
       db.prepare("DELETE FROM schema_meta WHERE key = 'quickstart_seeded'").run();
+      clearPairingIdleTimer();
+      relay.resetInMemoryState();
+      relay.stop();
       clearActivity();
       logAndEmitActivity({
         category: 'system',

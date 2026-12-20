@@ -66,7 +66,7 @@ export const USER_ERROR_DICTIONARY: Readonly<Record<ErrorCode, UserSafeError>> =
   REMOTE_PAIRING_EXPIRED: {
     code: 'REMOTE_PAIRING_EXPIRED',
     userMessage:
-      'That pairing code has expired or was already used. Create a fresh invitation in Connected Devices on your PC.',
+      'That pairing code has expired or was already used. Create a fresh invitation in Paired Devices on your PC.',
     actionLabel: 'Enter New Code',
     retryable: true
   },

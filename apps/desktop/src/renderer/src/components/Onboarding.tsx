@@ -260,7 +260,7 @@ export function Onboarding({ theme, onThemeChange, onComplete }: Props) {
       title: 'Optional encrypted /remote pairing',
       badge: 'Zero cloud storage',
       description:
-        'Connect your phone anytime in Connected Devices by scanning a QR code. Ask questions from anywhere while every file stays on your PC.',
+        'Connect your phone anytime in Paired Devices by scanning a QR code. Ask questions from anywhere while every file stays on your PC.',
       preview: (
         <div className="gb-guide-preview">
           <span className="gb-guide-dot" />

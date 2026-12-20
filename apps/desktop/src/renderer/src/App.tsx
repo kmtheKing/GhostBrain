@@ -31,7 +31,7 @@ export function App() {
 
   const [lastResponseMs, setLastResponseMs] = useState(0);
   const [relayConnected, setRelayConnected] = useState(false);
-  const [relayPeersCount, setRelayPeersCount] = useState(0);
+  const [activeRelaySessions, setActiveRelaySessions] = useState(0);
   const [telemetryChecked, setTelemetryChecked] = useState(false);
   const [sourcePreview, setSourcePreview] = useState<SourcePreview | null>(null);
   const [themePreference, setThemePreference] = useState<ThemePreference>(() => {
@@ -72,10 +72,10 @@ export function App() {
       try {
         const status = await window.ghostbrain?.getRelayStatus();
         setRelayConnected(Boolean(status?.connected));
-        setRelayPeersCount(Number(status?.peersCount || 0));
+        setActiveRelaySessions(typeof status?.activeSessions === 'number' ? status.activeSessions : 0);
       } catch (error) {
         setRelayConnected(false);
-        setRelayPeersCount(0);
+        setActiveRelaySessions(0);
         console.error('Relay status:', error);
       }
     };
@@ -373,9 +373,7 @@ export function App() {
 
   const totalChunks = directories.reduce((acc, curr) => acc + curr.chunks, 0);
   const isSetupComplete = setupState === 'workspace';
-  const phoneLinked =
-    relayConnected &&
-    (relayPeersCount > 0 || pairedClients.some((c) => c.status === 'active' || c.status === 'syncing'));
+  const phoneLinked = relayConnected && activeRelaySessions > 0;
   const statusModelTier = telemetry.isModelOnline
     ? telemetry.activeModel && !telemetry.activeModel.includes('None') && !telemetry.activeModel.includes('Search Only')
       ? telemetry.activeModel

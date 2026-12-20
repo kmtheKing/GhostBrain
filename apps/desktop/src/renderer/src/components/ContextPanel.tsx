@@ -633,7 +633,7 @@ export function ContextPanel({
             <EmptyState title="No matching files in workspace">
               {fileSearch
                 ? 'Try a different filename filter or clear the search box.'
-                : 'Open a citation in the Assistant or add a folder with .docx, .pdf, .xlsx, or .xlsb files in My Knowledge.'}
+                : 'Open a citation in the Assistant or add a folder with .docx, .pdf, .xlsx, or .xlsb files in Knowledge & Documents.'}
             </EmptyState>
           )}
         </div>
@@ -693,7 +693,7 @@ export function ContextPanel({
             <div role="alert" className="gb-source-unavailable">
               <strong>Source unavailable</strong>
               <p>
-                The file may have moved, been removed, or no longer be authorized. Check the source in My Knowledge.
+                The file may have moved, been removed, or no longer be authorized. Check the source in Knowledge & Documents.
               </p>
             </div>
           ) : source.content === undefined ? (
