@@ -151,8 +151,8 @@ export const SiteHeader: React.FC<{
 
           <div className="gb-header-actions">
             <a
-              href="/download"
-              onClick={(e) => handleLinkClick(e, '/download')}
+              href={R2_INSTALLER_URL}
+              download={R2_INSTALLER_FILENAME}
               className="gb-header-cta"
             >
               <Download className="w-4 h-4" aria-hidden="true" />

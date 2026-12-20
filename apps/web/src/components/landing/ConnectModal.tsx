@@ -94,10 +94,10 @@ export function ConnectModal({
             }}
             onDismiss={() => setError(null)}
           />
-          <Button type="submit" disabled={busy || !code.trim()}>
+          <Button type="submit" variant="primary" className="w-full" disabled={busy || !code.trim()}>
             {busy ? 'Waiting for desktop verification…' : 'Verify desktop invitation'}
           </Button>
-          <Button type="button" variant="secondary" onClick={close}>
+          <Button type="button" variant="secondary" className="w-full" onClick={close}>
             {busy ? 'Cancel connection' : 'Cancel'}
           </Button>
         </form>

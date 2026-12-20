@@ -41,11 +41,11 @@ export const REMOTE_TABS = [
 ] as const;
 
 const STATUS_PILL_STYLES = {
-  connected: 'border-[#C3D9C4] bg-[#E5EEE3] text-[#234730]',
-  connecting: 'border-[#E6D6B0] bg-[#FAF4E4] text-[#6B4F14]',
-  offline: 'border-[#DCDED5] bg-[#F1F2EC] text-[#4C5549]',
-  revoked: 'border-[#E8C5C5] bg-[#FBECEC] text-[#991B1B]',
-  unpaired: 'border-[#DCDED5] bg-[#F3F3EE] text-[#4C5549]',
+  connected: 'border-[#B8CCB6] bg-[#E2ECE0] text-[#1C3B28]',
+  connecting: 'border-[#DFC996] bg-[#FAF3DF] text-[#5C410C]',
+  offline: 'border-[#CFD5CB] bg-[#EFF1EB] text-[#333C31]',
+  revoked: 'border-[#E5B4B4] bg-[#FEF2F2] text-[#991B1B]',
+  unpaired: 'border-[#CFD5CB] bg-[#F1F2ED] text-[#333C31]',
 } as const;
 
 const STATUS_DOT_STYLES = {
@@ -267,12 +267,12 @@ export function MobileRemote({
                         setNoteOpen((v) => !v);
                         setNoteStatus('');
                       }}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#E5EEE3] text-[#2F513B] border border-[#D4E1D4] text-xs font-semibold hover:bg-[#DAE7D8] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E2ECE0] text-[#1C3B28] border border-[#B8CCB6] text-xs font-semibold hover:bg-[#D5E4D3] transition-colors cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Send Note</span>
                       {remote.queuedNotes.length > 0 && (
-                        <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#2F513B] text-white text-[10px] font-bold">
+                        <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#23442F] text-white text-[10px] font-bold">
                           {remote.queuedNotes.length}
                         </span>
                       )}
@@ -336,7 +336,7 @@ export function MobileRemote({
                     <button
                       type="button"
                       onClick={() => setNoteOpen(false)}
-                      className="px-3 py-1.5 rounded-lg border border-[#DCDED5] text-xs font-medium text-[#565F53] hover:text-[#222820] cursor-pointer"
+                      className="px-3.5 py-2 rounded-lg border border-[#BFC9BC] bg-white text-xs font-semibold text-[#1F2A22] hover:bg-[#EEF2EC] cursor-pointer transition-colors"
                     >
                       Cancel
                     </button>
@@ -344,7 +344,7 @@ export function MobileRemote({
                       type="submit"
                       data-purpose="send-note-to-pc-btn"
                       disabled={!noteBody.trim()}
-                      className="px-3.5 py-1.5 rounded-lg bg-[#2F513B] text-white text-xs font-semibold hover:bg-[#3D684C] disabled:opacity-50 cursor-pointer transition-colors"
+                      className="px-4 py-2 rounded-lg bg-[#23442F] text-white text-xs font-semibold hover:bg-[#1B3524] disabled:bg-[#D8DFD6] disabled:text-[#4B5548] disabled:opacity-100 cursor-pointer transition-colors"
                     >
                       {connected && !remote.isStreaming ? 'Send Note to PC' : 'Queue Note'}
                     </button>
@@ -449,13 +449,13 @@ export function MobileRemote({
                       <button
                         type="button"
                         onClick={onOpenConnectModal}
-                        className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#2F513B] text-white text-sm font-semibold hover:bg-[#3D684C] transition-colors cursor-pointer"
+                        className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#23442F] text-white text-sm font-semibold hover:bg-[#1B3524] transition-colors cursor-pointer shadow-sm"
                       >
                         <Phone className="w-4 h-4" aria-hidden="true" />
                         <span>Enter Pairing Code</span>
                       </button>
-                      <span className="text-xs text-[#565F53] flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5 text-[#2F513B] shrink-0" aria-hidden="true" />
+                      <span className="text-xs text-[#4C5549] flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5 text-[#23442F] shrink-0" aria-hidden="true" />
                         Keys never leave your devices.
                       </span>
                     </div>
@@ -537,14 +537,14 @@ export function MobileRemote({
                       <button
                         type="button"
                         onClick={() => void reconnect()}
-                        className="px-3.5 py-2 rounded-lg bg-[#2F513B] text-white text-xs font-semibold hover:bg-[#3D684C] transition-colors cursor-pointer"
+                        className="px-4 py-2 rounded-lg bg-[#23442F] text-white text-xs font-semibold hover:bg-[#1B3524] transition-colors cursor-pointer"
                       >
                         Retry Now
                       </button>
                       <button
                         type="button"
                         onClick={() => setNoteOpen(true)}
-                        className="px-3.5 py-2 rounded-lg border border-[#DCDED5] bg-[#FBFAF7] text-[#222820] text-xs font-semibold hover:bg-[#F0F0EB] transition-colors cursor-pointer"
+                        className="px-4 py-2 rounded-lg border border-[#BFC9BC] bg-white text-[#1F2A22] text-xs font-semibold hover:bg-[#EEF2EC] transition-colors cursor-pointer"
                       >
                         Draft Offline Note
                       </button>
@@ -577,7 +577,7 @@ export function MobileRemote({
                   <button
                     type="submit"
                     disabled={!input.trim() || !connected || remote.isStreaming}
-                    className="shrink-0 w-10 h-10 rounded-xl bg-[#2F513B] text-white flex items-center justify-center hover:bg-[#3D684C] disabled:bg-[#D4DBD0] disabled:text-[#7E877B] disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="shrink-0 w-10 h-10 rounded-xl bg-[#23442F] text-white flex items-center justify-center hover:bg-[#1B3524] disabled:bg-[#D8DFD6] disabled:text-[#4B5548] disabled:opacity-100 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     aria-label="Send message"
                   >
                     <ArrowUp className="w-4 h-4" aria-hidden="true" />
@@ -630,7 +630,7 @@ export function MobileRemote({
                       <button
                         type="button"
                         onClick={() => setSource(cite)}
-                        className="shrink-0 px-3 py-1.5 rounded-lg bg-[#E5EEE3] text-[#2F513B] text-xs font-semibold hover:bg-[#DAE7D8] transition-colors cursor-pointer"
+                        className="shrink-0 px-3 py-1.5 rounded-lg bg-[#E2ECE0] text-[#1C3B28] border border-[#B8CCB6] text-xs font-semibold hover:bg-[#D5E4D3] transition-colors cursor-pointer"
                       >
                         Open
                       </button>
@@ -710,7 +710,7 @@ export function MobileRemote({
                   <button
                     type="button"
                     onClick={onOpenConnectModal}
-                    className="w-full py-3 rounded-xl bg-[#2F513B] text-white text-sm font-semibold hover:bg-[#3D684C] transition-colors cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full py-3 rounded-xl bg-[#23442F] text-white text-sm font-semibold hover:bg-[#1B3524] transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-sm"
                   >
                     <Phone className="w-4 h-4" aria-hidden="true" />
                     <span>{remote.revoked ? 'Re-pair with Windows Desktop' : 'Pair with Windows Desktop'}</span>
@@ -724,7 +724,7 @@ export function MobileRemote({
                           remote.disconnect();
                           setSource(null);
                         }}
-                        className="w-full py-2.5 rounded-xl border border-[#DCDED5] bg-[#FFFDF9] text-sm font-semibold text-[#565F53] hover:bg-[#F0F0EB] transition-colors cursor-pointer"
+                        className="w-full py-2.5 rounded-xl border border-[#BFC9BC] bg-white text-sm font-semibold text-[#1F2A22] hover:bg-[#EEF2EC] transition-colors cursor-pointer"
                       >
                         Disconnect Session
                       </button>
@@ -732,7 +732,7 @@ export function MobileRemote({
                       <button
                         type="button"
                         onClick={() => void reconnect()}
-                        className="w-full py-3 rounded-xl bg-[#2F513B] text-white text-sm font-semibold hover:bg-[#3D684C] transition-colors cursor-pointer"
+                        className="w-full py-3 rounded-xl bg-[#23442F] text-white text-sm font-semibold hover:bg-[#1B3524] transition-colors cursor-pointer shadow-sm"
                       >
                         {connecting ? 'Connecting…' : 'Reconnect to Desktop'}
                       </button>
@@ -741,7 +741,7 @@ export function MobileRemote({
                     <button
                       type="button"
                       onClick={() => setConfirm('forget')}
-                      className="w-full py-2.5 rounded-xl border border-[#E5C4C4] text-sm font-semibold text-[#B91C1C] hover:bg-[#FDF2F2] transition-colors cursor-pointer"
+                      className="w-full py-2.5 rounded-xl border border-[#E5B4B4] bg-[#FEF2F2] text-sm font-semibold text-[#991B1B] hover:bg-[#FDE2E2] transition-colors cursor-pointer"
                     >
                       Forget Saved Pairing
                     </button>
@@ -912,8 +912,8 @@ export function MobileRemote({
                 }}
                 className={`flex flex-col items-center justify-center gap-1 min-h-[48px] w-full px-1 py-1.5 rounded-xl text-[11px] leading-tight transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#E5EEE3] text-[#2F513B] font-semibold'
-                    : 'text-[#565F53] hover:bg-[#F0F2EC] hover:text-[#222820] font-medium'
+                    ? 'bg-[#E2ECE0] text-[#1C3B28] font-semibold'
+                    : 'text-[#4C5549] hover:bg-[#EEF2EC] hover:text-[#1F2A22] font-medium'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />

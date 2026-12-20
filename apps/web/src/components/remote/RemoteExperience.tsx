@@ -56,7 +56,7 @@ export default function RemoteExperience() {
   }, []);
 
   return (
-    <>
+    <div className="remote-v4">
       <MobileRemote
         onOpenConnectModal={() => {
           setPairingError(null);
@@ -73,6 +73,6 @@ export default function RemoteExperience() {
           setPairing(false);
         }}
       />
-    </>
+    </div>
   );
 }

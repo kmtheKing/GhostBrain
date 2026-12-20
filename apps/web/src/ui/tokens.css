@@ -138,17 +138,19 @@ body {
   overflow-x: hidden;
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
 
-a {
-  color: inherit;
-  text-decoration: none;
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
 }
 
 :focus-visible {
@@ -170,7 +172,8 @@ a {
 /* =========================================================================
  * SHARED UI PRIMITIVES (Preserved for Desktop & Remote Compatibility)
  * ========================================================================= */
-.gb-btn {
+.gb-btn,
+.gb-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -188,55 +191,65 @@ a {
   transition: transform var(--gb-fast), background var(--gb-fast), border-color var(--gb-fast), box-shadow var(--gb-fast);
 }
 
-.gb-btn:hover:not(:disabled) {
+.gb-btn:hover:not(:disabled),
+.gb-button:hover:not(:disabled) {
   background: var(--gb-raised);
   border-color: var(--gb-border-strong);
   transform: translateY(-1px);
 }
 
-.gb-btn:active:not(:disabled) {
+.gb-btn:active:not(:disabled),
+.gb-button:active:not(:disabled) {
   transform: translateY(0);
 }
 
-.gb-btn:disabled {
+.gb-btn:disabled,
+.gb-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.gb-btn[data-variant="primary"] {
+.gb-btn[data-variant="primary"],
+.gb-button[data-variant="primary"] {
   background: var(--gb-action);
   border-color: transparent;
   color: var(--gb-on-action);
   box-shadow: var(--gb-shadow-crimson);
 }
 
-.gb-btn[data-variant="primary"]:hover:not(:disabled) {
+.gb-btn[data-variant="primary"]:hover:not(:disabled),
+.gb-button[data-variant="primary"]:hover:not(:disabled) {
   background: var(--gb-action-hover);
 }
 
-.gb-btn[data-variant="ghost"] {
+.gb-btn[data-variant="ghost"],
+.gb-button[data-variant="ghost"] {
   background: transparent;
   border-color: transparent;
 }
 
-.gb-btn[data-variant="ghost"]:hover:not(:disabled) {
+.gb-btn[data-variant="ghost"]:hover:not(:disabled),
+.gb-button[data-variant="ghost"]:hover:not(:disabled) {
   background: var(--gb-raised);
   border-color: var(--gb-border);
 }
 
-.gb-btn[data-variant="danger"] {
+.gb-btn[data-variant="danger"],
+.gb-button[data-variant="danger"] {
   background: var(--gb-danger);
   border-color: transparent;
   color: #fff;
 }
 
-.gb-btn[data-size="sm"] {
+.gb-btn[data-size="sm"],
+.gb-button[data-size="sm"] {
   min-height: 34px;
   padding: 0 12px;
   font-size: 0.8125rem;
 }
 
-.gb-btn[data-size="lg"] {
+.gb-btn[data-size="lg"],
+.gb-button[data-size="lg"] {
   min-height: 48px;
   padding: 0 22px;
   font-size: 0.95rem;

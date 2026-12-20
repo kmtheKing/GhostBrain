@@ -11,6 +11,8 @@ export type SiteRoute =
   | '/remote';
 
 export const R2_INSTALLER_URL =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+    ?.VITE_INSTALLER_URL?.trim() ||
   'https://updates.ghostbrain.app/GhostBrain%20Setup%200.1.2.exe';
 export const R2_INSTALLER_FILENAME = 'GhostBrain Setup 0.1.2.exe';
 export const R2_INSTALLER_VERSION = '0.1.2';
