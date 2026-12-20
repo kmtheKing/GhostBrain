@@ -17,9 +17,9 @@ export const R2_INSTALLER_URL =
 export const R2_INSTALLER_FILENAME = 'GhostBrain-Setup-0.1.2.exe';
 export const R2_INSTALLER_VERSION = '0.1.2';
 export const R2_INSTALLER_SIZE_MB = '141.0 MB';
-export const R2_INSTALLER_BYTES = '147,802,280 bytes';
+export const R2_INSTALLER_BYTES = '147,813,519 bytes';
 export const R2_INSTALLER_SHA256 =
-  'fb569688d37558c3a45a6a21f8689d49c0017d0327fdadc1834367cc53cb9e91';
+  'e592711683a0b834c9c1afe5fb1dec7cc090b9c7a03eb09d022bd829ed4c228f';
 
 export interface PlatformDownload {
   id: 'windows' | 'macos';
@@ -971,3 +971,111 @@ export const HELP_CENTER_FAQS = [
       'Every paid license includes a 14-day, no-questions-asked refund window. Visit the Refunds page for cancellation and receipt instructions, or reply directly to your order confirmation email for personal support.',
   },
 ] as const;
+
+/* =========================================================================
+ * REAL ELECTRON DESKTOP APP SHOWCASE VIEWS (2-Category Desktop Sidebar)
+ * Screenshots captured live into apps/web/public/screenshots/
+ * ========================================================================= */
+export interface DesktopShowcaseView {
+  id: 'assistant' | 'knowledge' | 'activities' | 'models' | 'devices' | 'privacy';
+  category: 'Workspace' | 'System';
+  label: string;
+  src: string;
+  alt: string;
+  title: string;
+  caption: string;
+  callouts: { label: string; detail: string }[];
+}
+
+export const DESKTOP_SHOWCASE_VIEWS: DesktopShowcaseView[] = [
+  {
+    id: 'assistant',
+    category: 'Workspace',
+    label: 'Assistant',
+    src: '/screenshots/desktop-assistant.png',
+    alt: 'GhostBrain Desktop Assistant view showing a local question, grounded answer, and inline [S1] citation',
+    title: 'Grounded answers with instant source verification',
+    caption:
+      'Ask in plain English across every watched folder on your PC. Responses cite the exact passage locally inside the 2-category Workspace / System shell.',
+    callouts: [
+      { label: '[S1] local citations', detail: 'Every factual claim links straight to the exact paragraph or spreadsheet row on disk.' },
+      { label: '2-category sidebar', detail: 'Clean Workspace (Assistant, Knowledge, Activities) and System (Models, Devices, Privacy) navigation.' },
+      { label: 'Zero cloud prompts', detail: 'All search and synthesis run strictly inside your Windows PC.' },
+    ],
+  },
+  {
+    id: 'knowledge',
+    category: 'Workspace',
+    label: 'Knowledge & Documents',
+    src: '/screenshots/desktop-knowledge.png',
+    alt: 'GhostBrain Desktop Knowledge and Documents view with watched folders and local preview',
+    title: 'Your folders, indexed privately with safe .bak editing',
+    caption:
+      'Add only the directories you choose, browse indexed Word, Excel, PDF, Markdown, and CSV files, and edit safely without moving originals.',
+    callouts: [
+      { label: '.bak backup protection', detail: 'Timestamped .bak snapshots are written beside originals before any in-place save.' },
+      { label: 'Folder sandbox', detail: 'GhostBrain never scans outside the folders you explicitly add.' },
+      { label: 'Private local index', detail: 'Index data lives strictly in %APPDATA%\\GhostBrain\\data.' },
+    ],
+  },
+  {
+    id: 'activities',
+    category: 'Workspace',
+    label: 'Activities',
+    src: '/screenshots/desktop-activities.png',
+    alt: 'GhostBrain Desktop Activities view showing local indexing status and recent actions',
+    title: 'Clear local activity history & indexing status',
+    caption:
+      'See exactly what GhostBrain indexed, modified, or backed up on your machine — zero hidden background uploads or mystery cloud syncing.',
+    callouts: [
+      { label: 'Live index progress', detail: 'Track scanned files and local updates in real time.' },
+      { label: 'Backup audit trail', detail: 'Every saved edit and .bak safety copy is logged locally.' },
+      { label: '0 bytes uploaded', detail: 'No telemetry calls leave your workstation.' },
+    ],
+  },
+  {
+    id: 'models',
+    category: 'System',
+    label: 'AI Models',
+    src: '/screenshots/desktop-models.png',
+    alt: 'GhostBrain Desktop AI Models view showing hardware auto-tiering and 2 GB OS RAM safety reserve',
+    title: 'Hardware auto-tiering that respects your laptop',
+    caption:
+      'Pick Search Only, Mid, High, or Max tiers — GhostBrain auto-detects system RAM and locks a 2,048 MB OS safety floor so Windows stays smooth.',
+    callouts: [
+      { label: 'Hardware auto-tiering', detail: 'Automatically matches model size to your PC’s real CPU, GPU, and RAM.' },
+      { label: '2 GB OS safety floor', detail: 'Prevents freezes alongside Excel, Chrome, and video calls.' },
+      { label: 'Offline local runtime', detail: 'Runs downloaded models directly on your machine with no per-token bills.' },
+    ],
+  },
+  {
+    id: 'devices',
+    category: 'System',
+    label: 'Paired Devices',
+    src: '/screenshots/desktop-devices.png',
+    alt: 'GhostBrain Desktop Paired Devices view with QR pairing code and device approval controls',
+    title: 'Desktop-controlled encrypted phone pairing',
+    caption:
+      'Scan a temporary QR invitation to open a live remote window into your PC — approve every phone explicitly and revoke access in one click.',
+    callouts: [
+      { label: 'QR pairing & approval', detail: 'Short-lived invitation codes plus explicit desktop Device Approval.' },
+      { label: 'End-to-end encrypted', detail: 'Messages travel locked via X25519 + AES-256-GCM; the relay sees only ciphertext.' },
+      { label: 'One-click revoke', detail: 'Sever any connected phone immediately from your desktop.' },
+    ],
+  },
+  {
+    id: 'privacy',
+    category: 'System',
+    label: 'Privacy',
+    src: '/screenshots/desktop-privacy.png',
+    alt: 'GhostBrain Desktop Privacy view showing zero-cloud boundary, air-gap toggle, and offline license activation',
+    title: 'Verifiable zero-cloud privacy & offline licensing',
+    caption:
+      'Control your air-gap lock, review local storage boundaries, and activate offline licenses with zero phone-home or always-online accounts.',
+    callouts: [
+      { label: 'Zero-cloud privacy', detail: 'Works in Airplane Mode with outbound connections strictly blocked when locked.' },
+      { label: 'Offline license activation', detail: 'Paste your key locally from /claim — no recurring login check.' },
+      { label: 'You own your data', detail: 'Reset the index without ever touching your original files.' },
+    ],
+  },
+];

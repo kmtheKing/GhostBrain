@@ -271,11 +271,30 @@ export interface GhostBrainApi {
   // Sandboxed Drag-and-Drop File Path Bridge
   getPathForFile?: (file: File) => string;
 
+  // Persisted Workspace Activity Feed
+  listActivity?: (options?: { category?: ActivityCategory | 'all'; limit?: number }) => Promise<ActivityEvent[]>;
+  recordActivity?: (event: Omit<ActivityEvent, 'id' | 'createdAt'> & { createdAt?: number }) => Promise<ActivityEvent>;
+  clearActivity?: () => Promise<boolean>;
+  onActivityRecorded?: (callback: (event: ActivityEvent) => void) => () => void;
+
   // Window
   minimizeWindow: () => void;
   maximizeWindow: () => void;
   closeWindow: () => void;
   onMaximizeChange?: (callback: (isMaximized: boolean) => void) => () => void;
+}
+
+export type ActivityCategory = 'indexed' | 'modified' | 'search' | 'model' | 'system';
+
+export interface ActivityEvent {
+  id: string;
+  category: ActivityCategory;
+  title: string;
+  detail?: string;
+  targetPath?: string;
+  messageId?: string;
+  status?: 'ok' | 'info' | 'warning';
+  createdAt: number;
 }
 
 export interface PersistedChatMessage {

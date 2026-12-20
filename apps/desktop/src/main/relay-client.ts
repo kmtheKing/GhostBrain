@@ -196,6 +196,29 @@ export class RelayClient extends EventEmitter {
     return { connected: this.isConnected, peersCount: this.pairedPeers.size, deviceId: this.identity.fingerprint, activeSessions: this.activeSessions.size };
   }
   public getSessionId(): string { return this.sessionId; }
+  public async registerPairingCode(userCode: string, expiresAt: number): Promise<void> {
+    try {
+      const normalized = userCode.trim().toUpperCase();
+      const codeHash = crypto.createHash('sha256').update(normalized, 'utf8').digest('hex');
+      const httpBase = this.relayBaseUrl.replace(/^ws(s?):\/\//i, 'http$1://').replace(/\/+$/, '');
+      const res = await fetch(`${httpBase}/pair/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          codeHash,
+          sessionId: this.sessionId,
+          desktopFp: this.identity.fingerprint,
+          expiresAt
+        }),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!res.ok) {
+        console.warn(`[RelayClient] Pairing directory register returned HTTP ${res.status}`);
+      }
+    } catch (err) {
+      console.warn('[RelayClient] Pairing directory register unavailable (QR link still works):', err);
+    }
+  }
   public isPeerOnline(fp: string): boolean { return this.activeSessions.has(fp); }
   public start(): void { if (!this.db) throw new Error('Relay database is not initialized'); this.isManuallyClosed = false; this.connect(); }
   public stop(): void {

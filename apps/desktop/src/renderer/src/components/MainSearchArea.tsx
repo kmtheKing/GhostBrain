@@ -23,6 +23,7 @@ import {
 } from './MessageContent';
 import { UserErrorBanner } from './UserErrorBanner';
 import { toUserSafeError, type UserSafeError } from '../errors';
+import { copyTextToClipboard } from '../lib/clipboard';
 import type { RagProgressEvent } from '../env';
 import './assistant.css';
 import type { ChatTokenPayload, ChatDonePayload } from '@ghostbrain/shared-types';
@@ -291,11 +292,8 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
   }, []);
 
   const handleCopy = async (id: string, text: string, isDraft = false) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      return;
-    }
+    const ok = await copyTextToClipboard(text);
+    if (!ok) return;
     if (isDraft) {
       setCopiedDraftId(id);
       setTimeout(() => setCopiedDraftId((curr) => (curr === id ? null : curr)), 1800);
@@ -639,7 +637,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
                               onClick={() => void handleCopy(msg.id, readableMessage(msg.text, msg.sourceDocs), true)}
                             >
                               {copiedDraftId === msg.id ? <Check size={14} /> : <Copy size={14} />}
-                              {copiedDraftId === msg.id ? 'Draft Copied' : 'Copy Draft'}
+                              {copiedDraftId === msg.id ? 'Copied!' : 'Copy Draft'}
                             </Button>
                           )}
                           <Button
@@ -648,7 +646,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
                             onClick={() => void handleCopy(msg.id, readableMessage(msg.text, msg.sourceDocs))}
                           >
                             {copiedId === msg.id ? <Check size={14} /> : <Copy size={14} />}
-                            {copiedId === msg.id ? 'Copied' : 'Copy'}
+                            {copiedId === msg.id ? 'Copied!' : 'Copy'}
                           </Button>
                         </div>
                       </header>

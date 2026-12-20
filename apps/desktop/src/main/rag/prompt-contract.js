@@ -286,6 +286,139 @@ export function formatCompactSourceBlock(hits = []) {
     .join('\n\n');
 }
 
+export const GHOSTBRAIN_APP_KNOWLEDGE = `GhostBrain v0.1.2 — Official Product Guide (A to Z)
+
+0. Left Sidebar Navigation (2 Categories):
+- Workspace:
+  * Assistant: Local chat with inline clickable [S1]-[S4] citations, Focus Pinning (This File vs All Folders), and 4 Office Action Chips (Summarize, Deadlines, Spot risks, Draft email).
+  * Knowledge & Documents: Watched folders, document library, .docx/.xlsx/.pdf/.md viewer, and safe .bak edits.
+  * Activities: Full persisted log of documents indexed, documents modified, searches, AI model changes, and system/device events with category filters.
+- System:
+  * AI Models: Hardware detection and Mid / High / Max local model downloads.
+  * Paired Devices: Connect My Phone QR/code pairing, Device Approval, active/inactive/revoked history, and phone-captured notes.
+  * Privacy: Live local stats, offline architecture, Remote Connectivity Service explanation, and full offline Privacy Policy.
+  * Settings: General, Appearance (Light / Dark / System), License & Plan, and Advanced controls.
+
+1. 100% Offline Local AI & Search:
+- Runs completely offline with local hybrid search (<20ms) combining BM25 keyword search and vector search.
+- Supports local Qwen3.5 models across four hardware tiers: Search Only (instant search with zero LLM needed), Mid (2B), High (4B), and Max (9B), managed under System > AI Models.
+- Automatically keeps a guaranteed 2 GB OS RAM reserve free for Windows and offers a Force CPU-Only toggle in Settings > Advanced.
+
+2. Knowledge, Documents & Activities:
+- Open Workspace > Knowledge & Documents and add folders using the folder picker or drag-and-drop.
+- Documents are indexed locally into an encrypted SQLite database stored under %APPDATA%\\GhostBrain\\data.
+- Zero cloud uploads and zero telemetry. Removing a folder from GhostBrain never deletes your original files on disk.
+- Review every indexed document, edit, search, AI model change, and system/device event in Workspace > Activities with category filters.
+
+3. Chat, Citations & Focus Pinning:
+- Grounded answers include inline clickable [S1]-[S4] citation badges that open and highlight the exact matching passage.
+- Use Focus Pinning to switch between This File (focus on the open document) and All Folders.
+- Use the 4 one-click Office Action Chips: Summarize, Deadlines, Spot risks, and Draft email.
+
+4. Document Studio & Safe Backups:
+- View and edit .docx, .xlsx, .pdf, and .md files directly inside Workspace > Knowledge & Documents.
+- Built-in "• Unsaved" change guard and Ctrl+S save shortcut protect against accidental data loss.
+- Every save uses atomic temporary writes and creates an automatic .bak backup right beside the original file so you can always roll back safely.
+
+5. Connect My Phone (/remote):
+- Open System > Paired Devices and scan the QR code or enter the 8-character code at ghostbrain.kamalmoayed.workers.dev/remote.
+- Traffic uses end-to-end encryption (X25519 + AES-256-GCM) through the blind Remote Connectivity Service, which stores zero files and zero chats.
+- Supports Send Note to PC (saves Quick-Note-*.md straight into your watched folder) and instant Device Approval or Revoke.
+
+6. Privacy, Settings & Licensing:
+- Open System > Privacy for live local stats, the offline architecture overview, the Remote Connectivity Service explanation, and the full offline Privacy Policy.
+- Settings covers General, Appearance (Light / Dark / System), License & Plan, and Advanced (Reset Application Data to return cleanly to the Welcome Setup Wizard).
+- License tiers: Free Starter (1 watched folder free forever), Personal Pro, Cloud+, and Clinic Air-Gap.
+- After purchasing, claim your license key at ghostbrain.kamalmoayed.workers.dev/claim or recover it using your receipt Payment ID. License activation works 100% offline.`;
+
+/**
+ * Generates a concise, accurate, offline-safe answer for APP_HELP queries when no local LLM is active.
+ */
+export function buildAppHelpResponse(rawQuery = '') {
+  const q = String(rawQuery || '').toLowerCase();
+
+  if (/\b(?:phone|mobile|pair|connect|qr|remote|quick-note|send\s+note|device\s+approval|revoke)\b/.test(q)) {
+    return (
+      'You can link your phone securely using **Connect My Phone**:\n' +
+      '- Open **Devices & Connections** (Paired Devices) and generate a QR code or 8-character pairing code.\n' +
+      '- Scan the QR code or visit `ghostbrain.kamalmoayed.workers.dev/remote` and enter the code.\n' +
+      '- Confirm the request with instant **Device Approval** (you can revoke any device immediately from the same list).\n' +
+      '- Messages travel with end-to-end encryption (**X25519 + AES-256-GCM**) over the blind **Remote Connectivity Service**, which stores zero files and zero chats.\n' +
+      '- Use **Send Note to PC** on your phone to save `Quick-Note-*.md` directly into your watched folder.'
+    );
+  }
+
+  if (/\b(?:backup|\.bak|save|unsaved|ctrl\+s|edit|studio|docx|xlsx|pdf)\b/.test(q)) {
+    return (
+      'GhostBrain protects every edit inside the **Document Studio**:\n' +
+      '- View and edit `.docx`, `.xlsx`, `.pdf`, and `.md` files directly with an `• Unsaved` change guard and `Ctrl+S` save shortcut.\n' +
+      '- Before writing changes, GhostBrain automatically saves a **`.bak` backup** right beside your original file.\n' +
+      '- Saves are written atomically via a temporary file in the same folder so open or locked files never corrupt your original document.'
+    );
+  }
+
+  if (/\b(?:licen[sc]e|claim|recover|payment\s+id|pricing|plan|upgrade|free\s+starter|personal\s+pro|cloud\+|clinic)\b/.test(q)) {
+    return (
+      'GhostBrain licensing works **100% offline**:\n' +
+      '- **Free Starter:** 1 watched folder, free forever.\n' +
+      '- **Paid plans:** Personal Pro, Cloud+, and Clinic Air-Gap.\n' +
+      '- **Claim or recover your key:** Visit `ghostbrain.kamalmoayed.workers.dev/claim` after purchase, or recover it with your receipt **Payment ID**.\n' +
+      '- **Activate offline:** Paste your `GB1` key under **Settings → License & Plan** — no internet check required.'
+    );
+  }
+
+  if (/\b(?:without\s+internet|offline|online|local|privacy|private|telemetry|cloud|where\s+(?:are|is)\s+(?:my\s+)?(?:files|data|folders|index|database|sqlite|models?|chats?)|appdata|stored|saved)\b/.test(q)) {
+    return (
+      'Yes — GhostBrain works **100% offline** with zero cloud uploads and zero telemetry:\n' +
+      '- **Storage location:** Your encrypted local SQLite index and app data live under `%APPDATA%\\GhostBrain\\data` on your PC.\n' +
+      '- **Your original files** stay right in your chosen folders and are never uploaded or deleted when you remove a folder from GhostBrain.\n' +
+      '- **Phone relay privacy:** Only when you enable **Connect My Phone**, encrypted **X25519 + AES-256-GCM** packets pass through the blind **Remote Connectivity Service**, which stores zero files or chats.\n' +
+      '- Read the full offline Privacy Policy anytime in **Settings → Privacy & Security**.'
+    );
+  }
+
+  if (/\b(?:tier|hardware|ram|cpu|gpu|model|qwen|search[\s-]?only|force\s+cpu)\b/.test(q)) {
+    return (
+      'GhostBrain automatically picks the safest local AI tier for your PC:\n' +
+      '- **Search Only:** Instant local hybrid search (<20ms) with zero LLM memory needed.\n' +
+      '- **Mid (`Qwen3.5` 2B), High (`Qwen3.5` 4B), Max (`Qwen3.5` 9B):** Full offline AI answers matched to your RAM and GPU.\n' +
+      '- Keeps a guaranteed **2 GB OS RAM reserve** free for Windows at all times.\n' +
+      '- You can switch models or toggle **Force CPU-Only** under **Settings → AI & Performance** and **Settings → Advanced**.'
+    );
+  }
+
+  if (/\b(?:citation|pin|this\s+file|all\s+folders|chip|summarize|deadlines|spot\s+risks|draft\s+email|folder|add|drag)\b/.test(q)) {
+    return (
+      'Here is how GhostBrain helps you work with your documents:\n' +
+      '- **My Knowledge:** Add folders via the folder picker or drag-and-drop; GhostBrain indexes them locally under `%APPDATA%\\GhostBrain\\data`.\n' +
+      '- **Clickable Citations:** Answers include inline `[S1]`–`[S4]` badges that jump straight to and highlight the exact source passage.\n' +
+      '- **Focus Pinning:** Toggle between **This File** (the open document) and **All Folders**.\n' +
+      '- **Office Action Chips:** One-click shortcuts for **Summarize**, **Deadlines**, **Spot risks**, and **Draft email**.'
+    );
+  }
+
+  if (/\b(?:reset|settings|appearance|theme|dark|light|system|advanced)\b/.test(q)) {
+    return (
+      'Everything is organized under **Settings**:\n' +
+      '- **General**, **Appearance** (Light / Dark / System), **AI & Performance**, **Knowledge & Indexing**, **Devices & Connections** (active/inactive/revoked history + phone-captured notes), **Privacy & Security**, **License & Plan**, and **Advanced**.\n' +
+      '- To start fresh, open **Settings → Advanced → Reset Application Data** to clear indexes/history and return cleanly to the Welcome Setup Wizard (your original files and downloaded models stay safe).'
+    );
+  }
+
+  return (
+    'GhostBrain is your **100% offline local AI workspace** on Windows, organized into **2 sidebar categories**:\n' +
+    '- **Workspace:**\n' +
+    '  - **Assistant:** Local chat with clickable `[S1]`–`[S4]` citations, **Focus Pinning** (`This File` vs `All Folders`), and 4 **Office Action Chips** (`Summarize`, `Deadlines`, `Spot risks`, `Draft email`).\n' +
+    '  - **Knowledge & Documents:** Watched folders (picker or drag-and-drop), encrypted SQLite index under `%APPDATA%\\GhostBrain\\data`, `.docx`/`.xlsx`/`.pdf`/`.md` viewer, `• Unsaved` guard, `Ctrl+S`, and automatic `.bak` backups.\n' +
+    '  - **Activities:** Persisted log of documents indexed, documents modified, searches, AI model changes, and system/device events with category filters.\n' +
+    '- **System:**\n' +
+    '  - **AI Models:** Hardware detection and `Search Only` / `Mid` (2B) / `High` (4B) / `Max` (9B) downloads with a guaranteed **2 GB OS RAM** reserve.\n' +
+    '  - **Paired Devices:** **Connect My Phone** QR/8-character code pairing at `ghostbrain.kamalmoayed.workers.dev/remote` (`X25519` + `AES-256-GCM`), **Send Note to PC** (`Quick-Note-*.md`), **Device Approval** / Revoke, and phone-captured notes.\n' +
+    '  - **Privacy:** Live local stats, offline architecture, blind **Remote Connectivity Service** explanation, and full offline Privacy Policy.\n' +
+    '  - **Settings:** General, Appearance (Light / Dark / System), License & Plan (`Free Starter` 1 folder free forever, `Personal Pro`, `Cloud+`, `Clinic Air-Gap`; claim or recover at `ghostbrain.kamalmoayed.workers.dev/claim`), and Advanced (`Force CPU-Only`, `Reset Application Data`).'
+  );
+}
+
 /**
  * Distilled, high-precision system prompt tuned specifically for 2B-4B CPU models (Qwen3.5-2B / 4B).
  */
@@ -295,6 +428,17 @@ export function buildCompactSystemPrompt({ intent = 'DOC_QA', hits = [], memoryP
     'You are GhostBrain, a private offline desktop assistant on the user\'s PC. ' +
     'You have no internet access. Address the user as "you". ' +
     'Never mention internal file conversion or invent random facts.';
+
+  if (intent === 'APP_HELP') {
+    return (
+      `${mem}${baseIdentity}\n` +
+      'The user is asking about GhostBrain itself (features, how-to, privacy, phone pairing, backups, settings, hardware tiers, or licensing).\n' +
+      'Answer directly, accurately, and concisely in second person ("you") using ONLY the official product guide below.\n' +
+      '- Sentence 1: give the direct answer immediately, followed by concise bullet points if helpful.\n' +
+      '- Do NOT cite [S1]-[S4], do NOT say you cannot find it in selected files, and do NOT invent unmentioned features.\n\n' +
+      `OFFICIAL GHOSTBRAIN PRODUCT GUIDE:\n${GHOSTBRAIN_APP_KNOWLEDGE}`
+    );
+  }
 
   if (intent === 'CHITCHAT') {
     return (

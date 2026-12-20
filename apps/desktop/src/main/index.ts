@@ -49,30 +49,46 @@ if (process.env.GHOSTBRAIN_DATA_DIR) {
   setLoggerUserDataDir(cleanUserDataDir);
 }
 
-const QUICKSTART_GUIDE_MARKDOWN = `# Welcome to GhostBrain — Your Private Local AI Workspace
+const QUICKSTART_GUIDE_MARKDOWN = `# Welcome to GhostBrain v0.1.2 — Your Private Local AI Workspace
 
-GhostBrain turns your computer into a private, offline-capable knowledge engine. Everything in your watched folders is indexed locally using hybrid **BM25 + 256-dim Matryoshka Vector Search (Reciprocal Rank Fusion)**.
+GhostBrain runs **100% offline** on your PC with **zero cloud uploads** and **zero telemetry**. Local hybrid search (\`<20ms\`) combines BM25 keyword and vector search with optional local **Qwen3.5** models (\`Search Only\`, \`Mid\` 2B, \`High\` 4B, \`Max\` 9B) while keeping a guaranteed **2 GB OS RAM reserve** free for Windows.
 
-## 1. Adding Your Knowledge Folders
-1. Open the **My Knowledge** tab in the left navigation sidebar.
-2. Click **Add Folder** (or drag and drop any folder from your computer).
-3. GhostBrain automatically indexes Markdown (\`.md\`), PDF (\`.pdf\`), Word (\`.docx\`), Excel (\`.xlsx\`, \`.csv\`), HTML, and source code files in real time.
+## Navigation Overview (2 Sidebar Categories)
+- **Workspace**
+  - **Assistant:** Local chat with inline clickable **\`[S1]\`–\`[S4]\`** citations, **Focus Pinning** (\`This File\` vs \`All Folders\`), and 4 **Office Action Chips** (\`Summarize\`, \`Deadlines\`, \`Spot risks\`, \`Draft email\`).
+  - **Knowledge & Documents:** Watched folders, document library, \`.docx\`/\`.xlsx\`/\`.pdf\`/\`.md\` viewer, and safe \`.bak\` edits.
+  - **Activities:** Full persisted log of documents indexed, documents modified, searches, AI model changes, and system/device events with category filters.
+- **System**
+  - **AI Models:** Hardware detection and **Mid** (2B) / **High** (4B) / **Max** (9B) model downloads.
+  - **Paired Devices:** **Connect My Phone** QR/code pairing, **Device Approval**, active/inactive/revoked history, and phone-captured notes.
+  - **Privacy:** Live local stats, offline architecture, blind **Remote Connectivity Service** explanation, and full offline Privacy Policy.
+  - **Settings:** General, Appearance (**Light / Dark / System**), **License & Plan**, and Advanced (**Force CPU-Only** toggle and **Reset Application Data**).
 
-## 2. Asking Questions with Grounded Citations (\`[S1]\`)
-- Ask natural questions in the **Assistant** tab, such as:
-  - *"Summarize the GhostBrain Quickstart Guide"*
-  - *"List the names of the documents in my workspace"*
-- Every grounded claim includes a clickable source citation badge like \`[S1]\` or \`[S2]\`.
-- Click any citation badge to open the **Source Preview** drawer and inspect the exact passage.
+## 1. Knowledge & Documents
+1. Open **Workspace → Knowledge & Documents** and click **Add Folder** (or drag and drop any folder from your computer).
+2. GhostBrain indexes Markdown (\`.md\`), PDF (\`.pdf\`), Word (\`.docx\`), Excel (\`.xlsx\`, \`.csv\`), HTML, and source code into an encrypted local SQLite database under \`%APPDATA%\\GhostBrain\\data\`.
+3. Removing a folder from GhostBrain never deletes your original files on disk.
 
-## 3. Safe Editing for Markdown, Word (\`.docx\`), Excel (\`.xlsx\`), and PDF (\`.pdf\`)
-- **Plain-Text & Markdown (\`.md\`, \`.txt\`, code):** Direct edits automatically create a safe backup copy (\`filename.ext.bak\`) before saving.
-- **Binary Office & PDF Documents (\`.docx\`, \`.xlsx\`, \`.pdf\`):** Original binary files are never overwritten or corrupted. Edits in **Source Preview** are saved to a companion Markdown file (\`filename.ghost.md\`) alongside your document.
+## 2. Chat, Citations, Focus Pinning & Activities
+- Ask questions in **Workspace → Assistant**—every grounded answer includes inline clickable **\`[S1]\`–\`[S4]\`** citation badges that highlight exact passages.
+- Use **Focus Pinning** to switch between **This File** (the open document) and **All Folders**, or click **Summarize**, **Deadlines**, **Spot risks**, or **Draft email**.
+- Open **Workspace → Activities** anytime to inspect indexed documents, edits, searches, AI model changes, and system/device events with category filters.
 
-## 4. Pairing Your Phone via Encrypted Mobile Companion (\`/remote\`)
-1. Open **Connected Devices** in the desktop sidebar and click **Create Invitation**.
-2. Scan the **QR Code** with your phone camera (or open \`https://ghostbrain.kamalmoayed.workers.dev/remote\` and enter the \`GB-XXXX-XXXX\` invitation code).
-3. Your phone and desktop establish an end-to-end encrypted **X25519 + Ed25519 + AES-256-GCM** tunnel—the Cloudflare relay never sees your plaintext messages or files.
+## 3. Document Studio & Safe Backups
+- View and edit \`.docx\`, \`.xlsx\`, \`.pdf\`, and \`.md\` files directly inside **Knowledge & Documents** with the **\`• Unsaved\`** change guard and **\`Ctrl+S\`** save shortcut.
+- Every save uses atomic temporary writes and automatically saves a **\`.bak\` backup** right beside your original file.
+
+## 4. Connect My Phone (\`/remote\`)
+1. Open **System → Paired Devices** and start **Connect My Phone** to show a QR code and 8-character pairing code.
+2. Scan the QR code or visit \`https://ghostbrain.kamalmoayed.workers.dev/remote\` and enter your code.
+3. Confirm with instant **Device Approval** (revoke access anytime from **Paired Devices**).
+4. Traffic uses end-to-end encryption (**X25519 + AES-256-GCM**) over the blind **Remote Connectivity Service**, which stores zero files and zero chats.
+5. Use **Send Note to PC** on your phone to drop \`Quick-Note-*.md\` straight into your watched folder.
+
+## 5. AI Models, Privacy, Settings & Licensing
+- **AI Models:** Automatically detects hardware and recommends **Search Only**, **Mid** (2B), **High** (4B), or **Max** (9B) while preserving a **2 GB OS RAM** reserve.
+- **Privacy:** View live local stats, the offline architecture overview, the **Remote Connectivity Service** explanation, and the full offline Privacy Policy under **System → Privacy**.
+- **Plans & Offline Activation:** **Free Starter** (1 watched folder free forever), **Personal Pro**, **Cloud+**, and **Clinic Air-Gap**. Claim your key at \`https://ghostbrain.kamalmoayed.workers.dev/claim\` after purchase (or recover it with your receipt Payment ID), then activate **100% offline** in **System → Settings → License & Plan**.
 `;
 
 function resolveBrandIconPath(): string | undefined {

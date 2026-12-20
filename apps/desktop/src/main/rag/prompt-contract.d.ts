@@ -23,6 +23,8 @@ export interface ThinkTagStripper {
   getHiddenCharCount(): number;
 }
 
+export const GHOSTBRAIN_APP_KNOWLEDGE: string;
+
 export function evaluateConfidenceGate<THit = any>(
   rawQuery: string,
   hits?: THit[],
@@ -31,4 +33,5 @@ export function evaluateConfidenceGate<THit = any>(
 
 export function formatCompactSourceBlock(hits?: any[]): string;
 export function buildCompactSystemPrompt(options?: CompactPromptOptions): string;
+export function buildAppHelpResponse(rawQuery?: string): string;
 export function createThinkTagStripper(onVisibleChunk?: (chunk: string) => void): ThinkTagStripper;

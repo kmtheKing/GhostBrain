@@ -210,6 +210,17 @@ const api: GhostBrainApi & {
     const handler = (_: IpcRendererEvent, msg: any): void => callback(msg);
     ipcRenderer.on('chat:remote-message', handler);
     return () => ipcRenderer.removeListener('chat:remote-message', handler);
+  },
+
+  // Persisted Workspace Activity Feed
+  listActivity: (options?: { category?: 'indexed' | 'modified' | 'search' | 'model' | 'system' | 'all'; limit?: number }) =>
+    invokeData('activity:list', options),
+  recordActivity: (event: any) => invokeData('activity:record', event),
+  clearActivity: () => invokeData('activity:clear'),
+  onActivityRecorded: (callback: (event: any) => void) => {
+    const handler = (_: IpcRendererEvent, event: any): void => callback(event);
+    ipcRenderer.on('activity:recorded', handler);
+    return () => ipcRenderer.removeListener('activity:recorded', handler);
   }
 };
 

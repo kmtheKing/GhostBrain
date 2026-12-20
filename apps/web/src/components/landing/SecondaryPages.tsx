@@ -4,8 +4,14 @@ import {
   ArrowRight,
   Check,
   Copy,
+  Database,
   Download,
+  FileCode2,
+  FileSpreadsheet,
+  FileText,
+  FileType,
   FolderLock,
+  HardDrive,
   Lock,
   Monitor,
   Phone,
@@ -13,13 +19,18 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  CONNECTIVITY_MODES,
   HARDWARE_PROFILES,
+  HELP_CENTER_FAQS,
+  INSTALL_WALKTHROUGH_STEPS,
   PLATFORM_DOWNLOADS,
   R2_INSTALLER_FILENAME,
   R2_INSTALLER_SHA256,
   R2_INSTALLER_SIZE_MB,
   R2_INSTALLER_VERSION,
+  SUPPORTED_FORMATS,
   SiteRoute,
+  TRUST_QUOTE,
 } from './siteData';
 
 interface NavigateProps {
@@ -30,8 +41,8 @@ export const BreadcrumbNav: React.FC<{
   onNavigate: (route: SiteRoute) => void;
 }> = ({ onNavigate }) => {
   return (
-    <div className="py-4 border-b border-[#2D3D32] mb-8 bg-[#0F1411]">
-      <div className="w-[min(1240px,calc(100%-32px))] mx-auto">
+    <div className="sp-breadcrumb-bar">
+      <div className="wrap">
         <button
           type="button"
           onClick={() => onNavigate('/')}
@@ -45,11 +56,69 @@ export const BreadcrumbNav: React.FC<{
   );
 };
 
+/* Shared Format Strip (Dark Obsidian styling for Secondary Pages) */
+const DarkSupportedFormats: React.FC = () => (
+  <section className="sp-section">
+    <span className="section-kicker">Supported Document Formats</span>
+    <h2 className="sp-h2">Drop in the files you already use.</h2>
+    <p className="sp-lead-sm">
+      Search and cite across everyday office formats with zero cloud uploads. Editable formats automatically create a <code>.bak</code> safety copy before saving.
+    </p>
+    <div className="fmt-grid is-dark">
+      {SUPPORTED_FORMATS.map((fmt) => {
+        const Icon =
+          fmt.id === 'excel'
+            ? FileSpreadsheet
+            : fmt.id === 'pdf'
+            ? FileType
+            : fmt.id === 'markdown'
+            ? FileCode2
+            : fmt.id === 'data'
+            ? Database
+            : FileText;
+        return (
+          <div key={fmt.id} className="fmt-item is-dark">
+            <div className="fmt-item-top">
+              <Icon className="w-4 h-4 fmt-ico" aria-hidden="true" />
+              <strong>{fmt.title}</strong>
+              <span className="fmt-ext">{fmt.extensions}</span>
+            </div>
+            <p>{fmt.capability}</p>
+          </div>
+        );
+      })}
+    </div>
+  </section>
+);
+
+/* Shared 3-Column Connectivity Explainer + Trust Quote */
+const ConnectivityExplainer: React.FC = () => (
+  <section className="sp-section">
+    <span className="section-kicker">How Your Data Moves</span>
+    <h2 className="sp-h2">Offline desktop. Local index. Optional encrypted phone window.</h2>
+    <div className="sp-grid-3">
+      {CONNECTIVITY_MODES.map((mode) => (
+        <article
+          key={mode.id}
+          className={`sp-card ${mode.id === 'offline' ? 'is-accent' : ''}`}
+        >
+          <span className="sp-badge">{mode.badge}</span>
+          <h3>{mode.title}</h3>
+          <p>{mode.body}</p>
+        </article>
+      ))}
+    </div>
+    <blockquote className="sp-trust-quote">
+      &ldquo;{TRUST_QUOTE}&rdquo;
+    </blockquote>
+  </section>
+);
+
 /* =========================================================================
  * HARDWARE CALCULATOR & CAPABILITY PAGE (/hardware)
  * ========================================================================= */
 export const HardwarePageView: React.FC<NavigateProps> = ({ onNavigate }) => {
-  const [selectedIdx, setSelectedIdx] = useState(2); // 16 GB default
+  const [selectedIdx, setSelectedIdx] = useState(2);
   const activeHw = HARDWARE_PROFILES[selectedIdx] ?? HARDWARE_PROFILES[2];
 
   const totalRamMb = activeHw.ramGb * 1024;
@@ -61,79 +130,51 @@ export const HardwarePageView: React.FC<NavigateProps> = ({ onNavigate }) => {
   const freeHeadroomPct = Math.max(0, 100 - osReservePct - enginePct);
 
   return (
-    <div className="pb-24 bg-[#0F1411] text-[#F5F2EB]">
+    <div className="sp-page">
       <BreadcrumbNav onNavigate={onNavigate} />
-      <div className="w-[min(1240px,calc(100%-32px))] mx-auto">
-        <div className="max-w-3xl">
-          <span className="section-kicker">
-            Hardware &amp; System Memory Architecture
-          </span>
-          <h1 className="font-serif text-[clamp(36px,5vw,68px)] font-normal text-[#F5F2EB] tracking-[-0.04em] leading-[1.0] mt-3">
+      <div className="wrap">
+        <div className="sp-hero-block">
+          <span className="section-kicker">Hardware &amp; Memory Safety</span>
+          <h1 className="sp-h1">
             Auto-tuned to your PC. Guaranteed 2 GB OS safety floor.
           </h1>
-          <p className="text-[#BCC8BC] text-base md:text-lg mt-4 leading-relaxed">
-            GhostBrain measures your available system memory before launch and reserves a dedicated 2,048 MB (2 GB) safety floor so Windows, your browser, and office apps never starve for RAM.
+          <p className="sp-lead">
+            GhostBrain measures your available system memory before launch and keeps 2,048 MB (2 GB) reserved so Windows, your browser, and office apps never slow down.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-10">
-          <div className="p-6 rounded-xl border border-[#2D3D32] bg-[#161E19] flex flex-col justify-between">
-            <div>
-              <div className="font-mono text-xs uppercase tracking-wider text-[#9FB0A1] font-semibold">
-                Mode 01
-              </div>
-              <h2 className="text-xl font-bold text-[#F5F2EB] mt-2">
-                Search Only
-              </h2>
-              <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
-                Find and open matching passages in under 20 ms with near-zero CPU overhead on any Windows laptop.
-              </p>
-            </div>
-            <div className="mt-6 pt-3 border-t border-[#2D3D32] text-xs font-mono text-[#9FB0A1]">
-              Minimum: 4 GB RAM · Unlimited Local Search
-            </div>
-          </div>
+        <div className="sp-grid-3 mt-10">
+          <article className="sp-card">
+            <span className="sp-badge">Mode 01</span>
+            <h3>Search Only</h3>
+            <p>
+              Find and open exact passages in under 20 ms with near-zero CPU overhead on any Windows laptop.
+            </p>
+            <div className="sp-card-foot">Min: 4 GB RAM · Unlimited Local Search</div>
+          </article>
 
-          <div className="p-6 rounded-xl border border-[#2D3D32] bg-[#161E19] flex flex-col justify-between">
-            <div>
-              <div className="font-mono text-xs uppercase tracking-wider text-[#9FB0A1] font-semibold">
-                Mode 02
-              </div>
-              <h2 className="text-xl font-bold text-[#F5F2EB] mt-2">
-                CPU Mode
-              </h2>
-              <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
-                Runs compact local language models on CPU threads in the background while keeping your desktop responsive.
-              </p>
-            </div>
-            <div className="mt-6 pt-3 border-t border-[#2D3D32] text-xs font-mono text-[#9FB0A1]">
-              Recommended: 8–16 GB System RAM
-            </div>
-          </div>
+          <article className="sp-card">
+            <span className="sp-badge">Mode 02</span>
+            <h3>CPU Mode</h3>
+            <p>
+              Runs compact local language models on background CPU threads while keeping your desktop responsive.
+            </p>
+            <div className="sp-card-foot">Recommended: 8–16 GB System RAM</div>
+          </article>
 
-          <div className="p-6 rounded-xl border border-[#4D7759] bg-[#1B2B20] flex flex-col justify-between">
-            <div>
-              <div className="font-mono text-xs uppercase tracking-wider text-[#86CFA0] font-semibold">
-                Mode 03 · Hardware Accelerated
-              </div>
-              <h2 className="text-xl font-bold text-[#F5F2EB] mt-2">
-                GPU Acceleration
-              </h2>
-              <p className="text-sm text-[#D6E3D7] mt-2 leading-relaxed">
-                Supported GPUs accelerate local replies past 100 tokens/sec using native Windows DirectML pipelines.
-              </p>
-            </div>
-            <div className="mt-6 pt-3 border-t border-[#3B5F46] text-xs font-mono text-[#86CFA0]">
-              DirectML Hardware Acceleration
-            </div>
-          </div>
+          <article className="sp-card is-accent">
+            <span className="sp-badge is-pop">Mode 03 · Accelerated</span>
+            <h3>GPU Acceleration</h3>
+            <p>
+              Supported graphics hardware speeds up local replies past 100 tokens/sec using native Windows DirectML.
+            </p>
+            <div className="sp-card-foot">DirectML Hardware Acceleration</div>
+          </article>
         </div>
 
-        <div className="mt-14">
-          <h2 className="text-xl font-bold text-[#F5F2EB] mb-4">
-            Interactive RAM Profile Selector
-          </h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="sp-section">
+          <h2 className="sp-h2">Interactive RAM Profile Selector</h2>
+          <div className="sp-hw-grid">
             {HARDWARE_PROFILES.map((hw, idx) => (
               <button
                 key={hw.id}
@@ -142,109 +183,52 @@ export const HardwarePageView: React.FC<NavigateProps> = ({ onNavigate }) => {
                 onClick={() => setSelectedIdx(idx)}
                 className="gb-hw-card"
               >
-                <div className="font-mono text-xs text-[#86CFA0] font-bold">
-                  {hw.ramGb} GB RAM
-                </div>
-                <div className="text-base font-bold text-[#F5F2EB] mt-1">
-                  {hw.engineName}
-                </div>
-                <div className="text-xs text-[#BCC8BC] mt-0.5">{hw.speed}</div>
+                <div className="sp-hw-ram">{hw.ramGb} GB RAM</div>
+                <div className="sp-hw-name">{hw.engineName}</div>
+                <div className="sp-hw-speed">{hw.speed}</div>
               </button>
             ))}
           </div>
-        </div>
 
-        <div className="p-6 md:p-8 rounded-xl border border-[#2D3D32] bg-[#161E19] mt-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-7">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="px-2.5 py-1 rounded bg-[#1F4E35] text-[#F5F2EB] font-mono text-xs font-bold">
-                  {activeHw.modeTag}
-                </span>
-                <span className="font-mono text-xs text-[#BCC8BC]">
-                  {activeHw.speed}
-                </span>
-              </div>
-              <h2 className="text-2xl md:text-3xl font-bold text-[#F5F2EB] mt-3">
-                {activeHw.engineName}
-              </h2>
-              <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
-                {activeHw.description}
-              </p>
+          <div className="sp-panel mt-6">
+            <div className="sp-hw-detail-grid">
+              <div>
+                <div className="sp-hw-tags">
+                  <span className="sp-badge is-pop">{activeHw.modeTag}</span>
+                  <span className="sp-mono-muted">{activeHw.speed}</span>
+                </div>
+                <h3 className="sp-h3 mt-3">{activeHw.engineName}</h3>
+                <p className="sp-body">{activeHw.description}</p>
 
-              <div className="mt-8">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono mb-2">
-                  <span className="text-[#F5F2EB]">
-                    System RAM: {activeHw.ramGb} GB ({totalRamMb} MB)
-                  </span>
-                  <span className="text-[#86CFA0]">
-                    2,048 MB OS Reserve Guaranteed
-                  </span>
-                </div>
-                <div className="w-full h-4 rounded-full bg-[#0F1411] border border-[#2D3D32] overflow-hidden flex">
-                  <div
-                    style={{ width: `${osReservePct}%` }}
-                    className="bg-[#435B4B] h-full"
-                    title="OS Safety Reserve"
-                  />
-                  <div
-                    style={{ width: `${enginePct}%` }}
-                    className="bg-[#2D7A4F] h-full"
-                    title="GhostBrain Footprint"
-                  />
-                  <div
-                    style={{ width: `${freeHeadroomPct}%` }}
-                    className="bg-[#0F1411] h-full"
-                    title="Free System Headroom"
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-5 mt-3 text-xs font-mono text-[#BCC8BC]">
-                  <span className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded bg-[#435B4B]" />
-                    OS Reserve: {activeHw.osReserveMb} MB ({osReservePct}%)
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded bg-[#2D7A4F]" />
-                    GhostBrain: ~{activeHw.engineFootprintMb} MB ({enginePct}%)
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded bg-[#0F1411] border border-[#3B4F41]" />
-                    Free Headroom: {freeHeadroomPct}%
-                  </span>
+                <div className="lab-mem-box mt-6">
+                  <div className="lab-mem-meta">
+                    <span>System RAM: {activeHw.ramGb} GB ({totalRamMb} MB)</span>
+                    <span>2,048 MB OS Reserve Locked</span>
+                  </div>
+                  <div className="lab-mem-bar">
+                    <span className="mem-seg-os" style={{ width: `${osReservePct}%` }} />
+                    <span className="mem-seg-gb" style={{ width: `${enginePct}%` }} />
+                    <span className="mem-seg-free" style={{ width: `${freeHeadroomPct}%` }} />
+                  </div>
+                  <div className="lab-mem-legend">
+                    <span><i className="dot-os" /> OS Reserve ({osReservePct}%)</span>
+                    <span><i className="dot-gb" /> GhostBrain ({enginePct}%)</span>
+                    <span><i className="dot-free" /> Free Headroom ({freeHeadroomPct}%)</span>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="lg:col-span-5 p-5 rounded-xl bg-[#0F1411] border border-[#2D3D32] space-y-3 font-mono text-xs">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#223027]">
-                <span className="text-[#BCC8BC]">Target Workload</span>
-                <span className="text-[#F5F2EB] font-semibold text-right">
-                  {activeHw.recommendedFor}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#223027]">
-                <span className="text-[#BCC8BC]">Context Window</span>
-                <span className="text-[#F5F2EB] font-semibold text-right">
-                  {activeHw.contextWindow}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#223027]">
-                <span className="text-[#BCC8BC]">GPU Acceleration</span>
-                <span className="text-[#86CFA0] font-semibold">
-                  DirectML Compatible
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[#BCC8BC]">UI Responsiveness</span>
-                <span className="text-[#86CFA0] font-semibold">
-                  Background Worker Isolated
-                </span>
+              <div className="sp-specs-box">
+                <div><span>Target Workload</span><strong>{activeHw.recommendedFor}</strong></div>
+                <div><span>Context Window</span><strong>{activeHw.contextWindow}</strong></div>
+                <div><span>GPU Acceleration</span><strong>DirectML Compatible</strong></div>
+                <div><span>UI Responsiveness</span><strong>Worker Thread Isolated</strong></div>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="mt-12 flex flex-wrap items-center gap-4">
+        <div className="sp-cta-row">
           <a
             href="/download"
             onClick={(e) => {
@@ -274,90 +258,125 @@ export const HardwarePageView: React.FC<NavigateProps> = ({ onNavigate }) => {
 };
 
 /* =========================================================================
- * SECURITY PAGE (/security)
+ * SECURITY PAGE (/security) — 3-Column Explainer + Visual Architecture SVG
  * ========================================================================= */
 export const SecurityPageView: React.FC<NavigateProps> = ({ onNavigate }) => {
   return (
-    <div className="pb-24 bg-[#0F1411] text-[#F5F2EB]">
+    <div className="sp-page">
       <BreadcrumbNav onNavigate={onNavigate} />
-      <div className="w-[min(1240px,calc(100%-32px))] mx-auto">
-        <div className="max-w-3xl">
-          <span className="section-kicker">
-            Security &amp; Local Isolation Architecture
-          </span>
-          <h1 className="font-serif text-[clamp(36px,5vw,68px)] font-normal text-[#F5F2EB] tracking-[-0.04em] leading-[1.0] mt-3">
-            Your folders. Your rules.
-          </h1>
-          <p className="text-[#BCC8BC] text-base md:text-lg mt-4 leading-relaxed">
-            GhostBrain operates strictly inside the folder boundaries you select. Your files, search index, and conversation history stay on your physical Windows drive.
+      <div className="wrap">
+        <div className="sp-hero-block">
+          <span className="section-kicker">Security &amp; Local Isolation</span>
+          <h1 className="sp-h1">Your folders. Your rules.</h1>
+          <p className="sp-lead">
+            GhostBrain operates strictly inside the folder boundaries you select. Your files, search index, and conversation history remain on your physical Windows drive.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-10">
-          <div className="p-6 rounded-xl border border-[#2D3D32] bg-[#161E19]">
-            <div className="w-10 h-10 rounded-lg bg-[#1E3527] border border-[#3B5F46] flex items-center justify-center text-[#86CFA0] mb-4">
-              <FolderLock className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <h2 className="text-lg font-bold text-[#F5F2EB]">
-              1. Local Folder Sandbox
-            </h2>
-            <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
-              GhostBrain never scans your entire drive. It only reads the specific folders you add to Knowledge, and you can remove a folder anytime.
-            </p>
-          </div>
+        <ConnectivityExplainer />
 
-          <div className="p-6 rounded-xl border border-[#2D3D32] bg-[#161E19]">
-            <div className="w-10 h-10 rounded-lg bg-[#1E3527] border border-[#3B5F46] flex items-center justify-center text-[#86CFA0] mb-4">
-              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <h2 className="text-lg font-bold text-[#F5F2EB]">
-              2. 100% On-Device Processing
-            </h2>
-            <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
-              Indexing, semantic search, and answer generation execute entirely inside your local desktop app. Zero telemetry leaves your machine.
-            </p>
-          </div>
+        {/* VISUAL SECURITY PROOF & DATA FLOW ARCHITECTURE DIAGRAM */}
+        <section className="sp-section">
+          <span className="section-kicker">Visual Security Proof</span>
+          <h2 className="sp-h2">Data flow &amp; air-gap boundary diagram.</h2>
+          <p className="sp-lead-sm">
+            Every core workflow terminates inside the local PC boundary on the left. Only if you explicitly enable phone pairing does locked ciphertext travel across the optional dotted path.
+          </p>
 
-          <div className="p-6 rounded-xl border border-[#2D3D32] bg-[#161E19]">
-            <div className="w-10 h-10 rounded-lg bg-[#1E3527] border border-[#3B5F46] flex items-center justify-center text-[#86CFA0] mb-4">
-              <Phone className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <h2 className="text-lg font-bold text-[#F5F2EB]">
-              3. Encrypted Phone Pairing
-            </h2>
-            <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
-              Remote companion access starts only when you open Devices on your PC. Messages travel end-to-end encrypted — the relay only forwards locked packets.
-            </p>
+          <div className="sp-arch-box">
+            <svg
+              width="960"
+              height="310"
+              viewBox="0 0 960 310"
+              className="sp-arch-svg"
+              role="img"
+              aria-label="Architecture diagram showing local folders flowing to the local AI engine and encrypted SQLite database inside an air-gapped PC boundary sending 0 bytes to the cloud, plus an optional separate dotted end-to-end encrypted relay path to your phone"
+            >
+              {/* PC Boundary */}
+              <rect x="16" y="18" width="530" height="274" rx="16" className="arch-boundary" />
+              <text x="38" y="46" className="arch-kicker">ON YOUR WINDOWS PC · AIR-GAPPED BOUNDARY</text>
+
+              {/* Node 1: Local Folders */}
+              <rect x="40" y="76" width="186" height="92" rx="12" className="arch-node" />
+              <text x="133" y="108" textAnchor="middle" className="arch-title">Your Local Folders</text>
+              <text x="133" y="128" textAnchor="middle" className="arch-sub">.docx · .xlsx · .pdf · .md</text>
+              <text x="133" y="148" textAnchor="middle" className="arch-muted">Files never leave folder</text>
+
+              {/* Arrow 1 -> 2 */}
+              <line x1="226" y1="122" x2="278" y2="122" className="arch-arrow" />
+              <polygon points="274,116 286,122 274,128" className="arch-arrowhead" />
+
+              {/* Node 2: Local AI + Encrypted SQLite */}
+              <rect x="288" y="70" width="234" height="104" rx="12" className="arch-node-strong" />
+              <text x="405" y="102" textAnchor="middle" className="arch-title-light">Local AI Engine</text>
+              <text x="405" y="122" textAnchor="middle" className="arch-sub-light">&amp; Encrypted SQLite Index</text>
+              <text x="405" y="144" textAnchor="middle" className="arch-mono-pop">%APPDATA%\GhostBrain\data</text>
+              <text x="405" y="160" textAnchor="middle" className="arch-muted-light">Auto .bak before edits</text>
+
+              {/* Bottom Local Guarantee bar */}
+              <rect x="40" y="206" width="482" height="58" rx="10" className="arch-floor" />
+              <text x="281" y="232" textAnchor="middle" className="arch-title">Offline Desktop Processing (Default)</text>
+              <text x="281" y="250" textAnchor="middle" className="arch-muted">Works in Airplane Mode · 2 GB OS RAM Safety Floor · Zero Telemetry</text>
+
+              {/* Air-Gap Firewall Wall */}
+              <line x1="572" y1="22" x2="572" y2="288" className="arch-wall" />
+              <rect x="546" y="74" width="52" height="30" rx="6" className="arch-wall-badge" />
+              <text x="572" y="93" textAnchor="middle" className="arch-wall-txt">0 B</text>
+
+              {/* Top Blocked Cloud Box */}
+              <rect x="634" y="42" width="308" height="92" rx="12" className="arch-node-dead" />
+              <text x="788" y="78" textAnchor="middle" className="arch-title-dim">External Cloud / Third-Party AI</text>
+              <text x="788" y="99" textAnchor="middle" className="arch-muted-dim">Blocked by Default Air-Gap Boundary</text>
+              <text x="788" y="118" textAnchor="middle" className="arch-mono-pop">0 Bytes Uploaded</text>
+
+              {/* Blocked line */}
+              <line x1="522" y1="88" x2="628" y2="88" className="arch-blocked-line" />
+
+              {/* Optional Dotted E2EE Remote Path */}
+              <path d="M522 152 L600 152 L600 228 L634 228" className="arch-dotted" />
+              <rect x="634" y="182" width="144" height="92" rx="12" className="arch-node-relay" />
+              <text x="706" y="212" textAnchor="middle" className="arch-title-light">Blind Relay</text>
+              <text x="706" y="230" textAnchor="middle" className="arch-sub-light">Ciphertext Only</text>
+              <text x="706" y="248" textAnchor="middle" className="arch-mono-soft">X25519 +</text>
+              <text x="706" y="262" textAnchor="middle" className="arch-mono-soft">AES-256-GCM</text>
+
+              <line x1="778" y1="228" x2="816" y2="228" className="arch-dotted" />
+
+              <rect x="818" y="182" width="124" height="92" rx="12" className="arch-node-relay" />
+              <text x="880" y="216" textAnchor="middle" className="arch-title-light">Your Phone</text>
+              <text x="880" y="235" textAnchor="middle" className="arch-sub-light">Live Window</text>
+              <text x="880" y="254" textAnchor="middle" className="arch-muted-light">0 files stored</text>
+
+              <text x="788" y="166" textAnchor="middle" className="arch-opt-label">OPTIONAL · DEVICE APPROVAL REQUIRED</text>
+            </svg>
           </div>
+        </section>
+
+        <div className="sp-grid-3 mt-6">
+          <article className="sp-card">
+            <FolderLock className="w-5 h-5 sp-ico" aria-hidden="true" />
+            <h3>Folder Sandbox</h3>
+            <p>
+              GhostBrain never scans your whole drive. It reads only the specific folders you add to Knowledge, and you can remove any folder anytime.
+            </p>
+          </article>
+          <article className="sp-card">
+            <ShieldCheck className="w-5 h-5 sp-ico" aria-hidden="true" />
+            <h3>Offline License Keys</h3>
+            <p>
+              Works 100% offline — instant license key, zero phone-home, and no always-online account tracking how you work.
+            </p>
+          </article>
+          <article className="sp-card">
+            <Phone className="w-5 h-5 sp-ico" aria-hidden="true" />
+            <h3>Instant Revoke Control</h3>
+            <p>
+              Desktop initiates every phone pairing with explicit Device Approval. Revoke access with one click from your PC whenever you choose.
+            </p>
+          </article>
         </div>
 
-        <div className="p-6 md:p-8 rounded-xl border border-[#2D3D32] bg-[#161E19] mt-10">
-          <h2 className="text-xl font-bold text-[#F5F2EB] mb-4">
-            Offline Integrity &amp; Air-Gap Guarantees
-          </h2>
-          <div className="space-y-4 text-sm text-[#BCC8BC] leading-relaxed">
-            <p>
-              <strong className="text-[#F5F2EB]">Zero-Phone-Home Licensing:</strong>{' '}
-              Works 100% offline — instant license key, zero phone-home. GhostBrain verifies your license locally on your PC without contacting an external server.
-            </p>
-            <p>
-              <strong className="text-[#F5F2EB]">Encrypted Local Index:</strong>{' '}
-              Your local knowledge database uses AES-256 protection on disk, keeping sensitive notes and contracts shielded from casual inspection.
-            </p>
-            <p>
-              <strong className="text-[#F5F2EB]">Safe In-Place Editing:</strong>{' '}
-              Whenever you save edits to a <code className="font-mono text-xs text-[#F5F2EB]">.docx</code> or{' '}
-              <code className="font-mono text-xs text-[#F5F2EB]">.xlsx</code> file from GhostBrain, an automatic{' '}
-              <code className="font-mono text-xs text-[#F5F2EB]">.bak</code> copy is written alongside the original first.
-            </p>
-            <p>
-              <strong className="text-[#F5F2EB]">Verified Installer Hash:</strong>{' '}
-              Every Windows build ships with a published SHA-256 checksum on the Download page so you can verify file integrity before launching.
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-10 flex flex-wrap gap-4">
+        <div className="sp-cta-row">
           <a
             href="/download"
             onClick={(e) => {
@@ -387,7 +406,7 @@ export const SecurityPageView: React.FC<NavigateProps> = ({ onNavigate }) => {
 };
 
 /* =========================================================================
- * DOWNLOAD & QUICKSTART VIEW (/download, /quickstart)
+ * DOWNLOAD & QUICKSTART / HELP CENTER VIEW (/download, /quickstart)
  * ========================================================================= */
 export const DownloadAndQuickstartView: React.FC<
   NavigateProps & { mode: 'download' | 'quickstart' }
@@ -405,51 +424,45 @@ export const DownloadAndQuickstartView: React.FC<
   };
 
   return (
-    <div className="pb-24 bg-[#0F1411] text-[#F5F2EB]">
+    <div className="sp-page">
       <BreadcrumbNav onNavigate={onNavigate} />
-      <div className="w-[min(1240px,calc(100%-32px))] mx-auto">
-        <div className="max-w-3xl">
+      <div className="wrap">
+        <div className="sp-hero-block">
           <span className="section-kicker">
             {mode === 'download'
               ? `Official Release · v${R2_INSTALLER_VERSION}`
-              : '60-Second Quickstart Guide'}
+              : 'Installation Guide & Help Center'}
           </span>
-          <h1 className="font-serif text-[clamp(36px,5vw,68px)] font-normal text-[#F5F2EB] tracking-[-0.04em] leading-[1.0] mt-3">
+          <h1 className="sp-h1">
             {mode === 'download'
               ? 'Bring your first folder.'
-              : 'Ask your first question.'}
+              : 'Get started in minutes.'}
           </h1>
-          <p className="text-[#BCC8BC] text-base md:text-lg mt-4 leading-relaxed">
+          <p className="sp-lead">
             {mode === 'download'
               ? 'Free Starter includes 1 watched folder, unlimited local search, and cited answers for $0 forever. No account or credit card required.'
-              : 'Install GhostBrain on Windows, point it at a folder you already know, and verify every answer straight from the source passage.'}
+              : 'A calm, plain-English walkthrough covering installation, the 4-step welcome setup, supported files, privacy modes, and troubleshooting.'}
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-10">
+        {/* Platform Download Cards */}
+        <div className="sp-dl-grid">
           {PLATFORM_DOWNLOADS.map((platform) => (
             <div
               key={platform.id}
-              className={`p-6 md:p-8 rounded-xl border flex flex-col justify-between ${
-                platform.status === 'available'
-                  ? 'border-[#4D7759] bg-[#1B2B20]'
-                  : 'border-[#2D3D32] bg-[#161E19]'
+              className={`sp-card sp-dl-card ${
+                platform.status === 'available' ? 'is-accent' : ''
               }`}
             >
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 text-base font-bold text-[#F5F2EB]">
-                    <Monitor
-                      className="w-5 h-5 text-[#86CFA0]"
-                      aria-hidden="true"
-                    />
+                <div className="sp-dl-top">
+                  <div className="sp-dl-title">
+                    <Monitor className="w-5 h-5 sp-ico" aria-hidden="true" />
                     <span>{platform.name}</span>
                   </div>
                   <span
-                    className={`px-2.5 py-0.5 rounded-full font-mono text-xs font-semibold ${
-                      platform.status === 'available'
-                        ? 'bg-[#1F4E35] text-[#C8F0D6]'
-                        : 'bg-[#0F1411] text-[#BCC8BC] border border-[#2D3D32]'
+                    className={`sp-badge ${
+                      platform.status === 'available' ? 'is-pop' : ''
                     }`}
                   >
                     {platform.status === 'available'
@@ -458,29 +471,29 @@ export const DownloadAndQuickstartView: React.FC<
                   </span>
                 </div>
 
-                <div className="mt-3 font-mono text-xs text-[#BCC8BC]">
+                <div className="sp-mono-muted mt-3">
                   Architecture: {platform.architecture}
                 </div>
 
                 {platform.status === 'available' ? (
-                  <div className="mt-4 space-y-2.5">
-                    <p className="text-sm text-[#D6E3D7] leading-relaxed">
+                  <>
+                    <p className="sp-body mt-4">
                       Free Starter: 1 watched folder · Unlimited local search · $0 forever. Self-contained Windows installer with zero cloud setup.
                     </p>
-                    <div className="text-xs font-mono text-[#86CFA0]">
+                    <div className="sp-mono-cream mt-2">
                       {platform.filename} · {platform.size}
                     </div>
-                  </div>
+                  </>
                 ) : (
-                  <div className="mt-4 text-sm text-[#BCC8BC] leading-relaxed">
+                  <p className="sp-body mt-4">
                     Native macOS Universal build (Apple Silicon and Intel) is currently in development.
-                  </div>
+                  </p>
                 )}
               </div>
 
-              <div className="mt-8 pt-4 border-t border-[#3B5F46]">
+              <div className="sp-dl-foot">
                 {platform.status === 'available' ? (
-                  <div className="space-y-3">
+                  <>
                     <a
                       href={platform.downloadUrl}
                       download={platform.filename}
@@ -489,9 +502,8 @@ export const DownloadAndQuickstartView: React.FC<
                       <Download className="w-4 h-4" aria-hidden="true" />
                       <span>Download for Windows — Free</span>
                     </a>
-
-                    <div className="p-3 rounded-lg bg-[#0F1411] border border-[#2D3D32]">
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#BCC8BC] mb-1.5">
+                    <div className="sp-hash-box">
+                      <div className="sp-hash-head">
                         <span>SHA-256 Checksum</span>
                         <button
                           type="button"
@@ -511,17 +523,11 @@ export const DownloadAndQuickstartView: React.FC<
                           )}
                         </button>
                       </div>
-                      <code className="block font-mono text-[11px] text-[#DCE5DD] break-all select-all">
-                        {R2_INSTALLER_SHA256}
-                      </code>
+                      <code>{R2_INSTALLER_SHA256}</code>
                     </div>
-                  </div>
+                  </>
                 ) : (
-                  <button
-                    type="button"
-                    disabled
-                    className="btn w-full opacity-60 cursor-not-allowed"
-                  >
+                  <button type="button" disabled className="btn w-full">
                     macOS Build in Progress
                   </button>
                 )}
@@ -530,58 +536,89 @@ export const DownloadAndQuickstartView: React.FC<
           ))}
         </div>
 
-        {/* Windows SmartScreen First-Run Tip */}
-        <div className="mt-6 p-4 md:p-5 rounded-xl border border-[#385240] bg-[#141D17] flex items-start gap-3">
-          <ShieldAlert
-            className="w-5 h-5 text-[#86CFA0] shrink-0 mt-0.5"
-            aria-hidden="true"
-          />
-          <div className="text-sm text-[#BCC8BC] leading-relaxed">
-            <strong className="text-[#F5F2EB]">
-              Windows SmartScreen first-run tip:
-            </strong>{' '}
-            Because GhostBrain v{R2_INSTALLER_VERSION} is a new independent Windows release, SmartScreen may show &ldquo;Windows protected your PC&rdquo;. Verify the SHA-256 hash above in PowerShell (<code className="font-mono text-xs text-[#F5F2EB]">Get-FileHash &quot;{R2_INSTALLER_FILENAME}&quot; -Algorithm SHA256</code>), then click{' '}
-            <strong className="text-[#F5F2EB]">More info &rarr; Run anyway</strong>.
-          </div>
+        {/* SmartScreen Tip */}
+        <div className="sp-tip-box">
+          <ShieldAlert className="w-5 h-5 sp-ico shrink-0" aria-hidden="true" />
+          <p>
+            <strong>Windows SmartScreen first-run tip:</strong> If Windows shows &ldquo;Windows protected your PC&rdquo;, verify the SHA-256 hash above in PowerShell (
+            <code>Get-FileHash &quot;{R2_INSTALLER_FILENAME}&quot; -Algorithm SHA256</code>
+            ), then click <strong>More info &rarr; Run anyway</strong>. Installing to another drive? Pick a subfolder like <code>D:\GhostBrain</code>.
+          </p>
         </div>
 
-        <div className="p-6 md:p-8 rounded-xl border border-[#2D3D32] bg-[#161E19] mt-10">
-          <span className="section-kicker">3-Step Offline Setup</span>
-          <h2 className="text-2xl font-bold text-[#F5F2EB] mt-2">
-            Up and running in under a minute
-          </h2>
-          <ol className="start-list mt-6">
-            <li>
-              <b>1. Install GhostBrain on Windows</b>
-              <p>
-                Run <code className="font-mono text-xs text-[#F5F2EB]">{R2_INSTALLER_FILENAME}</code>. No administrator rights and no account sign-up required.
-              </p>
-            </li>
-            <li>
-              <b>2. Add your first local folder</b>
-              <p>
-                Drop a folder of contracts, notes, or spreadsheets into Knowledge. Indexing runs 100% locally on your PC.
-              </p>
-            </li>
-            <li>
-              <b>3. Unlock Pro anytime with an offline key</b>
-              <p>
-                Upgrading later? Paste your instant license key into{' '}
-                <strong className="text-[#F5F2EB]">Settings &rarr; License &amp; Plan</strong>.{' '}
-                <a
-                  href="/claim"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/claim');
-                  }}
-                  className="gb-link-sage"
-                >
-                  Already purchased? Claim your key &rarr;
-                </a>
-              </p>
-            </li>
-          </ol>
-        </div>
+        {/* 4-STEP VISUAL INSTALLATION & FIRST-RUN WALKTHROUGH */}
+        <section className="sp-section">
+          <span className="section-kicker">4-Step Installation &amp; First-Run Walkthrough</span>
+          <h2 className="sp-h2">From download to cited answers in minutes.</h2>
+          <div className="sp-walkthrough">
+            {INSTALL_WALKTHROUGH_STEPS.map((item) => (
+              <article key={item.step} className="sp-step-card">
+                <span className="sp-step-num">{item.step}</span>
+                <h3>{item.title}</h3>
+                <div className="sp-step-summary">{item.summary}</div>
+                <p>{item.detail}</p>
+              </article>
+            ))}
+          </div>
+          <p className="sp-claim-hint">
+            <HardDrive className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+            Already bought a license?{' '}
+            <a
+              href="/claim"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/claim');
+              }}
+              className="gb-link-sage"
+            >
+              Claim your offline license key &rarr;
+            </a>
+          </p>
+        </section>
+
+        {mode === 'quickstart' && (
+          <>
+            <DarkSupportedFormats />
+            <ConnectivityExplainer />
+          </>
+        )}
+
+        {/* PRACTICAL FAQ, TROUBLESHOOTING & SUPPORT HELP CENTER */}
+        <section className="sp-section" id="help">
+          <span className="section-kicker">Help &amp; FAQ</span>
+          <h2 className="sp-h2">Plain-English troubleshooting &amp; answers.</h2>
+          <div className="sp-faq-list">
+            {HELP_CENTER_FAQS.map((item, idx) => (
+              <details key={item.question} open={idx === 0}>
+                <summary>{item.question}</summary>
+                <p>{item.answer}</p>
+              </details>
+            ))}
+          </div>
+          <div className="sp-cta-row">
+            <a
+              href="/claim"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/claim');
+              }}
+              className="btn primary"
+            >
+              <span>Claim Your License Key</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </a>
+            <a
+              href="/refunds"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/refunds');
+              }}
+              className="btn"
+            >
+              <span>14-Day Refund Policy</span>
+            </a>
+          </div>
+        </section>
       </div>
     </div>
   );
@@ -595,11 +632,11 @@ export const LegalPageView: React.FC<
   NavigateProps & { kind: 'privacy' | 'terms' | 'refunds' }
 > = ({ onNavigate, kind }) => {
   return (
-    <div className="pb-24 bg-[#0F1411] text-[#F5F2EB]">
+    <div className="sp-page">
       <BreadcrumbNav onNavigate={onNavigate} />
-      <div className="w-[min(820px,calc(100%-32px))] mx-auto">
+      <div className="wrap sp-legal-wrap">
         <span className="section-kicker">GhostBrain Legal Policies</span>
-        <h1 className="font-serif text-[clamp(36px,5vw,60px)] font-normal text-[#F5F2EB] tracking-[-0.04em] leading-[1.02] mt-3">
+        <h1 className="sp-h1">
           {kind === 'privacy'
             ? 'Privacy Policy'
             : kind === 'terms'
@@ -607,7 +644,7 @@ export const LegalPageView: React.FC<
             : '14-Day Refund Policy'}
         </h1>
 
-        <div className="flex flex-wrap gap-2 mt-6">
+        <div className="sp-legal-tabs">
           {(
             [
               { id: 'privacy', label: 'Privacy', route: '/privacy' as SiteRoute },
@@ -630,24 +667,20 @@ export const LegalPageView: React.FC<
           ))}
         </div>
 
-        <div className="p-6 md:p-8 rounded-xl border border-[#2D3D32] bg-[#161E19] mt-6 space-y-5 text-sm text-[#BCC8BC] leading-relaxed">
+        <div className="sp-panel sp-legal-body">
           {kind === 'privacy' && (
             <>
               <p>
-                <strong className="text-[#F5F2EB]">Zero Document Telemetry:</strong>{' '}
-                GhostBrain never uploads, transmits, or copies your documents to remote cloud servers in Offline Mode. All file reading, indexing, search, and answer generation run 100% locally on your PC.
+                <strong>Zero Document Telemetry:</strong> GhostBrain never uploads, transmits, or copies your documents to remote cloud servers in Offline Mode. All file reading, indexing, search, and answer generation run 100% locally on your PC.
               </p>
               <p>
-                <strong className="text-[#F5F2EB]">Billing Privacy:</strong>{' '}
-                Commercial license purchases are processed by Dodo Payments acting as our Merchant of Record. GhostBrain never receives or stores your payment card details.
+                <strong>Billing Privacy:</strong> Commercial license purchases are processed by Dodo Payments acting as our Merchant of Record. GhostBrain never receives or stores your payment card details.
               </p>
               <p>
-                <strong className="text-[#F5F2EB]">Mobile Relay Privacy:</strong>{' '}
-                When you choose to use the optional /remote companion, messages and citations travel inside end-to-end encrypted AES-256-GCM envelopes. The relay server cannot read message content or document excerpts.
+                <strong>Mobile Relay Privacy:</strong> When you choose to use the optional /remote companion, messages and citations travel inside end-to-end encrypted AES-256-GCM envelopes. The relay server cannot read message content or document excerpts.
               </p>
               <p>
-                <strong className="text-[#F5F2EB]">License Delivery:</strong>{' '}
-                The Claim Key lookup uses only your checkout payment reference to return your offline license key and does not inspect or store desktop files.
+                <strong>License Delivery:</strong> The Claim Key lookup uses only your checkout payment reference to return your offline license key and does not inspect or store desktop files.
               </p>
             </>
           )}
@@ -655,20 +688,16 @@ export const LegalPageView: React.FC<
           {kind === 'terms' && (
             <>
               <p>
-                <strong className="text-[#F5F2EB]">License Grant:</strong>{' '}
-                Free Starter is licensed at $0 forever for 1 watched folder with unlimited local search. Paid licenses unlock additional features for the duration specified at purchase.
+                <strong>License Grant:</strong> Free Starter is licensed at $0 forever for 1 watched folder with unlimited local search. Paid licenses unlock additional features for the duration specified at purchase.
               </p>
               <p>
-                <strong className="text-[#F5F2EB]">Merchant of Record:</strong>{' '}
-                Paid orders, invoicing, tax compliance, and subscription billing are handled by Dodo Payments acting as our Merchant of Record.
+                <strong>Merchant of Record:</strong> Paid orders, invoicing, tax compliance, and subscription billing are handled by Dodo Payments acting as our Merchant of Record.
               </p>
               <p>
-                <strong className="text-[#F5F2EB]">Your Data Ownership:</strong>{' '}
-                GhostBrain executes locally on your hardware. You retain 100% ownership and control over your source files, local indexes, and generated outputs.
+                <strong>Your Data Ownership:</strong> GhostBrain executes locally on your hardware. You retain 100% ownership and control over your source files, local indexes, and generated outputs.
               </p>
               <p>
-                <strong className="text-[#F5F2EB]">Offline Verification:</strong>{' '}
-                Paid desktop licenses verify locally without requiring an ongoing internet connection or always-online account login.
+                <strong>Offline Verification:</strong> Paid desktop licenses verify locally without requiring an ongoing internet connection or always-online account login.
               </p>
             </>
           )}
@@ -676,16 +705,13 @@ export const LegalPageView: React.FC<
           {kind === 'refunds' && (
             <>
               <p>
-                <strong className="text-[#F5F2EB]">14-Day Money-Back Guarantee:</strong>{' '}
-                We offer a full refund on all paid GhostBrain license purchases within 14 days of purchase.
+                <strong>14-Day Money-Back Guarantee:</strong> We offer a full refund on all paid GhostBrain license purchases within 14 days of purchase.
               </p>
               <p>
-                <strong className="text-[#F5F2EB]">How to Request a Refund:</strong>{' '}
-                Refunds and subscription cancellations are processed through our Merchant of Record, Dodo Payments. Use the receipt link from your order confirmation email to request a refund or manage cancellation.
+                <strong>How to Request a Refund:</strong> Refunds and subscription cancellations are processed through our Merchant of Record, Dodo Payments. Use the receipt link from your order confirmation email to request a refund or manage cancellation.
               </p>
               <p>
-                <strong className="text-[#F5F2EB]">Free Starter Included:</strong>{' '}
-                You can evaluate GhostBrain on your own PC before purchasing via Free Starter ($0 forever, 1 watched folder, unlimited local search).
+                <strong>Free Starter Included:</strong> You can evaluate GhostBrain on your own PC before purchasing via Free Starter ($0 forever, 1 watched folder, unlimited local search).
               </p>
             </>
           )}

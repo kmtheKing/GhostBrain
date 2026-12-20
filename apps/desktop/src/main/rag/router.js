@@ -4,7 +4,13 @@ const CHITCHAT_ONLY_REGEX =
   /^(?:(?:hello|hi|hey|greetings|howdy|sup|yo|good\s+(?:morning|afternoon|evening|day|night)|how\s+are\s+you|how's\s+it\s+going|what's\s+up|who\s+are\s+you|what\s+are\s+you|what\s+can\s+you\s+do|introduce\s+yourself|help\s+me|can\s+you\s+help(?:\s+me)?|thanks?(?:\s+a\s+lot|\s+so\s+much|\s+very\s+much|\s+again|\s+buddy|\s+mate)?|thank\s+you(?:\s+(?:very|so)\s+much|\s+a\s+lot|\s+again)?|appreciate\s+(?:it|that|your\s+help)|much\s+appreciated|cheers|thx|ty|bye|goodbye|see\s+ya|see\s+you|have\s+a\s+(?:good|great|nice)\s+(?:day|one|evening)|ok|okay|got\s+it|sounds\s+good|cool|nice|great|awesome|perfect|amazing|wonderful|yes|yeah|yep|no|nope|sure)(?:\s+(?:there|ghostbrain|assistant|friend|buddy|everyone|today))?[\s!.,?]*)+$/i;
 
 const META_SYSTEM_REGEX =
-  /\b(?:system\s+prompt|your\s+instructions|who\s+created\s+you|connect\s+to\s+(?:the\s+)?internet|browse\s+the\s+(?:web|internet)|look\s+this\s+up(?:\s+online)?|are\s+you\s+(?:offline|online|local))\b/i;
+  /\b(?:system\s+prompt|your\s+instructions|who\s+created\s+you|browse\s+the\s+(?:web|internet)|look\s+this\s+up(?:\s+online)?)\b/i;
+
+const APP_HELP_EXCLUSION_REGEX =
+  /\b(?:invoice|inv-\d+|sow|northstar|beacon(?:health)?|retainer|pto|confidentiality|nda|deductible|bitcoin|equity|stock\s+options|kickoff|timeline|milestone|budget|proposal|contract|agreement|hr\s+policy|employee\s+policy)\b/i;
+
+const APP_HELP_REGEX =
+  /\b(?:what\s+can\s+(?:ghostbrain|this\s+app|you)\s+do|what\s+(?:is|does)\s+ghostbrain(?:\s+do)?|how\s+(?:do\s+i|to|does)\s+use\s+(?:ghostbrain|this\s+app)|tell\s+me\s+about\s+ghostbrain|explain\s+ghostbrain|ghostbrain(?:'s)?\s+(?:features?|settings?|privacy|backups?|licen[sc]es?|pricing|plans?|tiers?|shortcuts?|remote|mobile|phone|folders?|storage|data|models?|reset|citations?)|connect\s+(?:my\s+|a\s+|the\s+)?(?:phone|mobile|device)|pair\s+(?:my\s+|a\s+|the\s+)?(?:phone|mobile|device)|link\s+(?:my\s+|a\s+|the\s+)?(?:phone|mobile)|qr\s+code|pairing\s+code|8[\s-]?character\s+code|\/remote\b|send\s+note\s+to\s+pc|quick-note|remote\s+connectivity(?:\s+service)?|device\s+approval|paired\s+devices|revoke\s+(?:a\s+|my\s+)?device|how\s+(?:do\s+|does\s+)?(?:\.?bak\s+)?backups?\s+work|where\s+(?:are|do)\s+(?:my\s+|the\s+)?\.?bak\s+backups?|document\s+studio|focus\s+pinning|this\s+file\s+vs\s+all\s+folders|office\s+action\s+chips|unsaved\s+guard|(?:activate|claim|recover|buy|upgrade|redeem|enter)\s+(?:my\s+|a\s+|the\s+)?(?:licen[sc]e|plan|subscription|product\s+key|gb1\s+key)|how\s+(?:do\s+i|to)\s+(?:get|find|activate|recover)\s+(?:my\s+)?(?:licen[sc]e|key)|free\s+starter|personal\s+pro|cloud\+|clinic\s+air[\s-]?gap|payment\s+id|\/claim\b|work\s+without\s+(?:the\s+)?internet|without\s+internet|connect\s+to\s+(?:the\s+)?internet|are\s+you\s+(?:offline|online|local)|does\s+(?:this|it|ghostbrain)\s+work\s+offline|is\s+(?:my\s+data|this|ghostbrain)\s+(?:private|offline|local|uploaded|sent\s+to\s+(?:the\s+)?cloud)|where\s+(?:are|is)\s+(?:my\s+)?(?:files|data|folders|index|database|sqlite|models?|chats?)\s+(?:stored|saved|kept|located)|zero\s+telemetry|%appdata%|reset\s+(?:app|application)\s+data|hardware\s+tiers?|search[\s-]?only\s+(?:mode|tier)|force\s+cpu[\s-]?only|2\s*gb\s+(?:os\s+)?ram|qwen3\.?5|which\s+(?:ai\s+|local\s+)?model\s+should\s+i\s+(?:use|pick|choose)|switch\s+(?:my\s+|the\s+)?(?:model|tier|theme)|how\s+(?:do\s+i|to)\s+(?:add|watch|index|remove|reindex)\s+(?:a\s+|my\s+)?folders?|how\s+(?:do\s+i|to)\s+(?:use|change|open|find)\s+(?:settings|appearance|citations?|focus\s+pinning|dark\s+mode|light\s+mode|the\s+app)|how\s+do\s+citations?\s+work|ctrl\+s\s+save|my\s+knowledge\s+tab)\b/i;
 
 const PREFERENCE_REGEX =
   /^(?:i\s+prefer|please\s+always|always\s+(?:use|reply|respond)|never\s+use|remember\s+that\s+i|from\s+now\s+on)\b/i;
@@ -67,7 +73,7 @@ function extractFilenameMentions(text) {
 
 /**
  * Deterministic pre-retrieval intent router for GhostBrain's Day 3 RAG brain.
- * Separates CHITCHAT, DOC_QA, and DOC_DRAFT before running hybrid retrieval.
+ * Separates CHITCHAT, APP_HELP, DOC_QA, and DOC_DRAFT before running hybrid retrieval.
  */
 export function classifyRagIntent(rawQuery, _history = []) {
   if (!rawQuery || typeof rawQuery !== 'string') return 'CHITCHAT';
@@ -75,33 +81,45 @@ export function classifyRagIntent(rawQuery, _history = []) {
   const qLower = q.toLowerCase();
   if (!qLower) return 'CHITCHAT';
 
-  // 1. Meta / system / offline capability questions -> CHITCHAT (never inject random docs)
+  // 1. Meta / system prompt guard -> CHITCHAT (never inject random docs)
   if (META_SYSTEM_REGEX.test(qLower)) {
     return 'CHITCHAT';
   }
 
-  // 2. Pure conversational greetings, thanks ("thanks a lot"), closings, short acks -> CHITCHAT
+  // 2. Product / feature / how-to questions about GhostBrain itself -> APP_HELP
+  const mentionedFiles = extractFilenameMentions(q).filter(
+    (f) => f.toLowerCase() !== 'ghostbrain-quickstart-guide.md'
+  );
+  if (
+    mentionedFiles.length === 0 &&
+    !APP_HELP_EXCLUSION_REGEX.test(qLower) &&
+    APP_HELP_REGEX.test(qLower)
+  ) {
+    return 'APP_HELP';
+  }
+
+  // 3. Pure conversational greetings, thanks ("thanks a lot"), closings, short acks -> CHITCHAT
   if (CHITCHAT_ONLY_REGEX.test(qLower)) {
     return 'CHITCHAT';
   }
 
-  // 3. Explicit preference statements with no file mention -> CHITCHAT
+  // 4. Explicit preference statements with no file mention -> CHITCHAT
   if (PREFERENCE_REGEX.test(qLower) && extractFilenameMentions(q).length === 0) {
     return 'CHITCHAT';
   }
 
-  // 4. Strip leading greeting ONLY to inspect if a real question follows (e.g. "Hello, what is the notice period?")
+  // 5. Strip leading greeting ONLY to inspect if a real question follows (e.g. "Hello, what is the notice period?")
   const withoutGreeting = q.replace(/^(?:hello|hi|hey|good\s+(?:morning|afternoon|evening))[,!.\s]+/i, '').trim();
   if (!withoutGreeting || CHITCHAT_ONLY_REGEX.test(withoutGreeting.toLowerCase())) {
     return 'CHITCHAT';
   }
 
-  // 5. Drafting requests (emails, replies, checklists, "turn that into an email") -> DOC_DRAFT
+  // 6. Drafting requests (emails, replies, checklists, "turn that into an email") -> DOC_DRAFT
   if (DRAFT_REGEX.test(withoutGreeting)) {
     return 'DOC_DRAFT';
   }
 
-  // 6. Explicit question, filename, or topic query -> DOC_QA
+  // 7. Explicit question, filename, or topic query -> DOC_QA
   if (
     extractFilenameMentions(withoutGreeting).length > 0 ||
     QUESTION_WORD_REGEX.test(withoutGreeting) ||
@@ -122,7 +140,7 @@ export function classifyLegacySemanticIntent(rawQuery, history = []) {
   if (!q) return 'CHIT_CHAT';
   if (EDIT_REGEX.test(q)) return 'WORKSPACE_EDIT';
   const intent = classifyRagIntent(q, history);
-  return intent === 'CHITCHAT' ? 'CHIT_CHAT' : 'KNOWLEDGE_SEARCH';
+  return intent === 'CHITCHAT' || intent === 'APP_HELP' ? 'CHIT_CHAT' : 'KNOWLEDGE_SEARCH';
 }
 
 /**

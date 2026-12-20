@@ -10,6 +10,77 @@ export interface Env {
   ghostbrain_relay_db?: any;
 }
 
+const ALLOWED_PAIR_ORIGINS = new Set([
+  'https://ghostbrain.kamalmoayed.workers.dev',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173'
+]);
+
+function buildPairCorsHeaders(request: Request): Record<string, string> {
+  const origin = request.headers.get('Origin') || '';
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Cache-Control': 'no-store',
+    Vary: 'Origin'
+  };
+  if (ALLOWED_PAIR_ORIGINS.has(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+  }
+  return headers;
+}
+
+function jsonWithCors(request: Request, body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      ...buildPairCorsHeaders(request)
+    }
+  });
+}
+
+const MAX_PAIR_BODY_BYTES = 1024;
+const PAIR_RATE_LIMIT_MAX = 10;
+const PAIR_RATE_LIMIT_WINDOW_MS = 60_000;
+
+async function readBoundedText(request: Request, maxBytes: number): Promise<string | null> {
+  const clHeader = request.headers.get('Content-Length');
+  if (clHeader !== null) {
+    const cl = Number(clHeader);
+    if (!Number.isFinite(cl) || cl < 0 || cl > maxBytes) {
+      return null;
+    }
+  }
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
 /**
  * SQLite-backed Durable Object managing single-user Zero-Knowledge E2E relay room.
  * Utilizes the Cloudflare WebSocket Hibernation API for 0 GB-s duration cost while idle.
@@ -19,12 +90,16 @@ export class RelaySessionDO {
   env: Env;
   private connectedPeers: Map<any, { role: RelayRole; fingerprint: string }>;
   private pairingFailureCounts: Map<string, number>;
+  private pairingDirectoryFallback: Map<string, { sessionId: string; desktopFp: string; expiresAt: number }>;
+  private rateLimitFallback: Map<string, number[]>;
 
   constructor(ctx: any, env: Env) {
     this.ctx = ctx;
     this.env = env;
     this.connectedPeers = new Map();
     this.pairingFailureCounts = new Map();
+    this.pairingDirectoryFallback = new Map();
+    this.rateLimitFallback = new Map();
 
     // $0-cost hibernation keepalive: Cloudflare edge answers literal 'PING' with 'PONG' without waking the DO
     const PairCtor = (globalThis as any).WebSocketRequestResponsePair;
@@ -49,6 +124,22 @@ export class RelaySessionDO {
   }
 
   async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+
+    // Zero-knowledge pairing directory endpoints (only codeHash is ever sent, never plaintext code)
+    if (url.pathname === '/pair/register' || url.pathname === '/pair/resolve') {
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: buildPairCorsHeaders(request) });
+      }
+      if (url.pathname === '/pair/register' && request.method === 'POST') {
+        return this.handlePairRegister(request);
+      }
+      if (url.pathname === '/pair/resolve' && request.method === 'GET') {
+        return this.handlePairResolve(request, url);
+      }
+      return jsonWithCors(request, { ok: false, error: 'Method not allowed' }, 405);
+    }
+
     const upgradeHeader = request.headers.get('Upgrade');
     if (!upgradeHeader || upgradeHeader.toLowerCase() !== 'websocket') {
       return new Response(
@@ -59,8 +150,6 @@ export class RelaySessionDO {
         { status: 426, headers: { 'Content-Type': 'application/json' } }
       );
     }
-
-    const url = new URL(request.url);
     const rawRole = url.searchParams.get('role') || 'mobile';
     if (rawRole !== 'desktop' && rawRole !== 'mobile') {
       return new Response(JSON.stringify({ error: 'Invalid relay role parameter' }), {
@@ -337,6 +426,204 @@ export class RelaySessionDO {
     }
   }
 
+  private async scheduleAlarmAt(timestampMs: number): Promise<void> {
+    if (typeof this.ctx?.storage?.setAlarm !== 'function') return;
+    const current =
+      typeof this.ctx?.storage?.getAlarm === 'function'
+        ? await this.ctx.storage.getAlarm()
+        : null;
+    if (!current || timestampMs < current) {
+      await this.ctx.storage.setAlarm(timestampMs);
+    }
+  }
+
+  async alarm(): Promise<void> {
+    const now = Date.now();
+    let earliestFuture: number | null = null;
+
+    if (typeof this.ctx?.storage?.list === 'function' && typeof this.ctx?.storage?.delete === 'function') {
+      const pairEntries = (await this.ctx.storage.list({ prefix: 'pair:' })) as Map<string, any>;
+      for (const [key, entry] of pairEntries.entries()) {
+        if (!entry || typeof entry.expiresAt !== 'number' || now >= entry.expiresAt) {
+          await this.ctx.storage.delete(key);
+        } else if (earliestFuture === null || entry.expiresAt < earliestFuture) {
+          earliestFuture = entry.expiresAt;
+        }
+      }
+
+      const rlEntries = (await this.ctx.storage.list({ prefix: 'rl:' })) as Map<string, any>;
+      for (const [key, timestamps] of rlEntries.entries()) {
+        const recent = Array.isArray(timestamps)
+          ? timestamps.filter((t) => typeof t === 'number' && now - t < PAIR_RATE_LIMIT_WINDOW_MS)
+          : [];
+        if (recent.length === 0) {
+          await this.ctx.storage.delete(key);
+        } else {
+          if (typeof this.ctx?.storage?.put === 'function' && recent.length !== timestamps.length) {
+            await this.ctx.storage.put(key, recent);
+          }
+          const expiresAt = recent[0] + PAIR_RATE_LIMIT_WINDOW_MS;
+          if (earliestFuture === null || expiresAt < earliestFuture) {
+            earliestFuture = expiresAt;
+          }
+        }
+      }
+    }
+
+    for (const [key, entry] of this.pairingDirectoryFallback.entries()) {
+      if (now >= entry.expiresAt) {
+        this.pairingDirectoryFallback.delete(key);
+      } else if (earliestFuture === null || entry.expiresAt < earliestFuture) {
+        earliestFuture = entry.expiresAt;
+      }
+    }
+    for (const [key, timestamps] of this.rateLimitFallback.entries()) {
+      const recent = timestamps.filter((t) => now - t < PAIR_RATE_LIMIT_WINDOW_MS);
+      if (recent.length === 0) {
+        this.rateLimitFallback.delete(key);
+      } else {
+        this.rateLimitFallback.set(key, recent);
+      }
+    }
+
+    if (earliestFuture !== null) {
+      await this.scheduleAlarmAt(Math.max(now + 1000, earliestFuture + 1000));
+    }
+  }
+
+  private async checkPairRateLimit(request: Request, bucket: 'register' | 'resolve'): Promise<Response | null> {
+    const ip = request.headers.get('CF-Connecting-IP')?.trim() || 'unknown';
+    const key = `rl:${bucket}:${ip}`;
+    const now = Date.now();
+    const stored =
+      typeof this.ctx?.storage?.get === 'function'
+        ? await this.ctx.storage.get(key)
+        : this.rateLimitFallback.get(key);
+    const recent = (Array.isArray(stored) ? stored : []).filter(
+      (t): t is number => typeof t === 'number' && now - t < PAIR_RATE_LIMIT_WINDOW_MS
+    );
+
+    if (recent.length >= PAIR_RATE_LIMIT_MAX) {
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil((recent[0] + PAIR_RATE_LIMIT_WINDOW_MS - now) / 1000)
+      );
+      return new Response(
+        JSON.stringify({ ok: false, error: 'Too many pairing requests. Please try again shortly.' }),
+        {
+          status: 429,
+          headers: {
+            'Content-Type': 'application/json',
+            'Retry-After': String(retryAfterSec),
+            ...buildPairCorsHeaders(request)
+          }
+        }
+      );
+    }
+
+    recent.push(now);
+    if (typeof this.ctx?.storage?.put === 'function') {
+      await this.ctx.storage.put(key, recent);
+    } else {
+      this.rateLimitFallback.set(key, recent);
+    }
+    await this.scheduleAlarmAt(now + PAIR_RATE_LIMIT_WINDOW_MS + 1000);
+    return null;
+  }
+
+  private async handlePairRegister(request: Request): Promise<Response> {
+    const limited = await this.checkPairRateLimit(request, 'register');
+    if (limited) return limited;
+
+    const rawBody = await readBoundedText(request, MAX_PAIR_BODY_BYTES);
+    if (rawBody === null) {
+      return jsonWithCors(
+        request,
+        { ok: false, error: `Payload too large (max ${MAX_PAIR_BODY_BYTES} bytes)` },
+        413
+      );
+    }
+
+    let body: any;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return jsonWithCors(request, { ok: false, error: 'Invalid JSON body' }, 400);
+    }
+    const rawHash = typeof body?.codeHash === 'string' ? body.codeHash.trim().toLowerCase() : '';
+    const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : '';
+    const desktopFp = typeof body?.desktopFp === 'string' ? body.desktopFp.trim() : '';
+    const rawExpiresAt = Number(body?.expiresAt);
+
+    if (!/^[0-9a-f]{64}$/.test(rawHash)) {
+      return jsonWithCors(request, { ok: false, error: 'Invalid codeHash (expected 64-char hex)' }, 400);
+    }
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(sessionId) || sessionId === 'default-vault-session') {
+      return jsonWithCors(request, { ok: false, error: 'Invalid sessionId' }, 400);
+    }
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(desktopFp)) {
+      return jsonWithCors(request, { ok: false, error: 'Invalid desktopFp' }, 400);
+    }
+    const now = Date.now();
+    if (!Number.isFinite(rawExpiresAt) || rawExpiresAt <= now) {
+      return jsonWithCors(request, { ok: false, error: 'Invalid or expired expiresAt timestamp' }, 400);
+    }
+
+    const key = `pair:${rawHash}`;
+    const existing =
+      typeof this.ctx?.storage?.get === 'function'
+        ? await this.ctx.storage.get(key)
+        : this.pairingDirectoryFallback.get(key);
+    if (existing && typeof existing.expiresAt === 'number' && now < existing.expiresAt) {
+      return jsonWithCors(request, { ok: false, error: 'Pairing code is already active' }, 409);
+    }
+
+    const expiresAt = Math.min(Math.round(rawExpiresAt), now + 10 * 60 * 1000);
+    const record = { sessionId, desktopFp, expiresAt };
+
+    if (typeof this.ctx?.storage?.put === 'function') {
+      await this.ctx.storage.put(key, record);
+    } else {
+      this.pairingDirectoryFallback.set(key, record);
+    }
+    await this.scheduleAlarmAt(expiresAt + 1000);
+
+    return jsonWithCors(request, { ok: true, expiresAt }, 200);
+  }
+
+  private async handlePairResolve(request: Request, url: URL): Promise<Response> {
+    const limited = await this.checkPairRateLimit(request, 'resolve');
+    if (limited) return limited;
+
+    const rawHash = (url.searchParams.get('codeHash') || '').trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(rawHash)) {
+      return jsonWithCors(request, { ok: false, error: 'Invalid codeHash (expected 64-char hex)' }, 400);
+    }
+
+    const key = `pair:${rawHash}`;
+    const entry =
+      typeof this.ctx?.storage?.get === 'function'
+        ? await this.ctx.storage.get(key)
+        : this.pairingDirectoryFallback.get(key);
+
+    if (!entry || typeof entry.expiresAt !== 'number' || Date.now() >= entry.expiresAt) {
+      if (entry) {
+        if (typeof this.ctx?.storage?.delete === 'function') {
+          await this.ctx.storage.delete(key);
+        } else {
+          this.pairingDirectoryFallback.delete(key);
+        }
+      }
+      return jsonWithCors(request, { ok: false, error: 'Pairing code expired or not found' }, 404);
+    }
+
+    return jsonWithCors(
+      request,
+      { ok: true, sessionId: entry.sessionId, desktopFp: entry.desktopFp },
+      200
+    );
+  }
+
   private async clearPairingFailures(fingerprint: string): Promise<void> {
     this.pairingFailureCounts.delete(fingerprint);
     if (typeof this.ctx?.storage?.delete === 'function') {
@@ -420,8 +707,23 @@ export default {
       );
     }
 
-    // 2. WebSocket Relay Route: /session/:sessionId
-    const sessionMatch = url.pathname.match(/^\/session\/([a-zA-Z0-9_-]+)/);
+    // 2. Zero-Knowledge Pairing Directory Routes (manual code -> sessionId lookup by SHA-256 hash)
+    if (url.pathname === '/pair/register' || url.pathname === '/pair/resolve') {
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: buildPairCorsHeaders(request) });
+      }
+      const doId = env.RELAY_SESSION.idFromName('__pairing_directory__');
+      const doStub = env.RELAY_SESSION.get(doId);
+      const response = await doStub.fetch(request);
+      const headers = new Headers(response.headers);
+      for (const [k, v] of Object.entries(buildPairCorsHeaders(request))) {
+        headers.set(k, v);
+      }
+      return new Response(response.body, { status: response.status, headers });
+    }
+
+    // 3. WebSocket Relay Route: /session/:sessionId (strictly anchored)
+    const sessionMatch = url.pathname.match(/^\/session\/([a-zA-Z0-9_-]+)$/);
     if (sessionMatch) {
       const sessionId = sessionMatch[1];
       const doId = env.RELAY_SESSION.idFromName(sessionId);

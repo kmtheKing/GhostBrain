@@ -36,6 +36,7 @@ import {
 import { logger } from './logger.js';
 import { AppOperationalError, isIpcResult, toUserSafeError, type IpcResult } from './errors.js';
 import { profileHardware, type IntelligenceTier } from './workers/hardware-profiler.js';
+import { recordActivity, listActivity, clearActivity, type ActivityInput } from './activity-log.js';
 
 export function wrapSafeIpcHandler<TArgs extends unknown[], TResult>(
   channel: string,
@@ -83,6 +84,33 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   const relay = RelayClient.getInstance();
   relay.setDatabase(db);
 
+  function logAndEmitActivity(input: ActivityInput): void {
+    try {
+      const entry = recordActivity(input);
+      if (!mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('activity:recorded', entry);
+      }
+    } catch {
+      // Never interrupt primary IPC flows
+    }
+  }
+
+  handleSafeIpc('activity:list', 'system', (_event, options?: { category?: any; limit?: number }) => {
+    return listActivity(options);
+  });
+
+  handleSafeIpc('activity:record', 'system', (_event, input: ActivityInput) => {
+    const entry = recordActivity(input);
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('activity:recorded', entry);
+    }
+    return entry;
+  });
+
+  handleSafeIpc('activity:clear', 'system', () => {
+    return clearActivity();
+  });
+
   function broadcastDevices(): void {
     try {
       if (mainWindow.isDestroyed()) return;
@@ -116,18 +144,31 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     broadcastDevices();
   });
 
-  relay.on('device_paired', () => {
+  relay.on('device_paired', (device: any) => {
     broadcastDevices();
+    logAndEmitActivity({
+      category: 'system',
+      title: 'Device paired & approved',
+      detail: device?.name ? `${device.name} connected via encrypted remote link` : 'A paired device joined your workspace'
+    });
   });
 
   relay.on('session_established', () => {
     broadcastDevices();
   });
 
-  relay.on('message_received', (msg) => {
+  relay.on('message_received', (msg: any) => {
     try {
       if (!mainWindow.isDestroyed()) {
         mainWindow.webContents.send('chat:remote-message', msg);
+      }
+      if (msg?.role === 'user' && typeof msg?.content === 'string' && msg.content.trim()) {
+        logAndEmitActivity({
+          category: 'search',
+          title: 'Asked from Paired Phone',
+          detail: msg.content.trim().slice(0, 140),
+          messageId: typeof msg.id === 'string' ? msg.id : undefined
+        });
       }
     } catch {}
   });
@@ -151,10 +192,20 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   }
 
-  watcherManager.onEvent(() => {
+  watcherManager.onEvent((evt: any) => {
     broadcastIndexStatus();
     if (!mainWindow.isDestroyed()) {
       mainWindow.webContents.send('folders:updated');
+    }
+    if (evt && typeof evt === 'object' && evt.path && (evt.type === 'indexed' || evt.type === 'add' || evt.type === 'change')) {
+      const base = path.basename(String(evt.path));
+      const isQuickNote = /^Quick-Note-/i.test(base);
+      logAndEmitActivity({
+        category: isQuickNote ? 'modified' : 'indexed',
+        title: isQuickNote ? `Phone note saved: ${base}` : `Indexed ${base}`,
+        detail: isQuickNote ? 'Added to your watched knowledge folder from a paired device' : String(evt.path),
+        targetPath: String(evt.path)
+      });
     }
   });
 
@@ -313,6 +364,13 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
       broadcastIndexStatus();
 
+      logAndEmitActivity({
+        category: 'indexed',
+        title: `Added folder: ${folderLabel}`,
+        detail: `Indexed ${result.filesIndexed} file${result.filesIndexed === 1 ? '' : 's'} (${result.filesSkipped} unchanged)`,
+        targetPath: targetPath
+      });
+
       const chunkRow = db.prepare(`
         SELECT COALESCE(
           NULLIF((
@@ -359,6 +417,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       db.prepare('DELETE FROM watched_folders WHERE id = ?').run(folderId);
     })();
     broadcastIndexStatus();
+    logAndEmitActivity({
+      category: 'system',
+      title: `Removed folder: ${path.basename(folder.abs_path) || folder.abs_path}`,
+      detail: 'Stopped watching folder (original files were preserved)'
+    });
     if (!mainWindow.isDestroyed()) mainWindow.webContents.send('folders:updated');
     return true;
   });
@@ -377,6 +440,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         mainWindow.webContents.send('folders:updated');
       }
       broadcastIndexStatus();
+      logAndEmitActivity({
+        category: 'indexed',
+        title: `Re-indexed ${path.basename(normPath) || normPath}`,
+        detail: `Scanned folder and refreshed local search index`,
+        targetPath: normPath
+      });
       return { success: true, ...result };
     } catch (err: any) {
       console.error('[IPC] Failed to reindex folder:', err);
@@ -406,6 +475,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   handleSafeIpc('index:pause', 'files', (_event, pause: boolean): boolean => {
     watcherManager.setPaused(pause);
     broadcastIndexStatus();
+    logAndEmitActivity({
+      category: 'system',
+      title: pause ? 'Paused folder monitoring' : 'Resumed folder monitoring',
+      detail: pause ? 'Automatic indexing paused until resumed' : 'Watching folders for new and updated documents'
+    });
     return true;
   });
 
@@ -414,7 +488,15 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   // Search and Chat (Delegated to Off-Main-Thread Worker)
   handleSafeIpc('search:query', 'search', async (_event, payload: SearchQueryPayload): Promise<SearchHit[]> => {
     try {
-      return await WorkerManager.getInstance().search(payload);
+      const hits = await WorkerManager.getInstance().search(payload);
+      if (payload?.query?.trim()) {
+        logAndEmitActivity({
+          category: 'search',
+          title: 'Local search run',
+          detail: `“${payload.query.trim().slice(0, 100)}” · ${hits.length} match${hits.length === 1 ? '' : 'es'}`
+        });
+      }
+      return hits;
     } catch (err) {
       console.error('[IPC] Search query failed:', err);
       throw err;
@@ -423,12 +505,23 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
   handleSafeIpc('rag:search', 'search', async (_event, payload: { query: string; limit?: number; activeFilePath?: string | null; scope?: 'active_file' | 'all_folders' }): Promise<SearchHit[]> => {
     try {
-      return await WorkerManager.getInstance().search({
+      const hits = await WorkerManager.getInstance().search({
         query: payload.query,
         limit: payload.limit || 4,
         ...(payload.activeFilePath ? { activeFilePath: payload.activeFilePath } : {}),
         ...(payload.scope ? { scope: payload.scope } : {})
       } as any);
+      if (payload?.query?.trim()) {
+        logAndEmitActivity({
+          category: 'search',
+          title: payload.scope === 'active_file' && payload.activeFilePath
+            ? `Searched ${path.basename(payload.activeFilePath)}`
+            : 'Searched knowledge folders',
+          detail: `“${payload.query.trim().slice(0, 100)}” · ${hits.length} match${hits.length === 1 ? '' : 'es'}`,
+          targetPath: payload.activeFilePath || undefined
+        });
+      }
+      return hits;
     } catch (err) {
       console.error('[IPC] rag:search failed:', err);
       throw err;
@@ -437,6 +530,10 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
   handleSafeIpc('chat:ask', 'chat', async (_event, payload: ChatAskPayload & { activeFilePath?: string | null; scope?: 'active_file' | 'all_folders' }): Promise<ChatAskResponse> => {
     try {
+      const queryText = String(payload?.query || '').trim();
+      const scopeNote = payload?.scope === 'active_file' && payload?.activeFilePath
+        ? `Scoped to ${path.basename(payload.activeFilePath)}`
+        : 'All watched folders';
       return await WorkerManager.getInstance().streamChat(
         payload,
         (tokenPayload) => {
@@ -447,6 +544,15 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         (donePayload) => {
           if (!mainWindow.isDestroyed()) {
             mainWindow.webContents.send('chat:done', donePayload);
+          }
+          if (queryText) {
+            const count = Array.isArray((donePayload as any)?.citations) ? (donePayload as any).citations.length : 0;
+            logAndEmitActivity({
+              category: 'search',
+              title: 'Asked GhostBrain',
+              detail: `“${queryText.slice(0, 110)}” · ${scopeNote} · ${count} cited source${count === 1 ? '' : 's'}`,
+              targetPath: payload?.activeFilePath || undefined
+            });
           }
         },
         (thoughtStep) => {
@@ -509,6 +615,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         mainWindow.webContents.send('folders:updated');
       }
       broadcastIndexStatus();
+      logAndEmitActivity({
+        category: 'indexed',
+        title: `Indexed folder: ${folderLabel}`,
+        detail: `${result.filesIndexed} file${result.filesIndexed === 1 ? '' : 's'} indexed (${result.filesSkipped} unchanged)`,
+        targetPath: targetPath
+      });
       return result;
     } catch (err: any) {
       console.error('[IPC] rag:index-folder failed:', err);
@@ -531,7 +643,18 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
   handleSafeIpc('rag:write-file', 'files', async (_event, targetPath: string, content: string): Promise<any> => {
     try {
-      return await WorkerManager.getInstance().writeFile(targetPath, content);
+      const writeRes = await WorkerManager.getInstance().writeFile(targetPath, content);
+      const base = path.basename(targetPath);
+      const backupName = writeRes?.backupPath ? path.basename(String(writeRes.backupPath)) : '.bak';
+      logAndEmitActivity({
+        category: 'modified',
+        title: `Saved edits to ${base}`,
+        detail: writeRes?.isCompanion
+          ? 'Saved companion summary beside original file'
+          : `Updated file with automatic backup (${backupName})`,
+        targetPath: writeRes?.path || targetPath
+      });
+      return writeRes;
     } catch (err: any) {
       console.error('[IPC] rag:write-file error:', err);
       throw err;
@@ -545,6 +668,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
   handleSafeIpc('power:set', 'system', (_event, mode: PowerMode): boolean => {
     setPowerMode(mode);
+    logAndEmitActivity({
+      category: 'system',
+      title: `Power mode set to ${mode}`,
+      detail: 'Adjusted background indexing and AI resource preference'
+    });
     return true;
   });
 
@@ -561,6 +689,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     if (!mainWindow.isDestroyed()) {
       mainWindow.webContents.send('license:updated', res.status);
     }
+    logAndEmitActivity({
+      category: 'system',
+      title: 'License key activated',
+      detail: `Active plan verified offline: ${String((res.status as any)?.effectiveTier || res.status?.tier || 'Active')}`
+    });
     return true;
   });
 
@@ -637,6 +770,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       INSERT INTO pairing_sessions (user_code, device_code_hash, fingerprint, expires_at, created_at)
       VALUES (?, ?, ?, ?, ?)
     `).run(session.userCode, session.deviceCodeHash, identity.fingerprint, session.expiresAt, Date.now());
+    logAndEmitActivity({
+      category: 'system',
+      title: 'Created phone pairing code',
+      detail: 'Temporary 5-minute invitation ready for Device Approval'
+    });
     const companionBase = `${(process.env.COMPANION_URL || 'https://ghostbrain.kamalmoayed.workers.dev/remote').replace(/\/+$/, '')}/`;
     const qrParams = new URLSearchParams({ code: session.userCode, session: relay.getSessionId(), fp: identity.fingerprint });
     const qrPayload = `${companionBase}#${qrParams.toString()}`;
@@ -739,11 +877,17 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   handleSafeIpc('devices:revoke', 'relay', (_event, deviceId: string): boolean => {
-    const device = db.prepare('SELECT fingerprint FROM paired_devices WHERE id = ?').get(deviceId) as { fingerprint: string } | undefined;
+    const device = db.prepare('SELECT name, fingerprint FROM paired_devices WHERE id = ?').get(deviceId) as { name?: string; fingerprint: string } | undefined;
     if (!device) return false;
     db.prepare("UPDATE paired_devices SET status = 'revoked' WHERE id = ?").run(deviceId);
     relay.revokePairedDevice(device.fingerprint);
     broadcastDevices();
+    logAndEmitActivity({
+      category: 'system',
+      title: 'Revoked paired device',
+      detail: device.name ? `Removed Device Approval for ${device.name}` : 'Removed Device Approval immediately',
+      status: 'warning'
+    });
     return true;
   });
 
@@ -817,6 +961,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         return { success: false, error: loadRes.reason || `Failed to activate ${modelName}` };
       }
       db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('custom_model_path', ?, ?)").run(JSON.stringify(targetPath), Date.now());
+      logAndEmitActivity({
+        category: 'model',
+        title: `Activated AI model`,
+        detail: `${path.basename(targetPath)} loaded into memory for offline answers`
+      });
       return { success: true };
     } catch (err: any) {
       console.error('[IPC] llm:activateModel error:', err);
@@ -844,6 +993,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     const loadRes = await WorkerManager.getInstance().hotLoadModel(modelPath);
     if (!loadRes.success) throw new Error(loadRes.reason || `Local model failed to load: ${modelPath}`);
     db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('custom_model_path', ?, ?)").run(JSON.stringify(modelPath), Date.now());
+    logAndEmitActivity({
+      category: 'model',
+      title: 'Loaded local model file',
+      detail: path.basename(modelPath)
+    });
     return modelPath;
   });
 
@@ -920,6 +1074,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     } catch (err) {
       logger.warn('hardware:set-force-cpu-restart', err);
     }
+    logAndEmitActivity({
+      category: 'model',
+      title: flag ? 'CPU-only mode enabled' : 'Hardware acceleration restored',
+      detail: flag ? 'Recommended AI tier recalculated for CPU-only operation' : 'GPU availability re-evaluated'
+    });
     return await computeFullHardwareProfile(flag);
   });
 
@@ -927,6 +1086,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     const normalized: IntelligenceTier =
       tier === 'MAX' ? 'MAX' : tier === 'HIGH' ? 'HIGH' : 'MID';
     writeSetting('selected_intelligence_tier', normalized);
+    logAndEmitActivity({
+      category: 'model',
+      title: `Selected AI tier: ${normalized === 'MAX' ? 'Max' : normalized === 'HIGH' ? 'High' : 'Mid'}`,
+      detail: 'Updated preferred local AI tier'
+    });
     return await computeFullHardwareProfile();
   });
 
@@ -1031,6 +1195,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     const entry = MODEL_CATALOG[modelName];
     if (!entry) throw new AppOperationalError('UNKNOWN_ERROR', `Unknown model: ${modelName}`);
     const totalBytes = entry.sizeBytes;
+    logAndEmitActivity({
+      category: 'model',
+      title: `Started model download`,
+      detail: modelName,
+      status: 'info'
+    });
 
     if (!mainWindow.isDestroyed()) {
       mainWindow.webContents.send('llm:download-progress', {
@@ -1059,6 +1229,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     );
 
     if (res.canceled) {
+      logAndEmitActivity({
+        category: 'model',
+        title: 'Paused model download',
+        detail: `${modelName} progress saved locally`,
+        status: 'info'
+      });
       return { success: false, canceled: true, modelName };
     }
 
@@ -1090,6 +1266,12 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         profile.modelConfig.model = modelName;
       }
 
+      logAndEmitActivity({
+        category: 'model',
+        title: `Completed model download`,
+        detail: loadRes.success ? `${modelName} downloaded and active` : `${modelName} downloaded and saved locally`
+      });
+
       return {
         success: true,
         modelName,
@@ -1105,13 +1287,30 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   handleSafeIpc('llm:cancel-install', 'download model', async (_event, modelName: string) => {
-    return cancelDownload(modelName);
+    const canceled = cancelDownload(modelName);
+    if (canceled) {
+      logAndEmitActivity({
+        category: 'model',
+        title: 'Paused model download',
+        detail: modelName,
+        status: 'info'
+      });
+    }
+    return canceled;
   });
 
   handleSafeIpc('llm:unload-model', 'model', async () => {
     try {
       console.log('[IPC] Hot-unloading loaded model weights...');
       const ok = await WorkerManager.getInstance().unloadModel(false);
+      if (ok) {
+        logAndEmitActivity({
+          category: 'model',
+          title: 'Unloaded local AI model',
+          detail: 'Memory freed; instant local file search remains ready',
+          status: 'info'
+        });
+      }
       return ok;
     } catch (err: any) {
       console.error('[IPC] llm:unload-model failed:', err);
@@ -1153,6 +1352,13 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
           profile.modelConfig.model = null;
         }
       }
+
+      logAndEmitActivity({
+        category: 'model',
+        title: 'Removed downloaded model',
+        detail: modelName,
+        status: 'info'
+      });
 
       return res;
     } catch (err: any) {
@@ -1197,6 +1403,13 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
         purgeTableIfExists(table);
       }
       db.prepare("DELETE FROM schema_meta WHERE key = 'quickstart_seeded'").run();
+      clearActivity();
+      logAndEmitActivity({
+        category: 'system',
+        title: 'Application data reset',
+        detail: 'Returned workspace to clean first-run state (original files preserved)',
+        status: 'warning'
+      });
       try {
         broadcastIndexStatus();
         if (!mainWindow.isDestroyed()) {

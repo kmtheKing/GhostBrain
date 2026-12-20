@@ -5,9 +5,17 @@
 .gb-sidebar[data-collapsed="true"] { width:64px;flex-basis:64px; }
 .gb-sidebar-heading { display:flex; align-items:center; justify-content:space-between; padding:16px 12px; min-height:72px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--gb-muted); }
 .gb-sidebar[data-collapsed="true"] .gb-sidebar-heading { padding:16px 12px; }
-.gb-sidebar nav { padding:0 12px; display:grid; gap:8px; overflow-y:auto; overflow-x:hidden; }
+.gb-sidebar nav { padding:0 12px; display:flex; flex-direction:column; gap:4px; overflow-y:auto; overflow-x:hidden; }
 .gb-sidebar nav>span { display:block; }
-.gb-nav-item { width:100%; min-height:44px; display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--gb-muted); text-align:left; font-size:14px; white-space:nowrap; }
+.gb-nav-group { display:grid; gap:6px; }
+.gb-nav-group.has-divider { margin-top:12px; padding-top:12px; border-top:1px solid var(--gb-separator, var(--gb-border)); }
+.gb-nav-group-header { padding:0 12px 2px; font-size:10.5px; font-weight:700; letter-spacing:0.1em; text-transform:uppercase; color:var(--gb-text-3, var(--gb-muted)); user-select:none; }
+.gb-nav-group-items { display:grid; gap:4px; }
+.gb-nav-group-items>span { display:block; }
+.gb-sidebar-brand-label { font-size:10.5px; font-weight:700; letter-spacing:0.1em; color:var(--gb-text-3, var(--gb-muted)); }
+.gb-nav-item { width:100%; min-height:40px; display:flex; align-items:center; gap:11px; padding:8px 12px; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--gb-muted); text-align:left; font-size:13.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:background 140ms ease, color 140ms ease, border-color 140ms ease; }
+.gb-nav-item span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gb-nav-item svg { flex-shrink:0; }
 .gb-nav-item:hover { background:var(--gb-raised); color:var(--gb-text); }
 .gb-nav-item[aria-current="page"] { background:var(--gb-raised); border-color:var(--gb-action);color:var(--gb-action); }
 .gb-sidebar[data-collapsed="true"] nav { padding:0 8px; } .gb-sidebar[data-collapsed="true"] .gb-nav-item { padding:12px;justify-content:center; }

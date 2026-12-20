@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import type { GhostBrainApi } from '@ghostbrain/shared-types';
+import type { GhostBrainApi, ActivityCategory, ActivityEvent } from '@ghostbrain/shared-types';
 import type { IpcResult } from './errors';
 
 export type IntelligenceTierId = 'MID' | 'HIGH' | 'MAX';
@@ -50,6 +50,10 @@ export interface ExtendedGhostBrainApi extends GhostBrainApi {
   setForceCpuOnly?: (enabled: boolean) => Promise<HardwareProfileView>;
   setSelectedTier?: (tier: IntelligenceTierId) => Promise<HardwareProfileView>;
   onRagProgress?: (callback: (progress: RagProgressEvent) => void) => () => void;
+  listActivity?: (options?: { category?: ActivityCategory | 'all'; limit?: number }) => Promise<ActivityEvent[]>;
+  recordActivity?: (event: Omit<ActivityEvent, 'id' | 'createdAt'> & { createdAt?: number }) => Promise<ActivityEvent>;
+  clearActivity?: () => Promise<boolean>;
+  onActivityRecorded?: (callback: (event: ActivityEvent) => void) => () => void;
 }
 
 declare global {

@@ -1,4 +1,4 @@
-export type RagIntent = 'CHITCHAT' | 'DOC_QA' | 'DOC_DRAFT';
+export type RagIntent = 'CHITCHAT' | 'APP_HELP' | 'DOC_QA' | 'DOC_DRAFT';
 export type LegacySemanticIntent = 'CHIT_CHAT' | 'KNOWLEDGE_SEARCH' | 'WORKSPACE_EDIT';
 
 export interface HistoryTurn {

@@ -7,8 +7,12 @@ import {
   ArrowUp,
   ArrowUpRight,
   Check,
+  Database,
   Download,
+  FileCode2,
+  FileSpreadsheet,
   FileText,
+  FileType,
   Folder,
   KeyRound,
   Menu,
@@ -24,6 +28,9 @@ import {
 } from 'lucide-react';
 import {
   CHECKOUT_URLS,
+  COMPARISON_ROWS,
+  DESKTOP_SHOWCASE_VIEWS,
+  DesktopShowcaseView,
   HARDWARE_PROFILES,
   PREVIEW_DOCUMENTS,
   PreviewPrompt,
@@ -33,6 +40,7 @@ import {
   R2_INSTALLER_VERSION,
   ROUTE_META,
   SiteRoute,
+  SUPPORTED_FORMATS,
 } from './siteData';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -395,7 +403,7 @@ export const SiteFooter: React.FC<{
           {link('/hardware', 'Hardware')}
           {link('/security', 'Security')}
           {link('/download', 'Download')}
-          {link('/quickstart', 'Quickstart')}
+          {link('/quickstart', 'Help & FAQ')}
           {link('/claim', 'Claim Key')}
           {link('/privacy', 'Privacy')}
           {link('/terms', 'Terms')}
@@ -442,6 +450,12 @@ export const HomePageContent: React.FC<{
   const sourceScrollRef = useRef<HTMLDivElement | null>(null);
   const citedNodeRef = useRef<HTMLElement | null>(null);
   const pingTimerRef = useRef<number | null>(null);
+
+  // Linear-Inspired Real Desktop App Showcase State
+  const [showcaseMode, setShowcaseMode] = useState<'screenshots' | 'live'>('screenshots');
+  const [activeViewId, setActiveViewId] = useState<DesktopShowcaseView['id']>('assistant');
+  const [activeCalloutIdx, setActiveCalloutIdx] = useState<number>(0);
+  const [missingShots, setMissingShots] = useState<Record<string, boolean>>({});
 
   // Workbench 3-Pane State
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
@@ -492,6 +506,13 @@ export const HomePageContent: React.FC<{
   const doc = PREVIEW_DOCUMENTS[docIdx] ?? PREVIEW_DOCUMENTS[0];
   const activePrompt = doc.prompts[promptIdx] ?? doc.prompts[0];
   const hw = HARDWARE_PROFILES[ramIdx] ?? HARDWARE_PROFILES[2];
+  const activeShot =
+    DESKTOP_SHOWCASE_VIEWS.find((v) => v.id === activeViewId) ??
+    DESKTOP_SHOWCASE_VIEWS[0];
+  const workspaceViews = DESKTOP_SHOWCASE_VIEWS.filter((v) => v.category === 'Workspace');
+  const systemViews = DESKTOP_SHOWCASE_VIEWS.filter((v) => v.category === 'System');
+  const activeCallout =
+    activeShot.callouts[activeCalloutIdx] ?? activeShot.callouts[0];
 
   const answerWords = activePrompt.answer.split(' ');
   const streamedText = isStreaming
@@ -829,7 +850,7 @@ export const HomePageContent: React.FC<{
           </div>
 
           <p className="ed-hero-meta hero-stagger">
-            Windows 10/11 · Free · 100% Offline · v{R2_INSTALLER_VERSION}
+            Windows 10/11 · Free · 100% Offline · v{R2_INSTALLER_VERSION} · {R2_INSTALLER_SIZE_MB}
           </p>
         </div>
 
@@ -843,24 +864,192 @@ export const HomePageContent: React.FC<{
               ?.scrollIntoView({ behavior: 'smooth' });
           }}
         >
-          <span>Enter the workbench</span>
+          <span>Explore the real app</span>
           <ArrowDown className="w-4 h-4" aria-hidden="true" />
         </a>
       </section>
 
       {/* =====================================================================
-       * BAND 2 — #F4F1EA WARM PAPER: 3-PANE LIVE DOCUMENT WORKBENCH
+       * BAND 2A — LINEAR-INSPIRED REAL DESKTOP APP SHOWCASE (#111412 HAIRLINE)
        * ===================================================================== */}
-      <section className="ed-band-paper" id="workbench">
-        <div className="ed-paper-grain" aria-hidden="true" />
+      <section className="lin-showcase-band" id="workbench">
+        <div className="lin-dot-bg" aria-hidden="true" />
         <div className="wrap ed-band-inner">
-          <div className="ed-masthead gsap-reveal">
-            <span className="ed-index">01 / Interactive Workbench</span>
-            <h2>Watch every answer trace back to paper.</h2>
+          <div className="lin-head gsap-reveal">
+            <span className="ed-index is-dark-center">01 / Real Desktop App</span>
+            <h2>Built for calm, local work.</h2>
             <p>
-              Pick any file in the local vault, ask a real office question, jump straight to the cited line, and test safe <code>.bak</code> revisions.
+              Real screens from GhostBrain Desktop v{R2_INSTALLER_VERSION} — organized into Workspace and System, or jump straight into the live interactive sample.
             </p>
           </div>
+
+          {/* 2-Category Tab Bar (Workspace | System | Try Live Sample) */}
+          <div className="lin-tabbar gsap-reveal" role="tablist" aria-label="GhostBrain Desktop views">
+            <div className="lin-tab-group">
+              <span className="lin-group-label">Workspace</span>
+              {workspaceViews.map((view) => {
+                const isSelected = showcaseMode === 'screenshots' && activeViewId === view.id;
+                return (
+                  <button
+                    key={view.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    className={`lin-tab ${isSelected ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setShowcaseMode('screenshots');
+                      setActiveViewId(view.id);
+                      setActiveCalloutIdx(0);
+                    }}
+                  >
+                    {view.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="lin-tab-divider" aria-hidden="true" />
+
+            <div className="lin-tab-group">
+              <span className="lin-group-label">System</span>
+              {systemViews.map((view) => {
+                const isSelected = showcaseMode === 'screenshots' && activeViewId === view.id;
+                return (
+                  <button
+                    key={view.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    className={`lin-tab ${isSelected ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setShowcaseMode('screenshots');
+                      setActiveViewId(view.id);
+                      setActiveCalloutIdx(0);
+                    }}
+                  >
+                    {view.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={showcaseMode === 'live'}
+              className={`lin-live-toggle ${showcaseMode === 'live' ? 'is-active' : ''}`}
+              onClick={() => setShowcaseMode('live')}
+            >
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Try Live Sample</span>
+            </button>
+          </div>
+
+          {showcaseMode === 'screenshots' ? (
+            <div className="lin-frame-wrap gsap-reveal" role="tabpanel">
+              <div className="lin-frame">
+                <div className="lin-frame-chrome">
+                  <div className="lin-chrome-dots" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                  <div className="lin-chrome-crumb">
+                    <span>{activeShot.category}</span>
+                    <span aria-hidden="true">/</span>
+                    <strong>{activeShot.label}</strong>
+                  </div>
+                  <div className="lin-chrome-status">
+                    <span className="lin-status-dot" aria-hidden="true" />
+                    <span>GhostBrain Desktop v{R2_INSTALLER_VERSION}</span>
+                  </div>
+                </div>
+
+                <div className="lin-stage" key={activeShot.id}>
+                  {missingShots[activeShot.id] ? (
+                    <div className="lin-capture-slot">
+                      <img
+                        src="/assets/logo.png"
+                        alt=""
+                        width={42}
+                        height={42}
+                        className="lin-slot-glyph"
+                      />
+                      <span className="lin-slot-badge">
+                        Real Electron Screenshot Slot · {activeShot.category} / {activeShot.label}
+                      </span>
+                      <h3>{activeShot.title}</h3>
+                      <p>
+                        Awaiting live capture at <code>public{activeShot.src}</code>. Drop the Electron screenshot there to render automatically — or interact with the live sample right now.
+                      </p>
+                      <button
+                        type="button"
+                        className="lin-slot-btn"
+                        onClick={() => setShowcaseMode('live')}
+                      >
+                        <Sparkles className="w-4 h-4" aria-hidden="true" />
+                        <span>Try Live Interactive Sample</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <img
+                      src={activeShot.src}
+                      alt={activeShot.alt}
+                      className="lin-shot-img"
+                      loading="eager"
+                      onError={() =>
+                        setMissingShots((prev) => ({
+                          ...prev,
+                          [activeShot.id]: true,
+                        }))
+                      }
+                    />
+                  )}
+                </div>
+
+                {/* Caption & Interactive Callout Pills Bar */}
+                <div className="lin-caption-bar">
+                  <div className="lin-caption-copy">
+                    <div className="lin-caption-kicker">
+                      {activeShot.category} · {activeShot.label}
+                    </div>
+                    <h3>{activeShot.title}</h3>
+                    <p>{activeCallout?.detail ?? activeShot.caption}</p>
+                  </div>
+
+                  <div className="lin-callouts" role="group" aria-label="View highlights">
+                    {activeShot.callouts.map((c, idx) => (
+                      <button
+                        key={c.label}
+                        type="button"
+                        aria-pressed={activeCalloutIdx === idx}
+                        className={`lin-callout-pill ${
+                          activeCalloutIdx === idx ? 'is-active' : ''
+                        }`}
+                        onClick={() => setActiveCalloutIdx(idx)}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="lin-live-panel" role="tabpanel">
+              <div className="lin-live-bar">
+                <span>
+                  <Sparkles className="w-3.5 h-3.5 inline mr-1.5" aria-hidden="true" />
+                  Interactive Sample — test local citation jumps, <code>.xlsx</code>/<code>.docx</code>/<code>.pdf</code> views, and safe <code>.bak</code> diffs
+                </span>
+                <button
+                  type="button"
+                  className="lin-back-btn"
+                  onClick={() => setShowcaseMode('screenshots')}
+                >
+                  Back to Desktop Screenshots
+                </button>
+              </div>
 
           {/* Mobile Horizontal File Pill Strip (< 768px) */}
           <div className="wb-mobile-files" role="tablist" aria-label="Choose a file">
@@ -1271,6 +1460,48 @@ export const HomePageContent: React.FC<{
               </div>
             </div>
           </div>
+          </div>
+          )}
+        </div>
+      </section>
+
+      {/* BAND 2B — #F4F1EA WARM PAPER: SUPPORTED DOCUMENT FORMATS */}
+      <section className="ed-band-paper fmt-band">
+        <div className="ed-paper-grain" aria-hidden="true" />
+        <div className="wrap ed-band-inner">
+          <div className="fmt-strip is-standalone gsap-reveal" aria-label="Supported document formats">
+            <div className="fmt-head">
+              <div>
+                <span className="ed-index">Supported Formats</span>
+                <h2 className="fmt-title">Drop in the files you already use.</h2>
+              </div>
+              <p>Zero cloud uploads · Safe .bak backups before editable saves</p>
+            </div>
+            <div className="fmt-grid">
+              {SUPPORTED_FORMATS.map((fmt) => {
+                const Icon =
+                  fmt.id === 'excel'
+                    ? FileSpreadsheet
+                    : fmt.id === 'pdf'
+                    ? FileType
+                    : fmt.id === 'markdown'
+                    ? FileCode2
+                    : fmt.id === 'data'
+                    ? Database
+                    : FileText;
+                return (
+                  <div key={fmt.id} className="fmt-item">
+                    <div className="fmt-item-top">
+                      <Icon className="w-4 h-4 fmt-ico" aria-hidden="true" />
+                      <strong>{fmt.title}</strong>
+                      <span className="fmt-ext">{fmt.extensions}</span>
+                    </div>
+                    <p>{fmt.capability}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1628,6 +1859,50 @@ export const HomePageContent: React.FC<{
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
+          </div>
+
+          {/* TIER VALUE COMPARISON TABLE */}
+          <div className="cmp-block gsap-reveal">
+            <div className="cmp-head">
+              <h3>Compare every tier side by side</h3>
+              <span>Scroll horizontally on smaller screens</span>
+            </div>
+            <div className="cmp-wrap" role="region" aria-label="Tier comparison table" tabIndex={0}>
+              <table className="cmp-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Capability</th>
+                    <th scope="col">
+                      Free Starter
+                      <small>$0 forever</small>
+                    </th>
+                    <th scope="col" className="is-col-featured">
+                      Personal Pro
+                      <small>$49 / yr</small>
+                    </th>
+                    <th scope="col">
+                      Cloud+
+                      <small>$4 / mo</small>
+                    </th>
+                    <th scope="col">
+                      Clinic Air-Gap
+                      <small>$199 / yr</small>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {COMPARISON_ROWS.map((row) => (
+                    <tr key={row.feature}>
+                      <th scope="row">{row.feature}</th>
+                      <td>{row.free}</td>
+                      <td className="is-col-featured">{row.personal}</td>
+                      <td>{row.cloudPlus}</td>
+                      <td>{row.clinic}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {checkoutNotice && (

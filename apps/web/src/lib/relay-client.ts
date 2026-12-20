@@ -41,6 +41,7 @@ function unhex(value: string, length?: number): Uint8Array {
 }
 const buffer = (value: Uint8Array): ArrayBuffer => value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer;
 async function digest(publicHex: string): Promise<string> { return hex(await crypto.subtle.digest('SHA-256', buffer(unhex(publicHex, 32)))); }
+async function sha256Hex(value: string): Promise<string> { return hex(await crypto.subtle.digest('SHA-256', buffer(text.encode(value)))); }
 
 // --- Standard PBKDF2 + HMAC-SHA256 Pairing Proof (aligned with Desktop RFC 8628 protocol) ---
 async function derivePairingKey(code: string, helloTranscript: string): Promise<CryptoKey> {
@@ -684,7 +685,42 @@ export class BrowserRelayClient {
   }
   async pair(codeOrLink: string, options?: { sessionId?: string; expectedFp?: string }): Promise<void> {
     const parsed = parsePairingInput(codeOrLink);
-    const targetSession = options?.sessionId || parsed.sessionId;
+    let targetSession = options?.sessionId || parsed.sessionId;
+    let targetFp = options?.expectedFp || parsed.expectedFp || null;
+
+    if (!targetSession) {
+      const normalizedCode = parsed.code.trim().toUpperCase();
+      const codeHash = await sha256Hex(normalizedCode);
+      const httpBase = this.relayUrl.replace(/^ws(s?):\/\//i, 'http$1://').replace(/\/+$/, '');
+      let res: Response;
+      try {
+        res = await fetch(`${httpBase}/pair/resolve?codeHash=${encodeURIComponent(codeHash)}`, {
+          method: 'GET',
+          cache: 'no-store'
+        });
+      } catch {
+        throw new Error('Could not reach the GhostBrain relay to look up that pairing code. Check your internet connection and retry.');
+      }
+      if (res.status === 404) {
+        const expiredErr = new Error('That pairing code has expired or was not found. Create a new invitation on your PC.') as Error & { code?: string };
+        expiredErr.code = 'REMOTE_PAIRING_EXPIRED';
+        throw expiredErr;
+      }
+      if (!res.ok) {
+        throw new Error('Could not resolve that pairing code right now. Please try again or scan the QR code.');
+      }
+      const data = await res.json() as { ok?: boolean; sessionId?: string; desktopFp?: string };
+      if (!data?.ok || typeof data.sessionId !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(data.sessionId)) {
+        const expiredErr = new Error('That pairing code has expired or was not found. Create a new invitation on your PC.') as Error & { code?: string };
+        expiredErr.code = 'REMOTE_PAIRING_EXPIRED';
+        throw expiredErr;
+      }
+      targetSession = data.sessionId;
+      if (!targetFp && typeof data.desktopFp === 'string' && /^[A-Z2-7]{20}$/.test(data.desktopFp)) {
+        targetFp = data.desktopFp;
+      }
+    }
+
     this.disconnect();
     if (targetSession && targetSession !== this.sessionId) {
       this.sessionId = targetSession;
@@ -695,7 +731,7 @@ export class BrowserRelayClient {
       this.inFlightNoteId = null;
     }
     this.pendingCode = parsed.code;
-    this.expectedDesktopFp = options?.expectedFp || parsed.expectedFp || null;
+    this.expectedDesktopFp = targetFp;
     this.update({ timeline: [], telemetry: null, revoked: false, queuedNotes: [...this.outbox] });
     return this.connect();
   }

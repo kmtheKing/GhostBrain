@@ -17,6 +17,7 @@ import {
 import {
   evaluateConfidenceGate,
   buildCompactSystemPrompt,
+  buildAppHelpResponse,
   createThinkTagStripper
 } from '../rag/prompt-contract.js';
 import {
@@ -1005,7 +1006,7 @@ export function classifySemanticIntent(rawQuery, history = []) {
  */
 export function shouldInjectWorkspaceContext(rawQuery, hits = []) {
   const intent = classifyRagIntent(rawQuery);
-  if (intent === 'CHITCHAT') {
+  if (intent === 'CHITCHAT' || intent === 'APP_HELP') {
     return false;
   }
   const gate = evaluateConfidenceGate(rawQuery, hits, { intent });
@@ -1017,7 +1018,7 @@ export function shouldInjectWorkspaceContext(rawQuery, hits = []) {
  */
 export function filterRelevantHits(rawQuery, hits = []) {
   const intent = classifyRagIntent(rawQuery);
-  if (intent === 'CHITCHAT') return [];
+  if (intent === 'CHITCHAT' || intent === 'APP_HELP') return [];
   const gate = evaluateConfidenceGate(rawQuery, hits, { intent });
   return gate.hits;
 }
@@ -1452,7 +1453,7 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     }
   }
 
-  // Step 5: Deterministic Pre-Retrieval Router (CHITCHAT | DOC_QA | DOC_DRAFT) + Follow-Up Query Rewriting
+  // Step 5: Deterministic Pre-Retrieval Router (CHITCHAT | APP_HELP | DOC_QA | DOC_DRAFT) + Follow-Up Query Rewriting
   const forcedContextMode = payload.contextMode || 'auto'; // 'auto' | 'workspace' | 'chat'
   const detectedRagIntent = classifyRagIntent(rawQuery, recentHistory);
   const ragIntent = forcedContextMode === 'chat'
@@ -1460,10 +1461,11 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     : forcedContextMode === 'workspace' && detectedRagIntent === 'CHITCHAT'
     ? 'DOC_QA'
     : detectedRagIntent;
-  const semanticIntent = ragIntent === 'CHITCHAT' ? 'CHIT_CHAT' : 'KNOWLEDGE_SEARCH';
+  const bypassRetrieval = ragIntent === 'CHITCHAT' || ragIntent === 'APP_HELP';
+  const semanticIntent = bypassRetrieval ? 'CHIT_CHAT' : 'KNOWLEDGE_SEARCH';
 
   const requestScope = payload.scope === 'active_file' ? 'active_file' : 'all_folders';
-  const rewritten = ragIntent === 'CHITCHAT'
+  const rewritten = bypassRetrieval
     ? { searchQuery: rawQuery, originalQuery: rawQuery, wasRewritten: false, inferredActiveFile: payload.activeFilePath || null }
     : rewriteFollowUpQuery(rawQuery, recentHistory, payload.activeFilePath || null);
   const effectiveActiveFile = payload.activeFilePath || (rewritten.wasRewritten ? rewritten.inferredActiveFile : null) || null;
@@ -1473,7 +1475,10 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
   let searchLatency = 0;
   let usedRawDbFallback = false;
 
-  if (ragIntent === 'CHITCHAT') {
+  if (ragIntent === 'APP_HELP') {
+    emitThought('📘 Product Guide: Answering from built-in GhostBrain A-to-Z knowledge...');
+    emitProgress('generating', { label: 'Explaining GhostBrain...' });
+  } else if (ragIntent === 'CHITCHAT') {
     emitThought('🧭 Semantic Router: Classified as CHIT_CHAT — bypassing sqlite-vec search to save memory.');
     emitThought('🧠 Formulating response as continuous personal assistant...');
   } else {
@@ -1536,12 +1541,12 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
   }
 
   // 3-State Confidence Gate (SUPPORTED | PARTIAL | ABSTAIN)
-  const gate = ragIntent === 'CHITCHAT'
+  const gate = bypassRetrieval
     ? { state: 'SUPPORTED', hits: [], specificTokens: [], matchedSpecificTokens: [] }
     : evaluateConfidenceGate(rawQuery, hits, { intent: ragIntent });
 
-  const confidenceState = ragIntent === 'CHITCHAT' ? 'SUPPORTED' : gate.state;
-  const effectiveHits = ragIntent === 'CHITCHAT'
+  const confidenceState = bypassRetrieval ? 'SUPPORTED' : gate.state;
+  const effectiveHits = bypassRetrieval
     ? []
     : usedRawDbFallback && gate.state !== 'ABSTAIN'
     ? hits.slice(0, 4).map((h, i) => ({ ...h, tag: `[S${i + 1}]` }))
@@ -1549,7 +1554,7 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     ? hits.slice(0, 4).map((h, i) => ({ ...h, tag: `[S${i + 1}]` }))
     : gate.hits.slice(0, 4);
 
-  if (ragIntent !== 'CHITCHAT') {
+  if (!bypassRetrieval) {
     emitProgress('reading_sources', {
       matchCount: effectiveHits.length,
       confidence: confidenceState,
@@ -1559,10 +1564,10 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     });
   }
 
-  if (ragIntent !== 'CHITCHAT' && effectiveHits.length > 0) {
+  if (!bypassRetrieval && effectiveHits.length > 0) {
     emitThought(`📄 Retrieved ${effectiveHits.length} relevant context chunks from vault (${searchLatency}ms, confidence: ${confidenceState})...`);
     emitThought('🧠 Synthesizing answer with source citations...');
-  } else if (ragIntent !== 'CHITCHAT') {
+  } else if (!bypassRetrieval) {
     emitThought('🧠 Formulating response as continuous personal assistant...');
   }
 
@@ -1607,7 +1612,7 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
     Boolean(payload.forceLocalLlm);
 
   // Deterministic Abstention Gate (prevents 2B/4B hallucinations on unanswerable trap questions)
-  if (ragIntent !== 'CHITCHAT' && confidenceState === 'ABSTAIN' && effectiveHits.length === 0 && (profileAllowsLocalLlm || dbOrStore !== null)) {
+  if (!bypassRetrieval && confidenceState === 'ABSTAIN' && effectiveHits.length === 0 && (profileAllowsLocalLlm || dbOrStore !== null)) {
     const abstainAllowed = profileAllowsLocalLlm && engineMode !== 'openrouter';
     if (abstainAllowed) {
       emitProgress('generating', { label: 'Finishing reply...' });
@@ -1703,11 +1708,11 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
       const generation = new AbortController();
       const timeoutMs = Number(payload.timeoutMs) > 0 ? Number(payload.timeoutMs) : 90000;
       const deadline = setTimeout(() => generation.abort(new Error(`Local inference exceeded ${Math.round(timeoutMs / 1000)}s`)), timeoutMs);
-      const temperature = ragIntent === 'DOC_QA' ? 0.15 : 0.35;
+      const temperature = ragIntent === 'DOC_QA' || ragIntent === 'APP_HELP' ? 0.15 : 0.35;
       try {
         await activeLlamaSession.prompt(promptInput, {
           signal: generation.signal,
-          maxTokens: ragIntent === 'CHITCHAT' ? 160 : Math.min(480, governor.maxCtxSize || 480),
+          maxTokens: ragIntent === 'CHITCHAT' ? 160 : ragIntent === 'APP_HELP' ? 380 : Math.min(480, governor.maxCtxSize || 480),
           temperature,
           topP: 0.9,
           repeatPenalty: { penalty: 1.08, lastTokens: 64 },
@@ -1809,6 +1814,33 @@ export async function processChatStream(dbOrStore, payload, onToken, onDone, pro
   }
 
   // Step 9: Offline without local model installed and no online fallback available
+  if (ragIntent === 'APP_HELP') {
+    emitThought('📘 Serving built-in GhostBrain A-to-Z product guide (Search-Only / offline mode)...');
+    const helpText = buildAppHelpResponse(rawQuery);
+    for (const word of helpText.split(/(\s+)/)) {
+      if (word) onToken({ streamId, delta: word });
+    }
+    const latencyMs = Date.now() - startTime;
+    onDone({
+      streamId,
+      citations: [],
+      latencyMs,
+      tier: currentProfile.tier,
+      confidence: 'SUPPORTED',
+      intent: 'APP_HELP',
+      rewrittenQuery: null
+    });
+    return {
+      streamId,
+      totalLatency: latencyMs,
+      systemPromptUsed: dynamicSystemPrompt,
+      intent: semanticIntent,
+      ragIntent: 'APP_HELP',
+      confidence: 'SUPPORTED',
+      rewrittenQuery: null
+    };
+  }
+
   emitThought('⚡ Offline / No local model: Generating RRF file citations and setup guide...');
   let responseText = '';
 

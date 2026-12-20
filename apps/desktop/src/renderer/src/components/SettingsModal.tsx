@@ -31,6 +31,7 @@ import type {LicenseStatus,PairedDeviceRecord,SystemTelemetry,WatchedFolder} fro
 import {Alert,Badge,Button,Input} from '../../../../../web/src/ui';
 import {Brand} from '../../../../../web/src/ui/Brand';
 import {ModelSetupPanel} from './ModelSetupPanel';
+import {PrivacyDashboard} from './PrivacyDashboard';
 import {UserErrorBanner} from './UserErrorBanner';
 import {toUserSafeError,type UserSafeError} from '../errors';
 import type {HardwareProfileView} from '../env';
@@ -42,7 +43,7 @@ interface SettingsModalProps {
   isOpen:boolean;onClose:()=>void;currentMode:NetworkMode;currentModel:string;
   onSave:(mode:NetworkMode,model:string)=>void;telemetry?:TelemetryState;initialTab?:SettingsSection;
   themePreference:ThemePreference;onThemeChange:(theme:ThemePreference)=>boolean;
-  onNavigate:(destination:'knowledge'|'devices')=>void;
+  onNavigate:(destination:'knowledge'|'devices'|'models'|'privacy'|'activity')=>void;
 }
 type DeviceHistoryItem = {
   id: string;
@@ -686,182 +687,7 @@ export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,in
           </div>
         </section>;
       })()}
-      {tab==='security'&&<section className="gb-privacy-section" data-purpose="privacy-security-tab">
-        <div className="gb-privacy-hero">
-          <div className="gb-privacy-hero-title">
-            <span className="gb-privacy-shield" aria-hidden="true"><ShieldCheck size={22}/></span>
-            <div>
-              <h2>Privacy &amp; Security</h2>
-              <p>Everything stays on your device. No cloud storage, no hidden tracking, and full offline readability.</p>
-            </div>
-          </div>
-          <Badge tone="success">
-            {relay&&liveConnectedPeers>0?'Private · Phone Linked':'Local-only · Private'}
-          </Badge>
-        </div>
-
-        {/* 1. Live Privacy & Local Data Summary */}
-        <div className="gb-settings-card">
-          <div className="gb-row">
-            <h3>Live Local Data Summary</h3>
-            <Badge tone="success">0 bytes uploaded to cloud</Badge>
-          </div>
-          <div className="gb-privacy-stats" data-purpose="privacy-live-stats">
-            <div className="gb-privacy-stat">
-              <span><FolderOpen size={13} aria-hidden="true"/> Watched folders</span>
-              <strong>{watchedFolders===null?'—':watchedFolders.length.toLocaleString()}</strong>
-              <small>Explicitly added by you</small>
-            </div>
-            <div className="gb-privacy-stat">
-              <span><Database size={13} aria-hidden="true"/> Indexed chunks</span>
-              <strong>{watchedFolders===null?'—':totalIndexedChunks.toLocaleString()}</strong>
-              <small>Searchable on this PC only</small>
-            </div>
-            <div className="gb-privacy-stat">
-              <span><Smartphone size={13} aria-hidden="true"/> Active paired devices</span>
-              <strong>{pairedDevices===null?'—':activePairedDevices.length.toLocaleString()}</strong>
-              <small>{liveConnectedPeers>0?`${liveConnectedPeers} linked right now`:'Remote access idle'}</small>
-            </div>
-            <div className="gb-privacy-stat is-accent">
-              <span><Lock size={13} aria-hidden="true"/> Cloud uploads</span>
-              <strong>0 bytes</strong>
-              <small>Documents &amp; chats stay local</small>
-            </div>
-          </div>
-          <div className="gb-privacy-path-bar">
-            <HardDrive size={15} aria-hidden="true"/>
-            <span>Local database location:</span>
-            <code>{localDataPath}</code>
-            <button type="button" className="gb-path-copy-btn" onClick={()=>void handleCopyPath('data',localDataPath)}>
-              {copiedPathKey==='data'?<><Check size={12} aria-hidden="true"/> Copied!</>:<><Copy size={12} aria-hidden="true"/> Copy</>}
-            </button>
-          </div>
-        </div>
-
-        {/* 2. What Your Data Is Actually Used For */}
-        <div className="gb-settings-card">
-          <h3>What your data is actually used for</h3>
-          <div className="gb-privacy-usage-grid">
-            <article className="gb-privacy-usage-item">
-              <span className="gb-privacy-item-icon" aria-hidden="true"><FileText size={16}/></span>
-              <div>
-                <h4>Local Documents</h4>
-                <p>Indexed strictly on your PC for instant search and cited answers. Your files are never uploaded to any cloud server and never used to train AI models.</p>
-              </div>
-            </article>
-            <article className="gb-privacy-usage-item">
-              <span className="gb-privacy-item-icon" aria-hidden="true"><MessageSquare size={16}/></span>
-              <div>
-                <h4>Chat History &amp; Memory</h4>
-                <p>Conversations are stored locally on your PC so your workspace works offline. Clear them anytime or wipe everything via Reset Application Data.</p>
-              </div>
-            </article>
-            <article className="gb-privacy-usage-item">
-              <span className="gb-privacy-item-icon" aria-hidden="true"><Save size={16}/></span>
-              <div>
-                <h4>Automatic .bak Backups</h4>
-                <p>Before saving edits in Document Studio, GhostBrain creates a local <code>.bak</code> copy beside your file to protect against accidental data loss.</p>
-              </div>
-            </article>
-            <article className="gb-privacy-usage-item">
-              <span className="gb-privacy-item-icon" aria-hidden="true"><EyeOff size={16}/></span>
-              <div>
-                <h4>Zero Telemetry</h4>
-                <p>No analytics SDKs, no behavioral usage tracking, no silent crash beacons, and no background tracking servers running on your computer.</p>
-              </div>
-            </article>
-          </div>
-        </div>
-
-        {/* 3 & 4. Offline Architecture + Optional Remote Mobile Access */}
-        <div className="gb-settings-grid">
-          <div className="gb-settings-card">
-            <div className="gb-row">
-              <h3><span className="gb-privacy-inline-heading"><WifiOff size={16} aria-hidden="true"/> How GhostBrain works without internet</span></h3>
-              <Badge tone="success">Airplane Mode ready</Badge>
-            </div>
-            <ul className="gb-privacy-checklist">
-              <li>
-                <CheckCircle2 size={14} aria-hidden="true"/>
-                <span><strong>Local indexing &amp; hybrid search:</strong> Keyword and meaning search run inside your local database right on this device.</span>
-              </li>
-              <li>
-                <CheckCircle2 size={14} aria-hidden="true"/>
-                <span><strong>On-device AI (Qwen3.5):</strong> Local answers are generated on your own CPU or GPU using downloaded <code>Qwen3.5</code> models — internet is only needed for initial downloads or updates.</span>
-              </li>
-              <li>
-                <CheckCircle2 size={14} aria-hidden="true"/>
-                <span><strong>Offline license verification:</strong> Paid license keys are verified locally on your computer with zero phone-home DRM, so your plan works even completely offline.</span>
-              </li>
-            </ul>
-          </div>
-
-          <div className="gb-settings-card">
-            <div className="gb-row">
-              <h3><span className="gb-privacy-inline-heading"><Smartphone size={16} aria-hidden="true"/> Optional remote mobile access (/remote)</span></h3>
-              <Badge tone={activePairedDevices.length>0?'success':undefined}>
-                {activePairedDevices.length>0?`${activePairedDevices.length} paired`:'Inactive by default'}
-              </Badge>
-            </div>
-            <ul className="gb-privacy-checklist">
-              <li>
-                <CheckCircle2 size={14} aria-hidden="true"/>
-                <span><strong>Inactive until you opt in:</strong> Remote access does nothing unless you explicitly scan a QR code or approve a pairing invitation.</span>
-              </li>
-              <li>
-                <CheckCircle2 size={14} aria-hidden="true"/>
-                <span><strong>Direct end-to-end encryption:</strong> Questions and answers are encrypted directly between your phone and this desktop.</span>
-              </li>
-              <li>
-                <CheckCircle2 size={14} aria-hidden="true"/>
-                <span><strong>Blind relay &amp; instant revoke:</strong> The relay only passes unreadable ciphertext and stores zero files or chats. Revoking a paired device cuts access immediately.</span>
-              </li>
-            </ul>
-            <div>
-              <Button variant="secondary" onClick={()=>onNavigate('devices')}>
-                Manage paired devices
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        {/* 5. Full In-App Privacy Policy (Readable 100% Offline) */}
-        <div className="gb-settings-card" data-purpose="offline-privacy-policy">
-          <div className="gb-row">
-            <h3>Privacy Policy (Offline Edition)</h3>
-            <Badge>Readable 100% offline</Badge>
-          </div>
-          <p className="gb-muted">Plain-English summary of how GhostBrain Desktop handles your data. Available anytime without an internet connection.</p>
-
-          <div className="gb-privacy-policy-list">
-            <details className="gb-privacy-accordion" open>
-              <summary>1. Data Ownership &amp; Local Processing</summary>
-              <p>You retain 100% ownership and control over your files, folder indexes, notes, and conversations. GhostBrain processes your documents exclusively on your own computer to build search indexes, generate answers with your selected local AI model, and let you edit files in Document Studio. GhostBrain only accesses folders that you explicitly add.</p>
-            </details>
-            <details className="gb-privacy-accordion">
-              <summary>2. Zero Cloud Storage</summary>
-              <p>GhostBrain does not operate a cloud document drive or central chat archive. Neither your source files, extracted text chunks, embeddings, nor conversation histories are stored on GhostBrain servers. When optional mobile remote pairing is used, the relay transiently forwards end-to-end encrypted ciphertext between your paired devices and retains zero message or document content.</p>
-            </details>
-            <details className="gb-privacy-accordion">
-              <summary>3. Billing Privacy</summary>
-              <p>If you choose to upgrade from Free Starter, checkout happens externally in your browser through our payment processor. GhostBrain Desktop never sees, collects, or stores your credit card number or billing address. After purchase, only your signed offline license key (<code>GB1…</code>) is verified locally inside the app without continuous online check-ins.</p>
-            </details>
-            <details className="gb-privacy-accordion">
-              <summary>4. Security Controls</summary>
-              <p>The desktop interface runs in a sandboxed renderer process isolated from raw filesystem APIs. Document reads and writes are restricted strictly to your authorized folders, blocking path traversal and unsafe links. Edits create automatic local <code>.bak</code> backups before saving. Optional mobile connections require explicit pairing approval and can be revoked instantly from Connected Devices.</p>
-            </details>
-            <details className="gb-privacy-accordion">
-              <summary>5. Right to Delete &amp; Reset App Data</summary>
-              <p>You can remove individual folders from My Knowledge, delete saved conversations from the Assistant, revoke paired devices, or purge all local application data at once (chat history, indexed chunks, and watched folder links) using <strong>Reset Application Data</strong> in Advanced settings. Resetting or removing indexes never deletes your original documents on disk.</p>
-              <div style={{marginTop:'0.65rem'}}>
-                <Button variant="secondary" onClick={()=>setTab('advanced')}>
-                  <Trash2 size={14} aria-hidden="true"/> Open Reset App Data
-                </Button>
-              </div>
-            </details>
-          </div>
-        </div>
-      </section>}
+      {tab==='security'&&<PrivacyDashboard active={isOpen&&tab==='security'} onManageDevices={()=>onNavigate('devices')} onOpenResetData={()=>setTab('advanced')}/>}
       {tab==='advanced'&&<section><h2>Advanced &amp; Diagnostics</h2><div className="gb-settings-card"><h3>Detected hardware</h3><p>CPU: {system?.cpuModel||'Unavailable'}</p><p>Logical cores: {system?.cpuCores??'Unavailable'}</p><p>Platform: {system?`${system.platform} · ${system.arch}`:'Unavailable'}</p><p>Recommended tier: <strong>{hardware?hardware.recommendedTier:'MID'}</strong></p></div><div className="gb-settings-card"><h3>Developer Benchmarking</h3><label style={{display:'flex',alignItems:'center',gap:'0.65rem',cursor:togglingCpu?'wait':'pointer'}}><input type="checkbox" checked={Boolean(hardware?.forceCpuOnly)} disabled={togglingCpu||!window.ghostbrain?.setForceCpuOnly} onChange={e=>void handleToggleForceCpu(e.target.checked)}/><span><strong>Force CPU-Only Mode</strong></span></label><p className="gb-muted" style={{marginTop:'0.4rem'}}>Simulates a CPU-only office laptop by disabling GPU acceleration and recalculating your recommended model tier. Saved locally across restarts.</p></div><div className="gb-settings-card"><h3>Entitlement &amp; Support</h3><p>Current plan tier: <strong>{activeTierLabel}</strong> ({license?.folderLimit?`${license.folderLimit} watched folder limit`:'Unlimited watched folders'}).</p><Button variant="secondary" onClick={()=>setTab('license')}>Open License &amp; Plan</Button></div><div className="gb-settings-card"><h3>Reset Application Data</h3><p>Purge all chat history, indexed document chunks, and connected folder paths to return GhostBrain to a clean first-run state. Your original files on disk and downloaded GGUF models are preserved.</p>{!confirmReset?<Button variant="secondary" onClick={()=>setConfirmReset(true)}>Reset App Data…</Button>:<div style={{display:'flex',gap:'0.75rem',flexWrap:'wrap',marginTop:'0.5rem'}}><Button disabled={resetting} onClick={()=>void handleResetAppData()}>{resetting?'Resetting…':'Confirm Clean Reset'}</Button><Button variant="secondary" disabled={resetting} onClick={()=>setConfirmReset(false)}>Cancel</Button></div>}</div></section>}
     </main></div>
   </dialog>;

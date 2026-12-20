@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Monitor, Smartphone, ShieldCheck, X } from 'lucide-react';
+import { Monitor, Smartphone, ShieldCheck, X, Copy, Check, FileText } from 'lucide-react';
 import type { PairedDeviceRecord, PairingSessionInfo } from '@ghostbrain/shared-types';
 import { Badge, Button, Dialog, EmptyState, IconButton, QrCodeSvg } from '../../../../../web/src/ui';
 import { UserErrorBanner } from './UserErrorBanner';
 import { toUserSafeError, type UserSafeError } from '../errors';
+import { copyTextToClipboard } from '../lib/clipboard';
+
+const REMOTE_TRUST_QUOTE =
+  'Your computer stores and processes your knowledge. Your phone is a remote window into your desktop workspace. You control which device can connect.';
 
 export function ConnectedDevices({ active, relayConnected }: { active: boolean; relayConnected: boolean }) {
   const [devices, setDevices] = useState<PairedDeviceRecord[]>([]);
+  const [capturedItems, setCapturedItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<UserSafeError | null>(null);
   const [pairOpen, setPairOpen] = useState(false);
@@ -14,10 +19,20 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
   const [seconds, setSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
   const [revoke, setRevoke] = useState<PairedDeviceRecord | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const refresh = async () => {
     if (!window.ghostbrain) throw Error('offline');
+    const bridge = window.ghostbrain as any;
+    if (bridge?.getDeviceHistory) {
+      const res = await bridge.getDeviceHistory();
+      if (res && Array.isArray(res.devices)) {
+        setDevices(res.devices);
+        setCapturedItems(Array.isArray(res.capturedItems) ? res.capturedItems : []);
+        return;
+      }
+    }
     setDevices(await window.ghostbrain.listPairedDevices());
   };
 
@@ -36,11 +51,9 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
         setLoading(false);
         return;
       }
-      void window.ghostbrain
-        .listPairedDevices()
-        .then((rows) => {
+      void refresh()
+        .then(() => {
           if (live) {
-            setDevices(rows);
             setError(null);
           }
         })
@@ -70,7 +83,8 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
   const generate = useCallback(async () => {
     setBusy(true);
     setError(null);
-    setCopied(false);
+    setCopiedLink(false);
+    setCopiedCode(false);
     try {
       if (!window.ghostbrain) throw Error('offline');
       const session = await window.ghostbrain.generatePairingSession();
@@ -95,7 +109,8 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
     if (!busy) {
       setPairOpen(false);
       setInvite(null);
-      setCopied(false);
+      setCopiedLink(false);
+      setCopiedCode(false);
     }
   };
 
@@ -113,19 +128,26 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
 
   const copyLink = async () => {
     if (!invite?.qrPayload) return;
-    try {
-      await navigator.clipboard.writeText(invite.qrPayload);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {}
+    if (await copyTextToClipboard(invite.qrPayload)) {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    }
+  };
+
+  const copyCode = async () => {
+    if (!invite?.userCode) return;
+    if (await copyTextToClipboard(invite.userCode)) {
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2500);
+    }
   };
 
   return (
     <section className="gb-destination gb-management">
       <header>
         <div>
-          <h1>Your authorized devices.</h1>
-          <p>Your desktop remains the AI host. Authorization and a live connection are separate states.</p>
+          <h1>Your Paired Devices.</h1>
+          <p>Your desktop stays in charge of your AI and files. Device Approval and a live connection are separate states.</p>
         </div>
         <Button
           variant="primary"
@@ -136,19 +158,24 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
             setPairOpen(true);
           }}
         >
-          Pair a device
+          Connect My Phone
         </Button>
       </header>
+
+      <blockquote className="gb-remote-quote-callout" data-purpose="remote-trust-quote">
+        <ShieldCheck size={18} aria-hidden="true" />
+        <p>“{REMOTE_TRUST_QUOTE}”</p>
+      </blockquote>
 
       <div className="gb-management-summary">
         <div>
           <Monitor size={18} />
-          <span>Relay transport</span>
+          <span>Remote Connectivity Service</span>
           <strong>{relayConnected ? 'Connected' : 'Disconnected'}</strong>
         </div>
         <div>
           <ShieldCheck size={18} />
-          <span>Authorized records</span>
+          <span>Paired Devices</span>
           <strong>{loading ? 'Loading…' : devices.length}</strong>
         </div>
       </div>
@@ -174,9 +201,9 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
               <li key={device.id}>
                 <Smartphone size={22} />
                 <div>
-                  <h2>{device.name || 'Authorized device'}</h2>
+                  <h2>{device.name || 'Paired device'}</h2>
                   <p className="gb-device-identifier">Device ID: {device.id}</p>
-                  <p>Connection: {isLive ? 'Connected (Encrypted Relay)' : 'Authorized (Idle)'}</p>
+                  <p>Connection: {isLive ? 'Connected (Encrypted Remote Link)' : 'Approved (Idle)'}</p>
                   <p>
                     Last reported activity:{' '}
                     {device.lastPingAt && Number.isFinite(new Date(device.lastPingAt).getTime())
@@ -185,7 +212,7 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
                   </p>
                 </div>
                 <div className="gb-row">
-                  <Badge tone={isLive ? 'success' : undefined}>{isLive ? 'Connected' : 'Authorized'}</Badge>
+                  <Badge tone={isLive ? 'success' : undefined}>{isLive ? 'Connected' : 'Approved'}</Badge>
                   <Button
                     variant="secondary"
                     onClick={() => {
@@ -202,10 +229,41 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
         </ul>
       ) : (
         !error && (
-          <EmptyState title="No authorized devices">
-            A device appears here only after the desktop records its authorization.
+          <EmptyState title="No Paired Devices">
+            A device appears here only after you complete Device Approval on this computer.
           </EmptyState>
         )
+      )}
+
+      <div className="gb-management-toolbar">
+        <h2>Added to Knowledge by Devices</h2>
+        <Badge>{capturedItems.length} item{capturedItems.length === 1 ? '' : 's'}</Badge>
+      </div>
+      {capturedItems.length === 0 ? (
+        <div className="gb-empty-inline">
+          <strong>No notes captured from devices yet</strong>
+          <p>
+            Use <strong>“Send Note to PC”</strong> from your paired phone on <code>/remote</code> to save quick notes
+            (such as <code>Quick-Note-*.md</code>) straight into your local knowledge folder.
+          </p>
+        </div>
+      ) : (
+        <ul className="gb-authorized-devices">
+          {capturedItems.map((item: any, idx: number) => {
+            const name = item.filename || item.fileName || item.relPath || 'Quick-Note.md';
+            const ts = item.createdAt || item.timestamp;
+            return (
+              <li key={item.id || item.absPath || `${name}-${idx}`}>
+                <FileText size={20} />
+                <div>
+                  <h2>{name}</h2>
+                  <p>{item.relPath || item.absPath || 'Local knowledge folder'}</p>
+                  {ts ? <p>Saved: {new Date(ts).toLocaleString()}</p> : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       {pairOpen && (
@@ -224,9 +282,9 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
             data-purpose="pair-device-modal"
           >
             <div className="gb-dialog-head" style={{ marginBottom: 0 }}>
-              <h2 id="pair-device-title">Pair a device</h2>
+              <h2 id="pair-device-title">Connect My Phone</h2>
               <IconButton
-                label="Close pair a device dialog"
+                label="Close Connect My Phone dialog"
                 variant="ghost"
                 data-purpose="close-pair-modal-btn"
                 onClick={closePairModal}
@@ -234,6 +292,10 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
                 <X size={18} />
               </IconButton>
             </div>
+            <blockquote className="gb-remote-quote-callout gb-remote-quote-compact">
+              <ShieldCheck size={15} aria-hidden="true" />
+              <p>“{REMOTE_TRUST_QUOTE}”</p>
+            </blockquote>
             <p className="gb-modal-desc">
               Scan the QR code with your phone camera or enter the 8-character invitation code at
               ghostbrain.kamalmoayed.workers.dev/remote.
@@ -256,16 +318,31 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
                     <label style={{ fontSize: '12px', color: 'var(--gb-muted)', textAlign: 'center' }}>
                       Fallback pairing code
                     </label>
-                    <output
-                      aria-label="Pairing code"
-                      className="gb-code"
-                      style={{ textAlign: 'center', fontWeight: 700 }}
-                    >
-                      {invite.userCode}
-                    </output>
+                    <div className="gb-code-copy-row">
+                      <output
+                        aria-label="Pairing code"
+                        className="gb-code"
+                        style={{ textAlign: 'center', fontWeight: 700, flex: 1 }}
+                      >
+                        {invite.userCode}
+                      </output>
+                      <Button
+                        variant="secondary"
+                        data-purpose="copy-pairing-code-btn"
+                        onClick={() => void copyCode()}
+                      >
+                        {copiedCode ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                        {copiedCode ? 'Copied!' : 'Copy code'}
+                      </Button>
+                    </div>
                     {invite.qrPayload && (
-                      <Button variant="secondary" onClick={() => void copyLink()}>
-                        {copied ? 'Pairing link copied' : 'Copy pairing link'}
+                      <Button
+                        variant="secondary"
+                        data-purpose="copy-pairing-link-btn"
+                        onClick={() => void copyLink()}
+                      >
+                        {copiedLink ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                        {copiedLink ? 'Copied!' : 'Copy pairing link'}
                       </Button>
                     )}
                   </>
@@ -302,7 +379,7 @@ export function ConnectedDevices({ active, relayConnected }: { active: boolean; 
           if (!busy) setRevoke(null);
         }}
         title="Revoke device access?"
-        description="This desktop will remove the device’s authorization. It must pair again to request access."
+        description="This desktop will remove this device’s Device Approval. It must connect again to request access."
       >
         <div className="gb-row">
           <Button variant="secondary" disabled={busy} onClick={() => setRevoke(null)}>
