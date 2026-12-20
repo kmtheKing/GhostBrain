@@ -2,6 +2,10 @@ name = "ghostbrain-dodo-signer"
 main = "src/index.ts"
 compatibility_date = "2025-02-14"
 
+[[kv_namespaces]]
+binding = "LICENSE_CLAIMS"
+id = "0f511f888e35479aa499d64ec910343e"
+
 [vars]
 PERSONAL_PRODUCT_IDS = "prod_personal,pdt_personal,ghostbrain_personal"
 CLOUD_PLUS_PRODUCT_IDS = "prod_cloud_plus,pdt_cloud_plus,ghostbrain_cloud_plus"

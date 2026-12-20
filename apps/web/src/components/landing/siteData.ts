@@ -8,6 +8,7 @@ export type SiteRoute =
   | '/privacy'
   | '/terms'
   | '/refunds'
+  | '/claim'
   | '/remote';
 
 export const R2_INSTALLER_URL = 'https://updates.ghostbrain.app/GhostBrain%20Setup%200.1.2.exe';
@@ -55,6 +56,10 @@ export const DODO_CHECKOUT_URLS = {
   cloudPlus: '/pricing?checkout=cloud_plus',
   clinic: '/pricing?checkout=clinic',
 } as const;
+
+export const DODO_SIGNER_URL =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_DODO_SIGNER_URL?.trim() ||
+  'https://ghostbrain-dodo-signer.kamalmoayed.workers.dev';
 
 export const ROUTE_META: Record<
   SiteRoute,
@@ -113,6 +118,12 @@ export const ROUTE_META: Record<
     description:
       '14-day no-questions-asked refund policy for GhostBrain licenses processed by our Merchant of Record, Dodo Payments.',
     canonicalPath: '/refunds',
+  },
+  '/claim': {
+    title: 'Claim Your License Key — GhostBrain',
+    description:
+      'Retrieve your offline GhostBrain license key after checkout and activate your desktop workspace without cloud lock-in.',
+    canonicalPath: '/claim',
   },
   '/remote': {
     title: 'GhostBrain /remote — Zero-Knowledge E2EE Mobile Companion',

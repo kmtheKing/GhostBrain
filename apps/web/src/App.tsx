@@ -10,6 +10,7 @@ import {
 import { SiteRoute } from './components/landing/siteData';
 import RemoteExperience from './components/remote/RemoteExperience';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { ClaimPage } from './components/claim/ClaimPage';
 
 const VALID_SITE_ROUTES: ReadonlySet<string> = new Set([
   '/',
@@ -21,6 +22,7 @@ const VALID_SITE_ROUTES: ReadonlySet<string> = new Set([
   '/privacy',
   '/terms',
   '/refunds',
+  '/claim',
   '/remote',
 ]);
 
@@ -100,6 +102,7 @@ export function App() {
       {route === '/refunds' && (
         <LegalPageView kind="refunds" onNavigate={navigate} />
       )}
+      {route === '/claim' && <ClaimPage onNavigate={navigate} />}
     </SiteLayout>
   );
 }
