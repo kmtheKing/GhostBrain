@@ -14,12 +14,138 @@ function getJSZip() {
   }
 }
 
+const PDF_PAGE_WIDTH = 612;
+const PDF_PAGE_HEIGHT = 792;
+const PDF_MARGIN_X = 50;
+const PDF_MARGIN_TOP = 50;
+const PDF_MARGIN_BOTTOM = 50;
+const PDF_FONT_SIZE = 11;
+const PDF_LINE_HEIGHT = 15;
+const PDF_USABLE_WIDTH = PDF_PAGE_WIDTH - PDF_MARGIN_X * 2;
+const PDF_MAX_LINES_PER_PAGE = Math.max(1, Math.floor((PDF_PAGE_HEIGHT - PDF_MARGIN_TOP - PDF_MARGIN_BOTTOM) / PDF_LINE_HEIGHT));
+const PDF_START_Y = PDF_PAGE_HEIGHT - PDF_MARGIN_TOP - PDF_FONT_SIZE;
+
+function sanitizePdfText(input) {
+  return String(input ?? '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, '    ')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/[\u2022\u25CF\u25AA]/g, '*')
+    .replace(/\u00A0/g, ' ')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\x00-\x09\x0B-\x1F\x7F]/g, '')
+    .replace(/[^\n\x20-\x7E]/g, '?');
+}
+
+function estimateHelveticaCharWidth(ch, fontSize) {
+  if (/[MWmw@#%&]/.test(ch)) return fontSize * 0.85;
+  if (/[A-Z]/.test(ch)) return fontSize * 0.68;
+  if (/[iIlj1.,:;!'|()\[\]{} ]/.test(ch)) return fontSize * 0.30;
+  return fontSize * 0.56;
+}
+
+function estimateTextWidth(text, fontSize) {
+  let width = 0;
+  for (let i = 0; i < text.length; i++) {
+    width += estimateHelveticaCharWidth(text[i], fontSize);
+  }
+  return width;
+}
+
+function splitLongToken(token, maxWidth, fontSize) {
+  const parts = [];
+  let current = '';
+  let width = 0;
+  for (let i = 0; i < token.length; i++) {
+    const ch = token[i];
+    const chWidth = estimateHelveticaCharWidth(ch, fontSize);
+    if (current && width + chWidth > maxWidth) {
+      parts.push(current);
+      current = ch;
+      width = chWidth;
+    } else {
+      current += ch;
+      width += chWidth;
+    }
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
+function wrapPdfParagraph(paragraph, maxWidth, fontSize) {
+  if (!paragraph) return [''];
+  const tokens = paragraph.match(/\S+|\s+/g) || [''];
+  const lines = [];
+  let currentLine = '';
+
+  for (const token of tokens) {
+    const isWhitespace = /^\s+$/.test(token);
+    if (isWhitespace) {
+      if (!currentLine) continue;
+      if (estimateTextWidth(currentLine + token, fontSize) <= maxWidth) {
+        currentLine += token;
+      } else {
+        lines.push(currentLine.trimEnd());
+        currentLine = '';
+      }
+      continue;
+    }
+
+    if (estimateTextWidth(currentLine + token, fontSize) <= maxWidth) {
+      currentLine += token;
+      continue;
+    }
+
+    if (currentLine.trim().length > 0) {
+      lines.push(currentLine.trimEnd());
+      currentLine = '';
+    }
+
+    if (estimateTextWidth(token, fontSize) <= maxWidth) {
+      currentLine = token;
+    } else {
+      const broken = splitLongToken(token, maxWidth, fontSize);
+      for (let i = 0; i < broken.length - 1; i++) {
+        lines.push(broken[i]);
+      }
+      currentLine = broken[broken.length - 1] || '';
+    }
+  }
+
+  lines.push(currentLine.trimEnd());
+  return lines;
+}
+
 /**
- * Generates a valid PDF-1.4 binary buffer from an array of page strings
+ * Generates a valid multi-page PDF-1.4 binary buffer with word-wrapping, margins, and ASCII sanitization.
  */
-function createSimplePdf(pages) {
-  const validPages = Array.isArray(pages) && pages.length > 0 ? pages : [''];
-  const pageCount = validPages.length;
+export function createSimplePdf(pages) {
+  const inputPages = Array.isArray(pages) && pages.length > 0 ? pages : [''];
+  const paginatedPages = [];
+
+  for (const rawPage of inputPages) {
+    const sanitized = sanitizePdfText(rawPage);
+    const wrappedLines = [];
+    for (const para of sanitized.split('\n')) {
+      const wrapped = wrapPdfParagraph(para, PDF_USABLE_WIDTH, PDF_FONT_SIZE);
+      for (const line of wrapped) {
+        wrappedLines.push(line);
+      }
+    }
+    if (wrappedLines.length === 0) {
+      paginatedPages.push(['']);
+    } else {
+      for (let i = 0; i < wrappedLines.length; i += PDF_MAX_LINES_PER_PAGE) {
+        paginatedPages.push(wrappedLines.slice(i, i + PDF_MAX_LINES_PER_PAGE));
+      }
+    }
+  }
+
+  const pageCount = paginatedPages.length;
   const pageObjs = [];
   const contentObjs = [];
 
@@ -34,31 +160,83 @@ function createSimplePdf(pages) {
   objects[3] = '3 0 obj\n<</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>\nendobj\n';
 
   for (let i = 0; i < pageCount; i++) {
-    const lines = String(validPages[i] || '').split('\n');
+    const lines = paginatedPages[i];
     const textCommands = lines
-      .map((l) => '(' + l.replace(/[()\\]/g, '\\$&') + ") '")
-      .join(' ');
-    const stream = `BT /F1 12 Tf 50 750 Td 14 TL ${textCommands} ET`;
+      .map((l) => `(${l.replace(/[()\\]/g, '\\$&')}) Tj`)
+      .join(' T* ');
+    const stream = `BT /F1 ${PDF_FONT_SIZE} Tf ${PDF_LINE_HEIGHT} TL ${PDF_MARGIN_X} ${PDF_START_Y} Td ${textCommands} ET`;
     const cIdx = contentObjs[i];
     const pIdx = pageObjs[i];
-    objects[cIdx] = `${cIdx} 0 obj\n<</Length ${Buffer.byteLength(stream, 'utf8')}>>\nstream\n${stream}\nendstream\nendobj\n`;
-    objects[pIdx] = `${pIdx} 0 obj\n<</Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${cIdx} 0 R /Resources <</Font <</F1 3 0 R>>>>>>\nendobj\n`;
+    objects[cIdx] = `${cIdx} 0 obj\n<</Length ${Buffer.byteLength(stream, 'ascii')}>>\nstream\n${stream}\nendstream\nendobj\n`;
+    objects[pIdx] = `${pIdx} 0 obj\n<</Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_PAGE_WIDTH} ${PDF_PAGE_HEIGHT}] /Contents ${cIdx} 0 R /Resources <</Font <</F1 3 0 R>>>>>>\nendobj\n`;
   }
 
   let pdf = '%PDF-1.4\n';
   const offsets = [0];
   for (let i = 1; i < objects.length; i++) {
-    offsets[i] = Buffer.byteLength(pdf, 'utf8');
+    offsets[i] = Buffer.byteLength(pdf, 'ascii');
     pdf += objects[i];
   }
 
-  const xrefOffset = Buffer.byteLength(pdf, 'utf8');
+  const xrefOffset = Buffer.byteLength(pdf, 'ascii');
   let xref = `xref\n0 ${offsets.length}\n0000000000 65535 f \r\n`;
   for (let i = 1; i < offsets.length; i++) {
     xref += String(offsets[i]).padStart(10, '0') + ' 00000 n \r\n';
   }
   const trailer = `trailer\n<</Size ${offsets.length} /Root 1 0 R>>\nstartxref\n${xrefOffset}\n%%EOF\n`;
-  return Buffer.from(pdf + xref + trailer, 'utf8');
+  return Buffer.from(pdf + xref + trailer, 'ascii');
+}
+
+function isFileLockError(err) {
+  return err?.code === 'EBUSY' || err?.code === 'EPERM' || err?.code === 'EACCES';
+}
+
+function buildFileLockError(targetPath, cause) {
+  const friendly = new Error(
+    `Could not save "${path.basename(targetPath)}" because the file is open or locked by another application. Close the file and try again.`
+  );
+  friendly.code = cause?.code || 'EBUSY';
+  return friendly;
+}
+
+/**
+ * Atomically writes data via a sibling .tmp file in the same directory, with safe .bak rollback on lock errors.
+ */
+function writeFileAtomicWithRollback(safePath, data, encoding, backupPath) {
+  const dir = path.dirname(safePath);
+  const tmpPath = path.join(
+    dir,
+    `.${path.basename(safePath)}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2, 8)}.tmp`
+  );
+  const payload = Buffer.isBuffer(data) ? data : Buffer.from(String(data), encoding || 'utf-8');
+  let fd = null;
+  try {
+    fd = fs.openSync(tmpPath, 'w');
+    fs.writeFileSync(fd, payload);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tmpPath, safePath);
+  } catch (err) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch {}
+    }
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {}
+    if (backupPath && fs.existsSync(backupPath)) {
+      try {
+        const needsRestore = !fs.existsSync(safePath) || (fs.statSync(safePath).size === 0 && fs.statSync(backupPath).size > 0);
+        if (needsRestore) {
+          fs.copyFileSync(backupPath, safePath);
+        }
+      } catch {}
+    }
+    if (isFileLockError(err)) {
+      throw buildFileLockError(safePath, err);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -188,7 +366,7 @@ export async function safeWriteFile(targetPath, content, allowedRoots = [], opti
     const ghostPath = assertSafePath(path.join(dir, `${baseName}${ext}.ghost.md`), allowedRoots);
     const header = `<!-- COMPANION FOR: ${path.basename(safePath)} | GENERATED BY: GhostBrain Safe-Write | TIME: ${new Date().toISOString()} -->\n\n`;
     if (fs.existsSync(ghostPath) && fs.statSync(ghostPath).nlink > 1) throw new Error('Access denied: hard-linked companion.');
-    fs.writeFileSync(ghostPath, header + content, 'utf-8');
+    writeFileAtomicWithRollback(ghostPath, header + content, 'utf-8', null);
     return {
       success: true,
       path: ghostPath,
@@ -203,7 +381,14 @@ export async function safeWriteFile(targetPath, content, allowedRoots = [], opti
   if (fs.existsSync(safePath)) {
     backupPath = assertSafePath(`${safePath}.bak`, allowedRoots);
     if (fs.existsSync(backupPath) && fs.statSync(backupPath).nlink > 1) throw new Error('Access denied: hard-linked backup.');
-    fs.copyFileSync(safePath, backupPath);
+    try {
+      fs.copyFileSync(safePath, backupPath);
+    } catch (err) {
+      if (isFileLockError(err)) {
+        throw buildFileLockError(safePath, err);
+      }
+      throw err;
+    }
   }
 
   if (fs.existsSync(safePath) && fs.statSync(safePath).nlink > 1) throw new Error('Access denied: refusing to overwrite a hard-linked file.');
@@ -234,7 +419,7 @@ export async function safeWriteFile(targetPath, content, allowedRoots = [], opti
     }
     const bookType = ext === '.xlsb' ? 'xlsb' : ext === '.xls' ? 'xls' : 'xlsx';
     const outBuf = xlsx.write(wb, { bookType, type: 'buffer' });
-    fs.writeFileSync(safePath, outBuf);
+    writeFileAtomicWithRollback(safePath, outBuf, null, backupPath);
   }
   // Native Format 2: Word Documents (.docx)
   else if (ext === '.docx') {
@@ -251,7 +436,7 @@ export async function safeWriteFile(targetPath, content, allowedRoots = [], opti
       }
     }
     const outBuf = await writeDocxBuffer(docText);
-    fs.writeFileSync(safePath, outBuf);
+    writeFileAtomicWithRollback(safePath, outBuf, null, backupPath);
   }
   // Native Format 3: PDF Documents (.pdf)
   else if (ext === '.pdf') {
@@ -268,12 +453,12 @@ export async function safeWriteFile(targetPath, content, allowedRoots = [], opti
       }
     }
     const outBuf = createSimplePdf(pagesList.length > 0 ? pagesList : ['']);
-    fs.writeFileSync(safePath, outBuf);
+    writeFileAtomicWithRollback(safePath, outBuf, null, backupPath);
   }
   // Native Format 4: Plain Text, Markdown, Code, JSON, etc.
   else {
     const textToWrite = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
-    fs.writeFileSync(safePath, textToWrite, 'utf-8');
+    writeFileAtomicWithRollback(safePath, textToWrite, 'utf-8', backupPath);
   }
 
   // Automatic Background Re-indexing into SQLite / VectorStore

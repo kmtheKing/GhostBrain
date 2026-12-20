@@ -63,6 +63,8 @@ export class RelayClient extends EventEmitter {
   private ws: WebSocket | null = null;
   private identity: DeviceIdentity;
   private suppliedIdentity: boolean;
+  private suppliedSessionId: boolean;
+  private sessionId: string;
   private db: any = null;
   private pairedPeers = new Map<string, PairedPeer>();
   private activeSessions = new Map<string, ActiveSession>();
@@ -82,19 +84,59 @@ export class RelayClient extends EventEmitter {
 
   public constructor(
     private relayBaseUrl = process.env.RELAY_URL || 'wss://ghostbrain-relay.kamalmoayed.workers.dev',
-    private sessionId = process.env.RELAY_SESSION_ID || 'default-vault-session',
+    sessionId?: string,
     identity?: DeviceIdentity
   ) {
-    super(); this.relayBaseUrl = relayBaseUrl.replace(/^http/, 'ws');
-    this.identity = identity || generateDeviceIdentity(); this.suppliedIdentity = Boolean(identity);
+    super();
+    this.relayBaseUrl = relayBaseUrl.replace(/^http/, 'ws');
+    const explicitSessionId = sessionId || process.env.RELAY_SESSION_ID;
+    this.suppliedSessionId = Boolean(explicitSessionId);
+    this.sessionId = explicitSessionId || `gb_${crypto.randomBytes(16).toString('hex')}`;
+    this.identity = identity || generateDeviceIdentity();
+    this.suppliedIdentity = Boolean(identity);
   }
   public static getInstance(relayUrl?: string, sessionId?: string): RelayClient {
     return RelayClient.instance ||= new RelayClient(relayUrl, sessionId);
   }
   public setDatabase(db: any): void {
     this.db = db;
+    if (!this.suppliedSessionId) this.loadOrPersistSessionId();
     if (!this.suppliedIdentity) this.loadOrPersistIdentity();
     this.loadPairedDevicesFromDb();
+  }
+  private loadOrPersistSessionId(): void {
+    const validId = (value: unknown): value is string =>
+      typeof value === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(value) && value !== 'default-vault-session';
+    try {
+      const metaRow = this.db.prepare("SELECT value FROM schema_meta WHERE key = 'relay_session_id'").get() as { value?: string } | undefined;
+      if (validId(metaRow?.value)) {
+        this.sessionId = metaRow.value;
+        return;
+      }
+    } catch {}
+    try {
+      const settingRow = this.db.prepare("SELECT value_json FROM settings WHERE key = 'relay_session_id'").get() as { value_json?: string } | undefined;
+      if (settingRow?.value_json) {
+        const parsed = JSON.parse(settingRow.value_json);
+        const candidate = typeof parsed === 'string' ? parsed : parsed?.sessionId;
+        if (validId(candidate)) {
+          this.sessionId = candidate;
+          try {
+            this.db.prepare("INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('relay_session_id', ?)").run(candidate);
+          } catch {}
+          return;
+        }
+      }
+    } catch {}
+    if (!/^gb_[0-9a-f]{32}$/.test(this.sessionId)) {
+      this.sessionId = `gb_${crypto.randomBytes(16).toString('hex')}`;
+    }
+    try {
+      this.db.prepare("INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('relay_session_id', ?)").run(this.sessionId);
+    } catch {
+      this.db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES ('relay_session_id', ?, ?)")
+        .run(JSON.stringify(this.sessionId), Date.now());
+    }
   }
   private loadOrPersistIdentity(): void {
     if (!safeStorage?.isEncryptionAvailable()) throw new Error('OS-protected encryption is unavailable; refusing to persist relay identity');
@@ -190,6 +232,7 @@ export class RelayClient extends EventEmitter {
     ws.onerror = error => console.error('[RelayClient] WebSocket transport error:', error);
   }
   public async handleIncomingMessage(raw: string): Promise<void> {
+    if (raw === 'PONG') return;
     if (raw.length > 8 * 1024 * 1024) throw new Error('Relay frame exceeds size limit');
     const msg = JSON.parse(raw) as RelayWireMessage;
     if (msg.type === 'PONG') return;
@@ -228,21 +271,22 @@ export class RelayClient extends EventEmitter {
     const sharedSecret = computeSharedSecret(exchange.privateKey, ephemeralPub);
     const existing = this.pairedPeers.get(fp);
     const revoked = this.db.prepare('SELECT status FROM paired_devices WHERE fingerprint = ?').get(fp);
-    if (revoked?.status === 'revoked' && !payload.pairingProof && !payload.pairingCode) throw new Error('Device access revoked; new pairing required');
+    if ('pairingCode' in payload && payload.pairingCode !== undefined) {
+      throw new Error('Plaintext pairing codes are disabled; use zero-knowledge pairingProof');
+    }
+    if (revoked?.status === 'revoked' && !payload.pairingProof) throw new Error('Device access revoked; new pairing required');
     let pairingCode: string | undefined;
     if (existing) {
       if (!Buffer.from(existing.ed25519PublicKey).equals(identityPub)) throw new Error('Pinned peer signing key mismatch');
     }
-    if (!existing || payload.pairingProof || payload.pairingCode) {
+    if (!existing || payload.pairingProof) {
       const priorFailures = this.failedPairingAttempts.get(fp) || 0;
       if (priorFailures >= 3) {
         this.db.prepare('DELETE FROM pairing_sessions WHERE fingerprint = ?').run(this.identity.fingerprint);
         throw new Error('Pairing locked out after 3 failed attempts; generate a new pairing code on desktop');
       }
       let found: any;
-      if (payload.pairingCode) {
-        found = this.db.prepare('SELECT user_code FROM pairing_sessions WHERE user_code = ? AND expires_at > ?').get(payload.pairingCode, Date.now());
-      } else if (payload.pairingProof) {
+      if (payload.pairingProof) {
         const sessions = this.db.prepare('SELECT user_code FROM pairing_sessions WHERE expires_at > ? AND fingerprint = ?').all(Date.now(), this.identity.fingerprint);
         for (const entry of sessions) {
           if (equalHex(await pairingHmac(entry.user_code, transcriptV2), payload.pairingProof) || equalHex(await pairingHmac(entry.user_code, transcriptV1), payload.pairingProof)) { found = entry; break; }
@@ -296,6 +340,14 @@ export class RelayClient extends EventEmitter {
     try {
       runtime = await WorkerManager.getInstance().getRuntimeStatus();
     } catch {}
+    const profile = WorkerManager.getInstance().getProfile();
+    const gpuInfo = profile?.gpu;
+    const gpuLayers = profile?.modelConfig?.gpuLayers ?? 0;
+    const hasGpu = Boolean(gpuInfo?.hasGpu && !gpuInfo?.isCpuOnly);
+    const gpuBackend = gpuInfo?.backend || (hasGpu ? 'gpu' : 'cpu');
+    const gpuDevice = gpuInfo?.devices?.[0] || null;
+    const dedicatedVramMB = typeof gpuInfo?.dedicatedVramMB === 'number' ? gpuInfo.dedicatedVramMB : null;
+    const gpuActive = Boolean(hasGpu && runtime.modelLoaded && gpuLayers !== 0 && gpuLayers !== '0');
     const activeModel = runtime.modelLoaded && runtime.modelPath ? path.basename(runtime.modelPath) : null;
     return {
       cpuLoad: elapsed > 0 ? Math.max(0, Math.min(100, Math.round(100 * (1 - idleElapsed / elapsed)))) : 0,
@@ -305,7 +357,16 @@ export class RelayClient extends EventEmitter {
       usedRamMB: Math.round((os.totalmem() - os.freemem()) / 1048576),
       activeModel,
       tier: runtime.tier || 'SEARCH_ONLY',
-      isModelOnline: Boolean(runtime.modelLoaded)
+      isModelOnline: Boolean(runtime.modelLoaded),
+      computeBackend: gpuActive ? gpuBackend : 'cpu',
+      gpu: {
+        available: hasGpu,
+        active: gpuActive,
+        backend: gpuBackend,
+        device: gpuDevice,
+        dedicatedVramMB,
+        gpuLayers
+      }
     };
   }
   public async sendSyncInit(peerFp: string): Promise<void> {

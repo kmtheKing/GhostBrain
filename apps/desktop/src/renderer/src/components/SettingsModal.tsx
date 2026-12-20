@@ -17,7 +17,7 @@ interface SettingsModalProps {
   themePreference:ThemePreference;onThemeChange:(theme:ThemePreference)=>boolean;
   onNavigate:(destination:'knowledge'|'devices')=>void;
 }
-const DEFAULT_DODO_CHECKOUT_URL='https://ghostbrain.kamalmoayed.workers.dev/pricing';
+const DEFAULT_DODO_CHECKOUT_URL='https://ghostbrain.kamalmoayed.workers.dev/#pricing';
 const sections: [SettingsSection,string][]=[['general','General'],['appearance','Appearance'],['license','License & Plan'],['llm','AI & Performance'],['indexing','Knowledge & Indexing'],['network','Devices & Connections'],['security','Privacy & Security'],['advanced','Advanced']];
 export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,initialTab='general',themePreference,onThemeChange,onNavigate}:SettingsModalProps){
   const ref=useRef<HTMLDialogElement>(null);

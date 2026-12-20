@@ -1,7 +1,6 @@
 export type SiteRoute =
   | '/'
   | '/hardware'
-  | '/pricing'
   | '/security'
   | '/download'
   | '/quickstart'
@@ -11,15 +10,14 @@ export type SiteRoute =
   | '/claim'
   | '/remote';
 
-export const R2_INSTALLER_URL = 'https://updates.ghostbrain.app/GhostBrain%20Setup%200.1.2.exe';
+export const R2_INSTALLER_URL =
+  'https://updates.ghostbrain.app/GhostBrain%20Setup%200.1.2.exe';
 export const R2_INSTALLER_FILENAME = 'GhostBrain Setup 0.1.2.exe';
 export const R2_INSTALLER_VERSION = '0.1.2';
 export const R2_INSTALLER_SIZE_MB = '248.1 MB';
 export const R2_INSTALLER_BYTES = '260,195,604 bytes';
 export const R2_INSTALLER_SHA256 =
-  '9f83a74b21d5b3f201e74f8b0561a3d90234b68e923832c3f191bfa35160864e';
-export const R2_INSTALLER_SHA512 =
-  '+AddzdeXhQw1gXA/KXXgAF6iKUvuOT5zikx+JEhxkurnKjjUEo/CTrnBHOI1FDgl0kekUaW4D57J1zqW9A+f3Q==';
+  '8e0332fd7b19ba57bbaef863f0ae25a115677137f3f977589c3510ccb01511ea';
 
 export interface PlatformDownload {
   id: 'windows' | 'macos';
@@ -51,14 +49,29 @@ export const PLATFORM_DOWNLOADS: PlatformDownload[] = [
   },
 ];
 
-export const DODO_CHECKOUT_URLS = {
-  personal: '/pricing?checkout=personal',
-  cloudPlus: '/pricing?checkout=cloud_plus',
-  clinic: '/pricing?checkout=clinic',
+const viteEnv =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env ??
+  {};
+
+function safeExternalUrl(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? parsed.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+export const CHECKOUT_URLS = {
+  personal: safeExternalUrl(viteEnv.VITE_DODO_CHECKOUT_PERSONAL),
+  cloudPlus: safeExternalUrl(viteEnv.VITE_DODO_CHECKOUT_CLOUD_PLUS),
+  clinic: safeExternalUrl(viteEnv.VITE_DODO_CHECKOUT_CLINIC),
 } as const;
 
 export const DODO_SIGNER_URL =
-  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_DODO_SIGNER_URL?.trim() ||
+  viteEnv.VITE_DODO_SIGNER_URL?.trim() ||
   'https://ghostbrain-dodo-signer.kamalmoayed.workers.dev';
 
 export const ROUTE_META: Record<
@@ -66,39 +79,33 @@ export const ROUTE_META: Record<
   { title: string; description: string; canonicalPath: string }
 > = {
   '/': {
-    title: 'GhostBrain — Private Offline AI Workspace & Local Document Assistant',
+    title: 'GhostBrain — Private Offline AI Workspace for Your Local Files',
     description:
-      'The privacy-first AI that lives on your machine. Search, chat with, and edit local .docx and .xlsx files 100% offline with cited answers and hardware auto-tuning.',
+      'The privacy-first AI that lives on your Windows PC. Search, chat with, and edit local .docx, .xlsx, and .pdf files 100% offline with clickable source citations.',
     canonicalPath: '/',
   },
   '/hardware': {
-    title: 'Hardware & RAM Calculator — GhostBrain Offline Desktop AI',
+    title: 'Hardware & RAM Guide — GhostBrain Offline Desktop AI',
     description:
-      'See how GhostBrain auto-tunes its local AI engine to your system RAM (4 GB to 32 GB+) with a guaranteed 2,048 MB OS safety reserve.',
+      'See how GhostBrain auto-tunes its local engine to your system RAM (4 GB to 32 GB+) with a guaranteed 2,048 MB OS safety floor.',
     canonicalPath: '/hardware',
   },
-  '/pricing': {
-    title: 'Pricing & Offline Licensing — GhostBrain Local AI Workspace',
-    description:
-      'Start free with 1 watched folder or unlock unlimited folders with Personal Pro ($49/yr) or Clinic Air-Gap ($199/yr). Instant offline license keys via Dodo Payments.',
-    canonicalPath: '/pricing',
-  },
   '/security': {
-    title: 'Security Architecture & Cryptographic Proof — GhostBrain',
+    title: 'Security & Privacy Architecture — GhostBrain',
     description:
-      'Inspect GhostBrain’s air-gap boundary, local content hashing, AES-256 database encryption, and zero-knowledge end-to-end mobile pairing.',
+      'Inspect GhostBrain’s local folder sandbox, air-gap lock, encrypted local index, and end-to-end encrypted mobile pairing.',
     canonicalPath: '/security',
   },
   '/download': {
-    title: 'Download GhostBrain Setup 0.0.1 — Offline Desktop Installer',
+    title: 'Download GhostBrain v0.1.2 — Offline Windows Installer',
     description:
-      'Download GhostBrain Setup 0.0.1.exe, verify the SHA-512 cryptographic checksum, check system requirements, and activate your offline license key.',
+      'Download GhostBrain Setup 0.1.2.exe (248.1 MB), verify the SHA-256 checksum, check Windows requirements, and start free with 1 watched folder and unlimited local search.',
     canonicalPath: '/download',
   },
   '/quickstart': {
-    title: 'Quickstart Guide & Offline Setup — GhostBrain Desktop',
+    title: 'Quickstart Guide — GhostBrain Desktop',
     description:
-      'Get started with GhostBrain in 60 seconds: install the desktop engine, index your first local folder, and experience instant cited answers.',
+      'Get started with GhostBrain in 60 seconds: install the Windows app, add your first local folder, and verify every cited answer.',
     canonicalPath: '/quickstart',
   },
   '/privacy': {
@@ -122,94 +129,125 @@ export const ROUTE_META: Record<
   '/claim': {
     title: 'Claim Your License Key — GhostBrain',
     description:
-      'Retrieve your offline GhostBrain license key after checkout and activate your desktop workspace without cloud lock-in.',
+      'Retrieve your offline GhostBrain license key after checkout and activate your Windows desktop workspace without cloud lock-in.',
     canonicalPath: '/claim',
   },
   '/remote': {
-    title: 'GhostBrain /remote — Zero-Knowledge E2EE Mobile Companion',
+    title: 'GhostBrain /remote — Encrypted Mobile Companion',
     description:
-      'Pair your phone to your desktop GhostBrain workspace over end-to-end encryption. The relay sees only ciphertext.',
+      'Pair your phone to your desktop GhostBrain workspace over end-to-end encryption. The relay sees only encrypted ciphertext.',
     canonicalPath: '/remote',
   },
 };
 
 /* =========================================================================
- * SIMPLIFIED PROTOTYPE DATA (1-2 Simple Files for Clear UX)
+ * INTERACTIVE HERO & DESKTOP SHOWCASE SCENARIOS
  * ========================================================================= */
-export interface PrototypeDocument {
-  id: string;
+export interface PreviewDocument {
+  id: 'doc-nda' | 'doc-budget' | 'doc-clinic';
   name: string;
-  type: 'DOCX' | 'XLSX';
+  type: 'DOCX' | 'XLSX' | 'PDF';
   folder: string;
   size: string;
   modified: string;
-  citedClause: string;
-  highlightSummary: string;
+  sectionLabel: string;
+  sectionHeading: string;
+  excerptBefore: string;
+  excerptHighlight: string;
+  excerptAfter: string;
+  draftText: string;
+  pillLabel: string;
+  prompt: string;
+  answerLead: string;
+  answerHighlight: string;
+  answerTail: string;
+  citationLabel: string;
 }
 
-export const PROTOTYPE_DOCUMENTS: PrototypeDocument[] = [
+export const PREVIEW_DOCUMENTS: PreviewDocument[] = [
   {
-    id: 'doc-1',
-    name: 'Client_Agreement.docx',
+    id: 'doc-nda',
+    name: 'Studio_Agreement.docx',
     type: 'DOCX',
-    folder: 'My Documents / Contracts',
+    folder: 'Documents / Contracts',
     size: '42 KB',
     modified: 'Today, 10:15 AM',
-    citedClause:
-      'Section 8.1 (Confidentiality): Both parties agree that all project documentation, proprietary source data, and operational files shall remain strictly confidential for a period of three (3) years from the effective date.',
-    highlightSummary: 'Confidentiality term is 3 years from effective date.',
+    sectionLabel: 'Section 8.1',
+    sectionHeading: 'Confidentiality',
+    excerptBefore:
+      'Both parties agree to keep all project documentation, source files, and commercial terms strictly confidential for ',
+    excerptHighlight: 'three (3) years from the effective date',
+    excerptAfter:
+      '. Neither party may disclose protected materials without prior written approval.',
+    draftText:
+      'Both parties agree to keep all project documentation, source files, and commercial terms strictly confidential for three (3) years from the effective date. Neither party may disclose protected materials without prior written approval.',
+    pillLabel: 'Confidentiality term in NDA',
+    prompt: 'How long does the confidentiality term in the NDA last?',
+    answerLead: 'The confidentiality clause remains active for ',
+    answerHighlight: 'three (3) years from the effective date',
+    answerTail:
+      '. It covers project documentation, source files, and commercial terms unless written approval is granted.',
+    citationLabel: '[S1] Studio_Agreement.docx · Section 8.1',
   },
   {
-    id: 'doc-2',
+    id: 'doc-budget',
     name: 'Q4_Budget_Plan.xlsx',
     type: 'XLSX',
-    folder: 'My Documents / Finance',
+    folder: 'Documents / Finance',
     size: '88 KB',
     modified: 'Yesterday, 4:30 PM',
-    citedClause:
-      'Worksheet: Operations · Row 12 (IT & Infrastructure): Allocation of $45,000 for local air-gapped workstations and offline compliance tooling approved for Q4.',
-    highlightSummary: 'IT reserve allocation is $45,000 for local air-gapped workstations.',
-  },
-];
-
-export interface PrototypeQuery {
-  id: string;
-  prompt: string;
-  targetDocId: string;
-  answerText: string;
-  citationBadge: string;
-  sourceDocName: string;
-}
-
-export const PROTOTYPE_QUERIES: PrototypeQuery[] = [
-  {
-    id: 'q1',
-    prompt: 'What is the confidentiality term in our agreement?',
-    targetDocId: 'doc-1',
-    answerText:
-      'According to your local contract, project documentation and confidential materials remain protected for three (3) years from the agreement date.',
-    citationBadge: '[Source 1: Client_Agreement.docx · Section 8.1]',
-    sourceDocName: 'Client_Agreement.docx',
-  },
-  {
-    id: 'q2',
+    sectionLabel: 'Operations · Row 12',
+    sectionHeading: 'Q4 IT Allocation',
+    excerptBefore:
+      'Approved Q4 capital line for local workstations, offline storage drives, and internal security tooling: ',
+    excerptHighlight: '$45,000 reserved under IT & Infrastructure',
+    excerptAfter:
+      '. Cloud API recurring spend set to $0 for FY26 Q4.',
+    draftText:
+      'Approved Q4 capital line for local workstations, offline storage drives, and internal security tooling: $45,000 reserved under IT & Infrastructure. Cloud API recurring spend set to $0 for FY26 Q4.',
+    pillLabel: 'Q4 IT budget allocation',
     prompt: 'What is our Q4 IT budget allocation?',
-    targetDocId: 'doc-2',
-    answerText:
-      'Your financial plan reserves $45,000 under Operations Row 12 for local air-gapped hardware and offline compliance infrastructure.',
-    citationBadge: '[Source 2: Q4_Budget_Plan.xlsx · Row 12]',
-    sourceDocName: 'Q4_Budget_Plan.xlsx',
+    answerLead: 'Your finance workbook sets aside ',
+    answerHighlight: '$45,000 under Operations · Row 12',
+    answerTail:
+      ' for local workstations, offline storage drives, and security tooling, with recurring cloud API spend set to $0.',
+    citationLabel: '[S1] Q4_Budget_Plan.xlsx · Row 12',
+  },
+  {
+    id: 'doc-clinic',
+    name: 'Clinic_Compliance_Manual.pdf',
+    type: 'PDF',
+    folder: 'Documents / Compliance',
+    size: '1.2 MB',
+    modified: 'Mon, 2:05 PM',
+    sectionLabel: 'Section 4.2',
+    sectionHeading: 'Air-Gap Protocol',
+    excerptBefore:
+      'Patient intake records, diagnostic notes, and lab exports must remain on encrypted local storage with ',
+    excerptHighlight: 'zero outbound network connections during processing',
+    excerptAfter:
+      '. External USB transfers require supervisor sign-off and local audit logging.',
+    draftText:
+      'Patient intake records, diagnostic notes, and lab exports must remain on encrypted local storage with zero outbound network connections during processing. External USB transfers require supervisor sign-off and local audit logging.',
+    pillLabel: 'Clinic air-gap rules',
+    prompt: 'What are the clinic air-gap rules for patient files?',
+    answerLead: 'Intake records, diagnostic notes, and lab exports must stay on local encrypted storage with ',
+    answerHighlight: 'zero outbound network connections',
+    answerTail:
+      ' while being processed. Any removable media export requires supervisor sign-off and a local audit entry.',
+    citationLabel: '[S1] Clinic_Compliance_Manual.pdf · Section 4.2',
   },
 ];
 
 /* =========================================================================
- * SIMPLIFIED HARDWARE ENGINE PROFILES (Product-First Labels — No Raw Names)
+ * HARDWARE ENGINE PROFILES (Plain-English Product Labels)
  * ========================================================================= */
 export interface HardwareProfileSpec {
   id: string;
   ramGb: number;
   label: string;
   engineName: string;
+  modeTag: string;
   speed: string;
   recommendedFor: string;
   osReserveMb: number;
@@ -222,59 +260,63 @@ export const HARDWARE_PROFILES: HardwareProfileSpec[] = [
   {
     id: 'ram-4',
     ramGb: 4,
-    label: '4 GB RAM · Legacy or Field Laptop',
-    engineName: 'Instant Search & Retrieval Engine',
-    speed: '< 20 ms Hybrid Search',
+    label: '4 GB RAM · Older or Field Laptop',
+    engineName: 'Instant Search Mode',
+    modeTag: 'SEARCH ONLY',
+    speed: '< 20 ms local search',
     recommendedFor: 'Light laptops & sub-notebooks',
     osReserveMb: 2048,
     engineFootprintMb: 400,
-    contextWindow: '2,048 Tokens',
+    contextWindow: 'Exact passage retrieval',
     description:
-      'Guarantees a 2,048 MB OS RAM safety reserve. Delivers instantaneous keyword + semantic local search with exact highlighted citations, keeping your machine smooth and fast.',
+      'Reserves a full 2,048 MB for Windows and your open apps. Delivers instant keyword and meaning-based search with exact highlighted citations while keeping older laptops responsive.',
   },
   {
     id: 'ram-8',
     ramGb: 8,
     label: '8 GB RAM · Standard Office Laptop',
-    engineName: 'Compact Offline Assistant Engine',
-    speed: 'Fast CPU Inference (~40 tok/s)',
-    recommendedFor: 'Everyday office laptops & MacBook Air',
+    engineName: 'Compact Offline Assistant',
+    modeTag: 'CPU MODE',
+    speed: 'Responsive CPU replies (~40 tok/s)',
+    recommendedFor: 'Everyday office laptops',
     osReserveMb: 2048,
     engineFootprintMb: 1100,
-    contextWindow: '4,096 Tokens',
+    contextWindow: '4,096 tokens',
     description:
-      'Runs the compact local assistant engine in an isolated background thread. Leaves ample free memory for your browser and apps while providing natural language answers.',
+      'Runs the compact local assistant in an isolated background worker so your browser, spreadsheets, and window scrolling stay smooth with generous free memory.',
   },
   {
     id: 'ram-16',
     ramGb: 16,
     label: '16 GB RAM · Pro Workstation (Recommended)',
-    engineName: 'Balanced Local Reasoning Engine',
-    speed: 'High-Throughput (~65 tok/s)',
-    recommendedFor: 'Professional developers & analysts',
+    engineName: 'Balanced Local Reasoning',
+    modeTag: 'RECOMMENDED',
+    speed: 'Fast throughput (~65 tok/s)',
+    recommendedFor: 'Analysts, founders & developers',
     osReserveMb: 2048,
     engineFootprintMb: 2200,
-    contextWindow: '8,192 Tokens',
+    contextWindow: '8,192 tokens',
     description:
-      'Enables deep multi-document synthesis across dozens of contracts and spreadsheets with high speed, instant paragraph citations, and rich formatting.',
+      'Synthesizes answers across dozens of contracts, manuals, and workbooks with rapid inline citations and smooth multitasking alongside Office and your browser.',
   },
   {
     id: 'ram-32',
     ramGb: 32,
-    label: '32 GB+ RAM · Studio & Enterprise Rig',
+    label: '32 GB+ RAM · Studio & Clinic Rig',
     engineName: 'High-Performance Studio Engine',
-    speed: 'Hardware-Accelerated (100+ tok/s)',
-    recommendedFor: 'Power users, legal vaults, clinics',
+    modeTag: 'GPU READY',
+    speed: 'Hardware-accelerated (100+ tok/s)',
+    recommendedFor: 'Legal vaults, clinics & research teams',
     osReserveMb: 2048,
     engineFootprintMb: 3200,
-    contextWindow: '16,384 Tokens',
+    contextWindow: '16,384 tokens',
     description:
-      'Unlocks full GPU hardware acceleration and large document context windows for instantaneous answers across extensive multi-folder document archives.',
+      'Unlocks DirectML GPU acceleration and wide multi-document context windows for deep cross-file review across extensive local archives.',
   },
 ];
 
 /* =========================================================================
- * PRICING TIERS
+ * PRICING TIERS (No Jargon, No Merchant Names in Marketing Cards)
  * ========================================================================= */
 export interface PricingTier {
   id: 'FREE_STARTER' | 'PERSONAL' | 'CLOUD_PLUS' | 'CLINIC';
@@ -282,34 +324,44 @@ export interface PricingTier {
   badge: string;
   price: string;
   period: string;
-  billingNote: string;
-  description: string;
+  tagline: string;
   featured?: boolean;
   ctaLabel: string;
-  ctaHref: string;
-  isDownload?: boolean;
+  checkoutKey?: keyof typeof CHECKOUT_URLS;
   features: string[];
 }
 
 export const PRICING_TIERS: PricingTier[] = [
+  {
+    id: 'FREE_STARTER',
+    name: 'Free Starter',
+    badge: 'Forever Free',
+    price: '$0',
+    period: '/ forever',
+    tagline: 'Try GhostBrain on one folder with zero account needed.',
+    ctaLabel: 'Download Free (v0.1.2)',
+    features: [
+      '1 watched folder',
+      'Unlimited local search',
+      'Cited answers from your files',
+      '100% offline · zero telemetry',
+    ],
+  },
   {
     id: 'PERSONAL',
     name: 'Personal Pro',
     badge: 'Most Popular',
     price: '$49',
     period: '/ year',
-    billingNote: 'Instant offline key via Dodo Payments',
-    description:
-      'For professionals and founders who need to index and query multiple working folders on their PC.',
+    tagline: 'For professionals and founders working across multiple folders.',
     featured: true,
-    ctaLabel: 'Get Personal Pro — $49/yr',
-    ctaHref: DODO_CHECKOUT_URLS.personal,
+    ctaLabel: 'Get Personal Pro',
+    checkoutKey: 'personal',
     features: [
-      'Unlimited watched folders and external drives',
-      'All local engine performance tiers',
-      'In-place .docx and .xlsx editing with .bak backups',
-      'Expanded document memory & cross-file reasoning',
-      'Offline cryptographic license (zero phone-home)',
+      'Unlimited watched folders & external drives',
+      'In-place .docx & .xlsx edits with .bak backups',
+      'All hardware performance tiers unlocked',
+      'Works 100% offline — instant license key, zero phone-home',
     ],
   },
   {
@@ -318,36 +370,30 @@ export const PRICING_TIERS: PricingTier[] = [
     badge: 'Mobile Companion',
     price: '$4',
     period: '/ month',
-    billingNote: 'Cancel anytime via Dodo Payments portal',
-    description:
-      'Personal Pro plus hosted end-to-end encrypted mobile companion pairing and cloud co-processing.',
-    ctaLabel: 'Subscribe to Cloud+ — $4/mo',
-    ctaHref: DODO_CHECKOUT_URLS.cloudPlus,
+    tagline: 'Personal Pro plus encrypted phone access when away from your desk.',
+    ctaLabel: 'Subscribe to Cloud+',
+    checkoutKey: 'cloudPlus',
     features: [
-      'Everything in Personal Pro (unlimited folders)',
-      'Hosted /remote mobile companion relay',
-      'End-to-end encrypted QR pairing in seconds',
-      'Optional cloud co-processor for large workloads',
-      'Local privacy guard before optional cloud prompts',
+      'Everything in Personal Pro',
+      'Hosted encrypted /remote companion relay',
+      'One-scan QR pairing in seconds',
+      'Optional cloud assist with local privacy guard',
     ],
   },
   {
     id: 'CLINIC',
-    name: 'Clinic / Enterprise',
+    name: 'Clinic Air-Gap',
     badge: 'Air-Gap Enforced',
     price: '$199',
     period: '/ year',
-    billingNote: 'Per workstation · Volume discounts available',
-    description:
-      'For law firms, healthcare clinics, and researchers requiring verified air-gapped compliance.',
-    ctaLabel: 'Get Clinic License — $199/yr',
-    ctaHref: DODO_CHECKOUT_URLS.clinic,
+    tagline: 'For law firms, clinics, and labs requiring strict offline isolation.',
+    ctaLabel: 'Get Clinic License',
+    checkoutKey: 'clinic',
     features: [
-      'Hard Air-Gap Lock (external sockets physically disabled)',
-      'AES-256 encrypted local database storage',
-      'Tamper-evident local audit logs',
-      'Zero-telemetry architecture for strict compliance audits',
-      'Perpetual offline activation via USB or clipboard',
+      'Hard Air-Gap Lock (outbound network disabled)',
+      'AES-256 encrypted local knowledge database',
+      'Tamper-evident local activity logs',
+      'Works 100% offline — instant license key, zero phone-home',
     ],
   },
 ];
@@ -356,26 +402,26 @@ export const FAQ_ITEMS = [
   {
     question: 'Does GhostBrain ever upload my documents to the cloud?',
     answer:
-      'No. In default Offline Mode (Free Starter, Personal Pro, and Clinic), all file processing, indexing, and question answering happen 100% locally on your computer. Zero telemetry is collected and zero document bytes leave your hard drive.',
+      'No. In default Offline Mode (Free Starter, Personal Pro, and Clinic Air-Gap), file reading, indexing, search, and answer generation stay 100% on your Windows PC. Zero telemetry is collected and zero document bytes leave your drive.',
   },
   {
-    question: 'How does offline license activation work without internet?',
+    question: 'How does offline license activation work?',
     answer:
-      'When you purchase a license through our Merchant of Record (Dodo Payments), you receive a compact cryptographic token. The GhostBrain desktop app verifies this token mathematically using an embedded public key in less than a millisecond with zero network connection.',
+      'After checkout, you get an instant license key you can copy or save as a .txt backup. Paste it into Settings → License & Plan inside GhostBrain Desktop — it unlocks immediately with zero internet connection and zero phone-home.',
   },
   {
-    question: 'Will GhostBrain slow down my computer or freeze my screen?',
+    question: 'Will GhostBrain slow down my laptop?',
     answer:
-      'No. GhostBrain checks your available system memory before running and reserves a guaranteed 2,048 MB (2 GB) of RAM strictly for your operating system and other apps. Inference runs in an isolated background process so your interface stays smooth.',
+      'No. GhostBrain checks your available RAM at launch and keeps a strict 2,048 MB safety floor reserved for Windows and your other apps. Heavy work runs in a background worker so the interface stays crisp.',
   },
   {
-    question: 'Can I test it before purchasing a license?',
+    question: 'What is included in Free Starter?',
     answer:
-      'Yes. The Free Starter tier is included with the download and is 100% free forever for 1 watched folder. You only upgrade if you want unlimited folders or air-gapped clinic features.',
+      'Free Starter is $0 forever for 1 watched folder with unlimited local search and cited answers. No credit card, no sign-up, and no hidden query limits.',
   },
   {
     question: 'What is the refund policy?',
     answer:
-      'We offer a 14-day, no-questions-asked money-back guarantee for all paid licenses processed through Dodo Payments. You can cancel or request a refund anytime within 14 days.',
+      'Every paid license comes with a 14-day, no-questions-asked money-back guarantee. See the Refunds page for full cancellation and support details.',
   },
 ];

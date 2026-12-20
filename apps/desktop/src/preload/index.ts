@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type {
   GhostBrainApi,
   PowerMode,
@@ -50,6 +50,7 @@ const api: GhostBrainApi & {
   getHardwareProfile: () => Promise<any>;
   setForceCpuOnly: (enabled: boolean) => Promise<any>;
   setSelectedTier: (tier: 'MID' | 'HIGH' | 'MAX') => Promise<any>;
+  getPathForFile: (file: File) => string;
   onRagProgress: (callback: (progress: any) => void) => () => void;
 } = {
   invokeSafe: <T = unknown>(channel: string, ...args: unknown[]) => invokeEnvelope<T>(channel, ...args),
@@ -57,6 +58,16 @@ const api: GhostBrainApi & {
   getHardwareProfile: () => invokeData('hardware:get-profile'),
   setForceCpuOnly: (enabled: boolean) => invokeData('hardware:set-force-cpu', enabled),
   setSelectedTier: (tier: 'MID' | 'HIGH' | 'MAX') => invokeData('hardware:set-tier', tier),
+  getPathForFile: (file: File): string => {
+    try {
+      if (webUtils && typeof webUtils.getPathForFile === 'function') {
+        return webUtils.getPathForFile(file) || '';
+      }
+    } catch {
+      // Safe fallback when webUtils is unavailable or file is not backed by disk
+    }
+    return '';
+  },
 
   // Folders
   listFolders: () => invokeData('folders:list'),

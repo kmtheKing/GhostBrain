@@ -266,6 +266,9 @@ export interface GhostBrainApi {
   onDevicesUpdated?: (callback: (devices: PairedDeviceRecord[]) => void) => () => void;
   onRemoteMessage?: (callback: (msg: any) => void) => () => void;
 
+  // Sandboxed Drag-and-Drop File Path Bridge
+  getPathForFile?: (file: File) => string;
+
   // Window
   minimizeWindow: () => void;
   maximizeWindow: () => void;

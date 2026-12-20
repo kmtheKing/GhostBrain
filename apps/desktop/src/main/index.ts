@@ -106,6 +106,10 @@ function seedFirstRunSampleWorkspace(): void {
 let mainWindow: BrowserWindow | null = null;
 let watcherManager: FolderWatcherManager | null = null;
 let isQuitting = false;
+let rendererCrashCount = 0;
+let rendererHealthyTimer: ReturnType<typeof setTimeout> | null = null;
+const MAX_RENDERER_RECOVERIES = 3;
+const RENDERER_HEALTHY_RESET_MS = 10_000;
 
 // Configure electron-updater for Cloudflare R2 OTA updates
 const autoUpdater: AppUpdater =
@@ -195,6 +199,19 @@ if (!gotTheLock) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       if (!mainWindow.isVisible()) mainWindow.show();
       mainWindow.focus();
+    }
+  });
+
+  app.on('child-process-gone', (_event, details) => {
+    logger.error('app:child-process-gone', details.reason || 'Child process exited', {
+      type: details.type,
+      reason: details.reason,
+      exitCode: details.exitCode,
+      name: details.name,
+      serviceName: details.serviceName
+    });
+    if (!isQuitting && details.reason !== 'clean-exit') {
+      console.warn(`[Main] Child process gone (${details.type}): ${details.reason} (exit ${details.exitCode})`);
     }
   });
 
@@ -335,6 +352,34 @@ function createWindow(): void {
       exitCode: details.exitCode,
       reason: details.reason
     });
+    if (rendererHealthyTimer) {
+      clearTimeout(rendererHealthyTimer);
+      rendererHealthyTimer = null;
+    }
+    if (isQuitting || details.reason === 'clean-exit' || !mainWindow || mainWindow.isDestroyed()) {
+      return;
+    }
+    if (rendererCrashCount < MAX_RENDERER_RECOVERIES) {
+      rendererCrashCount += 1;
+      console.warn(`[Main] Renderer process gone (${details.reason}). Attempting recovery ${rendererCrashCount}/${MAX_RENDERER_RECOVERIES}...`);
+      const targetWindow = mainWindow;
+      const recoveryTimer = setTimeout(() => {
+        if (!isQuitting && !targetWindow.isDestroyed()) {
+          targetWindow.webContents.reload();
+        }
+      }, 500);
+      if (typeof recoveryTimer.unref === 'function') recoveryTimer.unref();
+    } else {
+      console.error(`[Main] Renderer recovery aborted after ${MAX_RENDERER_RECOVERIES} consecutive crashes (${details.reason}).`);
+    }
+  });
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (rendererHealthyTimer) clearTimeout(rendererHealthyTimer);
+    rendererHealthyTimer = setTimeout(() => {
+      rendererCrashCount = 0;
+      rendererHealthyTimer = null;
+    }, RENDERER_HEALTHY_RESET_MS);
+    if (typeof rendererHealthyTimer.unref === 'function') rendererHealthyTimer.unref();
   });
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
     logger.error('renderer:did-fail-load', `${errorDescription} (${errorCode})`, { validatedURL, errorCode });
@@ -402,6 +447,10 @@ function createWindow(): void {
 
 app.on('before-quit', async () => {
   isQuitting = true;
+  if (rendererHealthyTimer) {
+    clearTimeout(rendererHealthyTimer);
+    rendererHealthyTimer = null;
+  }
   if (watcherManager) {
     await watcherManager.stopAll();
   }

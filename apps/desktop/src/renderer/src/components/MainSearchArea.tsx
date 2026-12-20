@@ -1,9 +1,26 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, FolderPlus, Check, Copy, ArrowRight, Cpu, FileText, Folder, Sparkles } from 'lucide-react';
+import {
+  Search,
+  FolderPlus,
+  Check,
+  Copy,
+  ArrowRight,
+  Cpu,
+  FileText,
+  Sparkles,
+  X
+} from 'lucide-react';
 import { Brand, Button, Badge, Dialog } from '../../../../../web/src/ui';
 import { Composer } from './Composer';
 import { ModelSetupBanner } from './ModelSetupBanner';
-import { MessageContent, readableMessage, isSearchResponse, sourceName } from './MessageContent';
+import {
+  MessageContent,
+  readableMessage,
+  isSearchResponse,
+  sourceName,
+  type CitationTarget,
+  type InlineCitationItem
+} from './MessageContent';
 import { UserErrorBanner } from './UserErrorBanner';
 import { toUserSafeError, type UserSafeError } from '../errors';
 import type { RagProgressEvent } from '../env';
@@ -17,13 +34,15 @@ const OFFICE_ACTION_CHIPS = [
   'Draft a client email from this'
 ] as const;
 
-interface CitationItem {
-  tag: string;
-  relPath: string;
-  fileName: string;
-  sectionOrPage?: string | null;
+const STARTER_PROMPTS = [
+  'Summarize my latest documents',
+  'Extract deadlines & action items',
+  'Compare key details across my files',
+  'Draft a status email from my notes'
+] as const;
+
+interface CitationItem extends InlineCitationItem {
   score: number;
-  text?: string;
 }
 
 interface RetrievedChunk {
@@ -54,11 +73,13 @@ interface ChatMessage {
 }
 
 interface MainSearchAreaProps {
-  onCitationClick?: (citation: string) => void;
+  onCitationClick?: (citation: CitationTarget) => void;
   onOpenSettings?: () => void;
   onAddFolder: () => void;
   contextToggle?: React.ReactNode;
   indexedChunks: number;
+  isModelOnline?: boolean;
+  modelChecked?: boolean;
 }
 
 function mapCitations(rawCitations: any[] = []): CitationItem[] {
@@ -89,20 +110,27 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
   onOpenSettings,
   onAddFolder,
   contextToggle,
-  indexedChunks
+  indexedChunks,
+  isModelOnline = false,
+  modelChecked = false
 }) => {
-  const [modelChecked, setModelChecked] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [clearError, setClearError] = useState('');
   const activeStreamCleanup = useRef<(() => void) | null>(null);
-  useEffect(() => () => activeStreamCleanup.current?.(), []);
+  const streamRunIdRef = useRef(0);
+  const activeAssistantIdRef = useRef<string | null>(null);
+  useEffect(() => () => {
+    streamRunIdRef.current++;
+    activeStreamCleanup.current?.();
+  }, []);
+
   const [promptInput, setPromptInput] = useState('');
   const [isRunning, setIsRunning] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedDraftId, setCopiedDraftId] = useState<string | null>(null);
-  const [hasLocalModel, setHasLocalModel] = useState<boolean>(false);
+  const hasLocalModel = Boolean(isModelOnline);
 
-  // Day 3/4 Open-File Focus Pinning
+  // Open-File Focus Pinning
   const [activeFilePath, setActiveFilePath] = useState<string | null>(
     () => (window as any).__gbActiveFilePath || null
   );
@@ -121,21 +149,6 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
     };
     window.addEventListener('ghostbrain:active-file-changed', onActiveFileChanged);
     return () => window.removeEventListener('ghostbrain:active-file-changed', onActiveFileChanged);
-  }, []);
-
-  useEffect(() => {
-    const checkModel = async () => {
-      if (window.ghostbrain?.getSystemTelemetry) {
-        try {
-          const sys = await window.ghostbrain.getSystemTelemetry();
-          setHasLocalModel(Boolean(sys.isModelOnline));
-          setModelChecked(true);
-        } catch {}
-      }
-    };
-    checkModel();
-    const interval = setInterval(checkModel, 3000);
-    return () => clearInterval(interval);
   }, []);
 
   const handleOpenSettingsTab = () => {
@@ -216,30 +229,59 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
     }
   }, []);
 
-  // Listen to incoming remote messages from web remote
+  // Listen to incoming remote messages from web remote (upsert/merge to avoid stuck empty bubbles)
   useEffect(() => {
     if (window.ghostbrain?.onRemoteMessage) {
       const unsub = window.ghostbrain.onRemoteMessage((remoteMsg: any) => {
         if (!remoteMsg || !remoteMsg.id) return;
         setMessages((prev) => {
-          if (prev.some((m) => m.id === remoteMsg.id)) return prev;
           const items = mapCitations(remoteMsg.citations);
+          const incomingText = typeof remoteMsg.content === 'string' ? remoteMsg.content : '';
+          const incomingChunks: RetrievedChunk[] = items.map((c) => ({
+            filename: c.fileName,
+            type: 'document',
+            score: c.score,
+            scoreMetric: `Score: ${c.score.toFixed(3)}`,
+            snippet: c.text || ''
+          }));
+          const existingIdx = prev.findIndex((m) => m.id === remoteMsg.id);
+
+          if (existingIdx !== -1) {
+            const existing = prev[existingIdx];
+            const nextText =
+              incomingText.length > 0 || !existing.text ? incomingText : existing.text;
+            const nextItems = items.length > 0 ? items : existing.citationItems || [];
+            const nextDocs = items.length > 0 ? items.map((c) => c.relPath) : existing.sourceDocs || [];
+            const nextChunks = incomingChunks.length > 0 ? incomingChunks : existing.chunks || [];
+            const nextThoughts =
+              Array.isArray(remoteMsg.thoughts) && remoteMsg.thoughts.length > 0
+                ? remoteMsg.thoughts
+                : existing.thoughts;
+
+            const updated = [...prev];
+            updated[existingIdx] = {
+              ...existing,
+              sender: remoteMsg.role === 'user' ? 'user' : existing.sender,
+              text: nextText,
+              thoughts: nextThoughts,
+              sourceDocs: nextDocs,
+              citationItems: nextItems,
+              chunks: nextChunks,
+              liveProgress: nextText.length > 0 ? null : existing.liveProgress
+            };
+            return updated;
+          }
+
           return [
             ...prev,
             {
               id: remoteMsg.id,
               sender: remoteMsg.role === 'user' ? 'user' : 'assistant',
-              text: remoteMsg.content,
+              text: incomingText,
               thoughts: remoteMsg.thoughts,
               sourceDocs: items.map((c) => c.relPath),
               citationItems: items,
-              chunks: items.map((c) => ({
-                filename: c.fileName,
-                type: 'document',
-                score: c.score,
-                scoreMetric: `Score: ${c.score.toFixed(3)}`,
-                snippet: c.text || ''
-              }))
+              chunks: incomingChunks
             }
           ];
         });
@@ -260,6 +302,28 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
     } else {
       setCopiedId(id);
       setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800);
+    }
+  };
+
+  const handleStopStream = () => {
+    streamRunIdRef.current++;
+    activeStreamCleanup.current?.();
+    activeStreamCleanup.current = null;
+    const stoppedId = activeAssistantIdRef.current;
+    activeAssistantIdRef.current = null;
+    setIsRunning(false);
+    if (stoppedId) {
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === stoppedId
+            ? {
+                ...msg,
+                text: msg.text || 'Generation stopped before a response completed.',
+                liveProgress: null
+              }
+            : msg
+        )
+      );
     }
   };
 
@@ -288,8 +352,10 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
     const effectiveScope: 'active_file' | 'all_folders' =
       overrideFocus?.scope || (effectiveFile ? scope : 'all_folders');
 
+    const runId = ++streamRunIdRef.current;
     const userMsgId = `user-${Date.now()}`;
     const assistantMsgId = `assistant-${Date.now()}`;
+    activeAssistantIdRef.current = assistantMsgId;
     activeThoughtsRef.current = [];
     activeProgressTraceRef.current = [];
 
@@ -334,7 +400,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
       let accumulatedText = '';
 
       const unsubProgress = window.ghostbrain.onRagProgress?.((prog: RagProgressEvent) => {
-        if (!prog?.stage) return;
+        if (runId !== streamRunIdRef.current || !prog?.stage) return;
         const label =
           prog.stage === 'reading_sources' && typeof prog.matchCount === 'number'
             ? `Found ${prog.matchCount} matching section${prog.matchCount === 1 ? '' : 's'}`
@@ -356,6 +422,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
       });
 
       const unsubToken = window.ghostbrain.onChatToken((payload: ChatTokenPayload) => {
+        if (runId !== streamRunIdRef.current) return;
         accumulatedText += payload.delta;
         setMessages((prev) =>
           prev.map((msg) => (msg.id === assistantMsgId ? { ...msg, text: accumulatedText } : msg))
@@ -363,6 +430,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
       });
 
       const unsubDone = window.ghostbrain.onChatDone((payload: ChatDonePayload & { intent?: string; confidence?: string }) => {
+        if (runId !== streamRunIdRef.current) return;
         const elapsed = Date.now() - startTime;
         const items = mapCitations(Array.isArray(payload.citations) ? payload.citations : []);
         const gatedDocs = items.map((c) => c.relPath);
@@ -391,6 +459,8 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
               : msg
           )
         );
+        activeAssistantIdRef.current = null;
+        activeStreamCleanup.current = null;
         setIsRunning(false);
 
         if (window.ghostbrain?.saveChatMessage) {
@@ -424,6 +494,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
           scope: effectiveScope
         } as any);
       } catch (err: any) {
+        if (runId !== streamRunIdRef.current) return;
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === assistantMsgId
@@ -436,6 +507,8 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
               : msg
           )
         );
+        activeAssistantIdRef.current = null;
+        activeStreamCleanup.current = null;
         setIsRunning(false);
         unsubProgress?.();
         unsubToken();
@@ -449,6 +522,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
             : msg
         )
       );
+      activeAssistantIdRef.current = null;
       setIsRunning(false);
     }
   };
@@ -462,7 +536,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
         </div>
         <div className="gb-assistant-tools">
           <Badge tone={hasLocalModel ? 'success' : 'info'}>
-            {modelChecked ? (hasLocalModel ? 'Local model ready' : 'Search only') : 'Checking model…'}
+            {modelChecked ? (hasLocalModel ? 'Local AI ready' : 'Search only') : 'Checking model…'}
           </Badge>
           {contextToggle}
         </div>
@@ -503,15 +577,13 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
                 </button>
               </div>
               <p className="gb-index-note">
-                {indexedChunks === null
-                  ? 'Checking your knowledge…'
-                  : indexedChunks
-                  ? `${indexedChunks} searchable section${indexedChunks === 1 ? '' : 's'} available.`
+                {indexedChunks
+                  ? `${indexedChunks.toLocaleString()} searchable section${indexedChunks === 1 ? '' : 's'} available.`
                   : 'No searchable sections yet. Add a folder to search your knowledge.'}
               </p>
-              {indexedChunks !== null && indexedChunks > 0 && (
-                <div className="gb-starters" aria-label="Suggested searches">
-                  {['Find project notes', 'Search for a code identifier'].map((starter) => (
+              {indexedChunks > 0 && (
+                <div className="gb-starters" aria-label="Suggested prompts">
+                  {STARTER_PROMPTS.map((starter) => (
                     <Button
                       key={starter}
                       variant="secondary"
@@ -533,8 +605,9 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
                 msg.sender === 'assistant'
                   ? messages.slice(0, index).reverse().find((item) => item.sender === 'user')
                   : undefined;
-              const showCopyDraft = msg.sender === 'assistant' && Boolean(msg.text) && isDraftMessage(msg, prevUserMsg?.text);
-              const citationsToRender =
+              const showCopyDraft =
+                msg.sender === 'assistant' && Boolean(msg.text) && isDraftMessage(msg, prevUserMsg?.text);
+              const citationsToRender: CitationItem[] =
                 msg.citationItems && msg.citationItems.length > 0
                   ? msg.citationItems.slice(0, 4)
                   : (msg.sourceDocs || []).filter(Boolean).slice(0, 4).map((doc, idx) => ({
@@ -610,7 +683,12 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
                       )}
 
                       {msg.text ? (
-                        <MessageContent text={msg.text} paths={msg.sourceDocs} />
+                        <MessageContent
+                          text={msg.text}
+                          paths={msg.sourceDocs}
+                          citations={citationsToRender}
+                          onCitationClick={onCitationClick}
+                        />
                       ) : (
                         !msg.error && !msg.liveProgress && (
                           <p role="status" className="gb-muted">
@@ -627,7 +705,9 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
                               variant="secondary"
                               data-purpose="citation-pill"
                               data-citation-tag={cite.tag}
-                              onClick={() => onCitationClick?.(cite.relPath)}
+                              onClick={() =>
+                                onCitationClick?.({ path: cite.relPath, excerpt: cite.text })
+                              }
                             >
                               {cite.tag} {cite.fileName}
                               {cite.sectionOrPage ? ` · ${cite.sectionOrPage}` : ''}
@@ -662,57 +742,74 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
           <ModelSetupBanner onSetup={handleOpenSettingsTab} onDismiss={() => setIsBannerDismissed(true)} />
         )}
 
-        {/* Day 4B: Open-File Focus Pinning Toggle & 4 Contextual Office Action Chips */}
-        <div
-          className="gb-composer-wrap"
-          data-purpose="focus-scope-bar"
-          style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <Button
-              variant={scope === 'active_file' && activeFilePath ? 'primary' : 'secondary'}
-              data-purpose="scope-this-file-btn"
-              disabled={!activeFilePath}
-              onClick={() => setScope('active_file')}
-            >
-              <FileText size={13} /> This File{activeFilePath ? `: ${sourceName(activeFilePath)}` : ''}
-            </Button>
-            <Button
-              variant={scope === 'all_folders' || !activeFilePath ? 'primary' : 'secondary'}
-              data-purpose="scope-all-folders-btn"
-              onClick={() => setScope('all_folders')}
-            >
-              <Folder size={13} /> All Folders
-            </Button>
-          </div>
-
-          {activeFilePath && (
-            <div
-              data-purpose="office-action-chips"
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}
-            >
-              {OFFICE_ACTION_CHIPS.map((chip) => (
-                <Button
-                  key={chip}
-                  variant="secondary"
-                  data-purpose="office-action-chip"
-                  disabled={isRunning}
-                  style={{ minHeight: '32px', padding: '0 10px', fontSize: '12px' }}
-                  onClick={() =>
-                    void handleRunPrompt(chip, { scope: 'active_file', activeFilePath })
-                  }
+        {/* Open-File Focus Scope Pill & Contextual Office Action Chips (hidden when no file is open) */}
+        {activeFilePath && (
+          <div
+            className="gb-composer-wrap"
+            data-purpose="focus-scope-bar"
+            style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              {scope === 'active_file' ? (
+                <div
+                  className="gb-scope-pill"
+                  data-purpose="scope-this-file-btn"
+                  data-variant="primary"
                 >
-                  {chip}
+                  <FileText size={13} aria-hidden="true" />
+                  <span>
+                    Scoped to: <strong>{sourceName(activeFilePath)}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="gb-scope-pill-dismiss"
+                    data-purpose="scope-all-folders-btn"
+                    aria-label="Clear file scope and search all folders"
+                    title="Search all folders instead"
+                    onClick={() => setScope('all_folders')}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <Button
+                  variant="secondary"
+                  data-purpose="scope-this-file-btn"
+                  style={{ minHeight: '30px', padding: '0 10px', fontSize: '12px' }}
+                  onClick={() => setScope('active_file')}
+                >
+                  <FileText size={13} /> Focus: {sourceName(activeFilePath)}
                 </Button>
-              ))}
+              )}
+
+              <div
+                data-purpose="office-action-chips"
+                style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}
+              >
+                {OFFICE_ACTION_CHIPS.map((chip) => (
+                  <Button
+                    key={chip}
+                    variant="secondary"
+                    data-purpose="office-action-chip"
+                    disabled={isRunning}
+                    style={{ minHeight: '30px', padding: '0 10px', fontSize: '12px' }}
+                    onClick={() =>
+                      void handleRunPrompt(chip, { scope: 'active_file', activeFilePath })
+                    }
+                  >
+                    {chip}
+                  </Button>
+                ))}
+              </div>
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         <Composer
           value={promptInput}
           onChange={setPromptInput}
           onSubmit={() => void handleRunPrompt()}
+          onStop={handleStopStream}
           busy={isRunning}
           modelReady={hasLocalModel}
         />

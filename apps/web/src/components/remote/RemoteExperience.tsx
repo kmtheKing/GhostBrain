@@ -32,30 +32,25 @@ export default function RemoteExperience() {
     return () => window.removeEventListener('hashchange', handleHash);
   }, []);
 
-  // Reconnect resilience when network returns or mobile tab regains focus
+  // Reconnect & dead-socket probe resilience when network returns, bfcache restores, or mobile tab regains focus
   useEffect(() => {
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
-    const attemptReconnect = () => {
-      const snap = relayClient.getSnapshot();
-      if (!snap.paired) return;
-      const recoverableError =
-        snap.status === 'error' &&
-        /no authenticated session|closed|unreachable|timed out/i.test(snap.error || '');
-      if (snap.status === 'disconnected' || recoverableError) {
-        if (retryTimer) clearTimeout(retryTimer);
-        retryTimer = setTimeout(() => {
-          void relayClient.connect().catch(() => {});
-        }, 400);
-      }
+    const attemptProbe = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => {
+        relayClient.probeConnection();
+      }, 200);
     };
     const onVisible = () => {
-      if (document.visibilityState === 'visible') attemptReconnect();
+      if (document.visibilityState === 'visible') attemptProbe();
     };
-    window.addEventListener('online', attemptReconnect);
+    window.addEventListener('online', attemptProbe);
+    window.addEventListener('pageshow', attemptProbe);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       if (retryTimer) clearTimeout(retryTimer);
-      window.removeEventListener('online', attemptReconnect);
+      window.removeEventListener('online', attemptProbe);
+      window.removeEventListener('pageshow', attemptProbe);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);

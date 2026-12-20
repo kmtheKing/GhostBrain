@@ -1,3 +1,36 @@
+export interface RemoteStatusDisplay {
+ badge: string;
+ label: string;
+ tone: 'connected' | 'connecting' | 'offline' | 'revoked' | 'unpaired';
+}
+
+export function getRemoteStatusDisplay(state: {
+ status: 'disconnected' | 'connecting' | 'handshaking' | 'connected' | 'error';
+ paired: boolean;
+ revoked?: boolean;
+}): RemoteStatusDisplay {
+ if (state.revoked) {
+  return { badge: 'Revoked', label: 'Access revoked — pair again', tone: 'revoked' };
+ }
+ if (state.status === 'connected') {
+  return { badge: 'Connected', label: 'Desktop connected', tone: 'connected' };
+ }
+ if (state.status === 'handshaking') {
+  return { badge: 'Verifying E2EE…', label: 'Verifying end-to-end encryption…', tone: 'connecting' };
+ }
+ if (state.status === 'connecting') {
+  return { badge: 'Connecting…', label: 'Connecting to desktop…', tone: 'connecting' };
+ }
+ if (state.paired) {
+  return {
+   badge: 'PC Offline · Retrying',
+   label: state.status === 'error' ? 'Connection interrupted — retrying' : 'PC offline — retrying automatically',
+   tone: 'offline'
+  };
+ }
+ return { badge: 'Not Paired', label: 'Not paired', tone: 'unpaired' };
+}
+
 export function connectionMessage(error:unknown):string {
  const text=String(error instanceof Error?error.message:error||'');
  if(/WebCrypto|Unrecognized name|algorithm.*not supported/i.test(text))return 'This browser lacks required cryptography support. The desktop connection is unavailable in this browser.';

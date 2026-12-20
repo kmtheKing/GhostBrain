@@ -1,15 +1,31 @@
+export interface HostGpuTelemetry {
+  available: boolean;
+  active: boolean;
+  backend: string;
+  device: string | null;
+  dedicatedVramMB: number | null;
+  gpuLayers: string | number;
+}
 export interface HostTelemetry {
   cpuLoad: number; cpuCores: number; cpuModel: string; totalRamMB: number; usedRamMB: number;
   activeModel: string | null; tier: string; isModelOnline: boolean;
+  computeBackend?: string; gpu?: HostGpuTelemetry;
 }
 export interface RemoteChatMessage {
   id: string; conversationId: string; role: 'user' | 'assistant' | 'system'; content: string;
   thoughts?: string[]; citations?: any[]; createdAt: number; timestamp: number; streaming?: boolean;
 }
+export interface QueuedNote {
+  id: string;
+  title: string;
+  body: string;
+  payload: string;
+  createdAt: number;
+}
 export interface RelaySnapshot {
   status: 'disconnected' | 'connecting' | 'handshaking' | 'connected' | 'error';
-  error: string | null; paired: boolean; timeline: RemoteChatMessage[];
-  telemetry: HostTelemetry | null; isStreaming: boolean;
+  error: string | null; paired: boolean; revoked: boolean; timeline: RemoteChatMessage[];
+  telemetry: HostTelemetry | null; isStreaming: boolean; queuedNotes: QueuedNote[];
 }
 interface Identity { privateKeyObj?: CryptoKey; privateJwk?: JsonWebKey; privateHex?: string; publicHex: string; fingerprint: string }
 interface Pin { identityPub: string; fingerprint: string }
@@ -468,9 +484,15 @@ export class BrowserRelayClient {
   private rejectConnection: ((error: Error) => void) | null = null;
   private deadline: ReturnType<typeof setTimeout> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private probeTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastPongAt = 0;
   private retryCount = 0;
   private reconnectWanted = false;
   private connectionGeneration = 0;
+  private outboxKey: string;
+  private outbox: QueuedNote[] = [];
+  private inFlightNoteId: string | null = null;
 
   constructor(options: BrowserRelayOptions = {}) {
     this.storage = options.storage || (typeof localStorage !== 'undefined' ? localStorage : fallbackStorage);
@@ -478,10 +500,137 @@ export class BrowserRelayClient {
     this.relayUrl = options.relayUrl || this.storage.getItem('ghostbrain_relay_url') || defaultRelayUrl();
     this.sessionId = options.sessionId || this.storage.getItem('ghostbrain_session_id') || 'default-vault-session';
     this.pinKey = `ghostbrain_remote_v2_desktop:${encodeURIComponent(this.relayUrl.replace(/\/$/, ''))}:${encodeURIComponent(this.sessionId)}`;
+    this.outboxKey = `ghostbrain_remote_note_outbox:${encodeURIComponent(this.sessionId)}`;
+    this.outbox = this.loadOutbox();
     const storedPin = this.storage.getItem(this.pinKey);
     if (storedPin) { try { const pin = JSON.parse(storedPin); unhex(pin.identityPub, 32); if (!/^[A-Z2-7]{20}$/.test(pin.fingerprint)) throw new Error('Invalid pinned fingerprint'); this.pin = pin; } catch { this.storage.removeItem(this.pinKey); } }
-    this.snapshot = { status: 'disconnected', error: null, paired: Boolean(this.pin), timeline: [], telemetry: null, isStreaming: false };
+    this.snapshot = {
+      status: 'disconnected',
+      error: null,
+      paired: Boolean(this.pin),
+      revoked: false,
+      timeline: [],
+      telemetry: null,
+      isStreaming: false,
+      queuedNotes: [...this.outbox]
+    };
+    this.bindLifecycleProbes();
   }
+  private loadOutbox(): QueuedNote[] {
+    try {
+      const raw = this.storage.getItem(this.outboxKey);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(
+        (item): item is QueuedNote =>
+          item &&
+          typeof item.id === 'string' &&
+          typeof item.title === 'string' &&
+          typeof item.body === 'string' &&
+          typeof item.payload === 'string' &&
+          Number.isFinite(item.createdAt)
+      );
+    } catch {
+      return [];
+    }
+  }
+  private persistOutbox(): void {
+    try {
+      if (this.outbox.length === 0) {
+        this.storage.removeItem(this.outboxKey);
+      } else {
+        this.storage.setItem(this.outboxKey, JSON.stringify(this.outbox));
+      }
+    } catch {}
+    this.update({ queuedNotes: [...this.outbox] });
+  }
+  private bindLifecycleProbes(): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const onProbe = () => this.probeConnection();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') this.probeConnection();
+    };
+    window.addEventListener('pageshow', onProbe);
+    document.addEventListener('visibilitychange', onVisible);
+  }
+  private startHeartbeat(ws: WebSocket, generation: number): void {
+    this.stopHeartbeat();
+    this.lastPongAt = Date.now();
+    this.pingTimer = setInterval(() => {
+      if (ws !== this.socket || generation !== this.connectionGeneration || ws.readyState !== WebSocket.OPEN) {
+        this.stopHeartbeat();
+        return;
+      }
+      if (Date.now() - this.lastPongAt > 60_000) {
+        this.reconnectStaleSocket(ws, generation);
+        return;
+      }
+      try {
+        ws.send('PING');
+      } catch {
+        this.reconnectStaleSocket(ws, generation);
+      }
+    }, 25_000);
+  }
+  private stopHeartbeat(): void {
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
+    if (this.probeTimer) {
+      clearTimeout(this.probeTimer);
+      this.probeTimer = null;
+    }
+  }
+  private reconnectStaleSocket(ws: WebSocket, generation: number): void {
+    if (ws !== this.socket || generation !== this.connectionGeneration) return;
+    this.stopHeartbeat();
+    this.socket = null;
+    this.c2s = null;
+    this.s2c = null;
+    try { ws.close(1000, 'Stale socket detected by heartbeat probe'); } catch {}
+    this.update({ status: 'disconnected', isStreaming: false });
+    this.rejectPending(new Error('Connection interrupted; reconnecting…'));
+    if (this.pin && !this.pendingCode && !this.snapshot.revoked) {
+      this.reconnectWanted = true;
+      void this.connect().catch(() => {});
+    }
+  }
+  probeConnection = (): void => {
+    if (!this.pin || this.snapshot.revoked || this.pendingCode) return;
+    const ws = this.socket;
+    const generation = this.connectionGeneration;
+    if (this.snapshot.status === 'connected' && ws) {
+      if (ws.readyState !== WebSocket.OPEN || Date.now() - this.lastPongAt > 45_000) {
+        this.reconnectStaleSocket(ws, generation);
+        return;
+      }
+      if (this.probeTimer) return;
+      const probeStart = Date.now();
+      try {
+        ws.send('PING');
+      } catch {
+        this.reconnectStaleSocket(ws, generation);
+        return;
+      }
+      if (this.probeTimer) clearTimeout(this.probeTimer);
+      this.probeTimer = setTimeout(() => {
+        this.probeTimer = null;
+        if (ws === this.socket && generation === this.connectionGeneration && this.lastPongAt < probeStart) {
+          this.reconnectStaleSocket(ws, generation);
+        }
+      }, 6_000);
+      return;
+    }
+    const recoverableError =
+      this.snapshot.status === 'error' &&
+      /no authenticated session|closed|unreachable|timed out|interrupted/i.test(this.snapshot.error || '');
+    if (this.snapshot.status === 'disconnected' || recoverableError) {
+      this.reconnectWanted = true;
+      void this.connect().catch(() => {});
+    }
+  };
   getSnapshot = (): RelaySnapshot => this.snapshot;
   subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => this.listeners.delete(listener); };
   private update(patch: Partial<RelaySnapshot>): void { this.snapshot = { ...this.snapshot, ...patch }; for (const listener of this.listeners) listener(); }
@@ -541,10 +690,13 @@ export class BrowserRelayClient {
       this.sessionId = targetSession;
       try { this.storage.setItem('ghostbrain_session_id', targetSession); } catch {}
       this.pinKey = `ghostbrain_remote_v2_desktop:${encodeURIComponent(this.relayUrl.replace(/\/$/, ''))}:${encodeURIComponent(this.sessionId)}`;
+      this.outboxKey = `ghostbrain_remote_note_outbox:${encodeURIComponent(this.sessionId)}`;
+      this.outbox = this.loadOutbox();
+      this.inFlightNoteId = null;
     }
     this.pendingCode = parsed.code;
     this.expectedDesktopFp = options?.expectedFp || parsed.expectedFp || null;
-    this.update({ timeline: [], telemetry: null });
+    this.update({ timeline: [], telemetry: null, revoked: false, queuedNotes: [...this.outbox] });
     return this.connect();
   }
   connect = (): Promise<void> => {
@@ -589,18 +741,25 @@ export class BrowserRelayClient {
     base.pathname = `${base.pathname.replace(/\/$/, '')}/session/${encodeURIComponent(this.sessionId)}`;
     base.search = new URLSearchParams({ role: 'mobile', fingerprint: identity.fingerprint }).toString();
     const ws = new WebSocket(base.toString()); this.socket = ws; this.c2s = null; this.s2c = null; this.sendCounter = 0; this.receiveCounter = 0; this.inbound = Promise.resolve(); this.outbound = Promise.resolve();
-    ws.onopen = () => { if (ws !== this.socket) return; this.update({ status: 'handshaking' }); ws.send(JSON.stringify({ type: 'HELLO', sessionId: this.sessionId, from: identity.fingerprint, to: this.pendingCode ? 'desktop' : this.pin!.fingerprint, payload })); };
-    ws.onmessage = event => { if (ws !== this.socket) return; this.inbound = this.inbound.then(async () => { if (ws === this.socket) await this.receive(JSON.parse(String(event.data)), generation); }).catch(error => { if (ws === this.socket) this.fail(error); }); };
+    ws.onopen = () => { if (ws !== this.socket) return; this.startHeartbeat(ws, generation); this.update({ status: 'handshaking' }); ws.send(JSON.stringify({ type: 'HELLO', sessionId: this.sessionId, from: identity.fingerprint, to: this.pendingCode ? 'desktop' : this.pin!.fingerprint, payload })); };
+    ws.onmessage = event => {
+      if (ws !== this.socket) return;
+      this.lastPongAt = Date.now();
+      const raw = String(event.data);
+      if (raw === 'PONG') return;
+      this.inbound = this.inbound.then(async () => { if (ws === this.socket) await this.receive(JSON.parse(raw), generation); }).catch(error => { if (ws === this.socket) this.fail(error); });
+    };
     ws.onerror = () => { if (ws === this.socket) this.fail(new Error(`WebSocket relay unreachable: ${this.relayUrl}`)); };
     ws.onclose = () => {
-      if (ws !== this.socket) return; this.socket = null; this.c2s = null; this.s2c = null;
+      if (ws !== this.socket) return; this.stopHeartbeat(); this.socket = null; this.c2s = null; this.s2c = null; this.inFlightNoteId = null;
       if (this.snapshot.status !== 'error') this.update({ status: 'disconnected', isStreaming: false });
       this.rejectPending(new Error('Relay connection closed before synchronization completed.'));
-      if (this.reconnectWanted && this.pin && !this.pendingCode) this.scheduleReconnect();
+      if (this.reconnectWanted && this.pin && !this.pendingCode && !this.snapshot.revoked) this.scheduleReconnect();
     };
   }
   private rejectPending(error: Error): void { if (this.deadline) clearTimeout(this.deadline); this.deadline = null; this.rejectConnection?.(error); this.resolveConnection = null; this.rejectConnection = null; this.connection = null; }
   private fail(error: unknown): void {
+    this.stopHeartbeat();
     const failure = error instanceof Error ? error : new Error(String(error));
     this.update({ status: 'error', error: failure.message, isStreaming: false }); this.rejectPending(failure);
     this.socket?.close(1000, 'Authentication or protocol failure');
@@ -687,16 +846,20 @@ export class BrowserRelayClient {
     if (data.type === 'SYNC_INIT') {
       if (!Array.isArray(data.timeline)) throw new Error('Desktop synchronization omitted its timeline');
       const messages = new Map<string, RemoteChatMessage>(); for (const raw of data.timeline) { const message = this.canonical(raw); if (message.conversationId === 'default') messages.set(message.id, message); }
-      this.pendingCode = null; this.retryCount = 0;
+      this.pendingCode = null; this.retryCount = 0; this.inFlightNoteId = null;
       if (this.deadline) clearTimeout(this.deadline); this.deadline = null;
-      this.update({ timeline: [...messages.values()].sort((a, b) => a.createdAt - b.createdAt), telemetry: data.telemetry || null, status: 'connected', error: null, paired: true, isStreaming: [...messages.values()].some(message => message.streaming) });
-      this.resolveConnection?.(); this.resolveConnection = null; this.rejectConnection = null; this.connection = null; return;
+      const streaming = [...messages.values()].some(message => message.streaming);
+      this.update({ timeline: [...messages.values()].sort((a, b) => a.createdAt - b.createdAt), telemetry: data.telemetry || null, status: 'connected', error: null, paired: true, revoked: false, isStreaming: streaming });
+      this.resolveConnection?.(); this.resolveConnection = null; this.rejectConnection = null; this.connection = null;
+      if (!streaming && this.outbox.length > 0) void this.flushOutbox();
+      return;
     }
     if (data.type === 'SYNC_MESSAGE') { this.upsert(data.message); return; }
     if (data.type === 'TELEMETRY') { this.update({ telemetry: data.telemetry }); return; }
     if (data.type === 'CLEAR_TIMELINE') { this.update({ timeline: [], isStreaming: false }); return; }
     if (data.type === 'ERROR') {
-      if (data.code === 'REVOKED' || /revoked/i.test(data.error || '')) { this.forgetPairing(); this.update({ status: 'error', error: data.error || 'Desktop revoked this device' }); return; }
+      if (data.code === 'REVOKED' || /revoked/i.test(data.error || '')) { this.forgetPairing(); this.update({ status: 'error', revoked: true, error: data.error || 'Desktop revoked this device' }); return; }
+      this.inFlightNoteId = null;
       this.update({ error: data.error || 'Desktop request failed', isStreaming: false }); return;
     }
     if (['TOKEN', 'THOUGHT', 'DONE'].includes(data.type)) {
@@ -707,7 +870,19 @@ export class BrowserRelayClient {
       if (data.type === 'TOKEN') this.upsert({ ...message, content: message.content + String(data.delta || '') });
       if (data.type === 'THOUGHT') this.upsert({ ...message, thoughts: [...message.thoughts || [], String(data.thought || '')] });
       if (data.type === 'DONE' && !data.message) this.upsert({ ...message, content: data.fullText ?? message.content, citations: data.citations ?? message.citations, streaming: false });
-      this.update({ isStreaming: data.type !== 'DONE' }); return;
+      this.update({ isStreaming: data.type !== 'DONE' });
+      if (data.type === 'DONE') {
+        if (this.inFlightNoteId && (id === `ast_${this.inFlightNoteId}` || data.streamId === this.inFlightNoteId)) {
+          const completedId = this.inFlightNoteId;
+          this.inFlightNoteId = null;
+          this.outbox = this.outbox.filter(note => note.id !== completedId);
+          this.persistOutbox();
+        }
+        if (this.outbox.length > 0 && !this.snapshot.isStreaming) {
+          void this.flushOutbox();
+        }
+      }
+      return;
     }
     throw new Error(`Unknown encrypted desktop event: ${data.type}`);
   }
@@ -724,21 +899,73 @@ export class BrowserRelayClient {
     });
     this.outbound = task.catch(() => {}); return task;
   }
-  async sendQuery(query: string): Promise<void> {
+  async sendQuery(query: string, requestId?: string): Promise<void> {
     if (!query.trim()) return;
     if (this.snapshot.isStreaming) throw new Error('Wait for the current response to finish');
-    await this.send({ type: 'QUERY', requestId: crypto.randomUUID(), query: query.trim(), conversationId: 'default' });
+    await this.send({ type: 'QUERY', requestId: requestId || crypto.randomUUID(), query: query.trim(), conversationId: 'default' });
     this.update({ isStreaming: true, error: null });
+  }
+  async sendOrQueueNote(title: string, body: string, payload: string): Promise<'sent' | 'queued'> {
+    const cleanBody = body.trim();
+    if (!cleanBody) throw new Error('Enter note text before sending.');
+    const id = crypto.randomUUID();
+    if (this.snapshot.status === 'connected' && !this.snapshot.isStreaming && this.outbox.length === 0) {
+      try {
+        await this.sendQuery(payload, id);
+        return 'sent';
+      } catch {
+        // Fall through to persistent offline outbox on transport drop
+      }
+    }
+    const note: QueuedNote = {
+      id,
+      title: title.trim() || 'Quick Note',
+      body: cleanBody,
+      payload,
+      createdAt: Date.now()
+    };
+    this.outbox = [...this.outbox, note];
+    this.persistOutbox();
+    return 'queued';
+  }
+  removeQueuedNote = (id: string): void => {
+    if (this.inFlightNoteId === id) this.inFlightNoteId = null;
+    this.outbox = this.outbox.filter(note => note.id !== id);
+    this.persistOutbox();
+  };
+  private async flushOutbox(): Promise<void> {
+    if (this.inFlightNoteId || this.outbox.length === 0) return;
+    if (this.snapshot.status !== 'connected' || this.snapshot.isStreaming) return;
+    const next = this.outbox[0];
+    this.inFlightNoteId = next.id;
+    try {
+      await this.sendQuery(next.payload, next.id);
+    } catch {
+      this.inFlightNoteId = null;
+    }
   }
   async clearTimeline(): Promise<void> { await this.send({ type: 'CLEAR_TIMELINE', conversationId: 'default' }); }
   disconnect = (): void => {
     this.connectionGeneration++;
+    this.stopHeartbeat();
     this.reconnectWanted = false; if (this.retry) clearTimeout(this.retry); this.retry = null;
+    this.inFlightNoteId = null;
     const socket = this.socket; this.socket = null; socket?.close(1000, 'User disconnect');
     this.c2s = null; this.s2c = null; this.rejectPending(new Error('Connection canceled'));
     this.update({ status: 'disconnected', isStreaming: false });
   };
-  forgetPairing = (): void => { this.disconnect(); this.pin = null; this.pendingCode = null; this.storage.removeItem(this.pinKey); this.storage.removeItem('ghostbrain_paired_token'); this.storage.removeItem('ghostbrain_pairing_code'); this.update({ paired: false, timeline: [], telemetry: null, error: null }); };
+  forgetPairing = (): void => {
+    this.disconnect();
+    this.pin = null;
+    this.pendingCode = null;
+    this.outbox = [];
+    this.inFlightNoteId = null;
+    this.storage.removeItem(this.pinKey);
+    this.storage.removeItem(this.outboxKey);
+    this.storage.removeItem('ghostbrain_paired_token');
+    this.storage.removeItem('ghostbrain_pairing_code');
+    this.update({ paired: false, revoked: false, timeline: [], telemetry: null, error: null, queuedNotes: [] });
+  };
 }
 
 export const relayClient = new BrowserRelayClient();

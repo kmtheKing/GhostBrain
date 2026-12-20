@@ -4,53 +4,41 @@ import {
   ArrowRight,
   Check,
   Copy,
-  Cpu,
   Download,
-  ExternalLink,
-  FileCheck2,
   FolderLock,
-  HardDrive,
-  KeyRound,
   Lock,
   Monitor,
   Phone,
-  QrCode as QrCodeIcon,
-  Shield,
+  ShieldAlert,
   ShieldCheck,
-  Sparkles,
-  X,
 } from 'lucide-react';
 import {
-  DODO_CHECKOUT_URLS,
-  FAQ_ITEMS,
   HARDWARE_PROFILES,
   PLATFORM_DOWNLOADS,
-  PRICING_TIERS,
-  R2_INSTALLER_BYTES,
   R2_INSTALLER_FILENAME,
   R2_INSTALLER_SHA256,
-  R2_INSTALLER_SHA512,
   R2_INSTALLER_SIZE_MB,
-  R2_INSTALLER_URL,
   R2_INSTALLER_VERSION,
   SiteRoute,
 } from './siteData';
 
 interface NavigateProps {
-  onNavigate: (route: SiteRoute) => void;
+  onNavigate: (route: SiteRoute | string) => void;
 }
 
-export const BreadcrumbNav: React.FC<NavigateProps> = ({ onNavigate }) => {
+export const BreadcrumbNav: React.FC<{
+  onNavigate: (route: SiteRoute) => void;
+}> = ({ onNavigate }) => {
   return (
-    <div className="py-4 border-b border-[#353E36] mb-8 bg-[#111412]">
-      <div className="w-[min(1240px,calc(100%-48px))] mx-auto">
+    <div className="py-4 border-b border-[#2D3D32] mb-8 bg-[#0F1411]">
+      <div className="w-[min(1240px,calc(100%-32px))] mx-auto">
         <button
           type="button"
           onClick={() => onNavigate('/')}
-          className="inline-flex items-center gap-2 text-xs font-mono text-[#C0C5BC] hover:text-[#F5F3EE] cursor-pointer transition"
+          className="gb-breadcrumb-btn"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>&larr; Back to Overview</span>
+          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Back to Overview</span>
         </button>
       </div>
     </div>
@@ -66,82 +54,83 @@ export const HardwarePageView: React.FC<NavigateProps> = ({ onNavigate }) => {
 
   const totalRamMb = activeHw.ramGb * 1024;
   const osReservePct = Math.round((activeHw.osReserveMb / totalRamMb) * 100);
-  const enginePct = Math.max(8, Math.round((activeHw.engineFootprintMb / totalRamMb) * 100));
+  const enginePct = Math.max(
+    8,
+    Math.round((activeHw.engineFootprintMb / totalRamMb) * 100)
+  );
   const freeHeadroomPct = Math.max(0, 100 - osReservePct - enginePct);
 
   return (
-    <div className="pb-24 bg-[#111412] text-[#F5F3EE]">
+    <div className="pb-24 bg-[#0F1411] text-[#F5F2EB]">
       <BreadcrumbNav onNavigate={onNavigate} />
-      <div className="w-[min(1240px,calc(100%-48px))] mx-auto">
+      <div className="w-[min(1240px,calc(100%-32px))] mx-auto">
         <div className="max-w-3xl">
           <span className="section-kicker">
             Hardware &amp; System Memory Architecture
           </span>
-          <h1 className="font-serif text-[clamp(40px,5vw,72px)] font-normal text-[#F5F3EE] tracking-[-0.061em] leading-[0.97] mt-3">
+          <h1 className="font-serif text-[clamp(36px,5vw,68px)] font-normal text-[#F5F2EB] tracking-[-0.04em] leading-[1.0] mt-3">
             Auto-tuned to your PC. Guaranteed 2 GB OS safety floor.
           </h1>
-          <p className="text-[#C0C5BC] text-base md:text-lg mt-4 leading-relaxed">
-            GhostBrain measures your available system memory before launch and guarantees a dedicated 2,048 MB (2 GB) OS safety reserve. Your operating system, web browser, and office suite never starve for RAM.
+          <p className="text-[#BCC8BC] text-base md:text-lg mt-4 leading-relaxed">
+            GhostBrain measures your available system memory before launch and reserves a dedicated 2,048 MB (2 GB) safety floor so Windows, your browser, and office apps never starve for RAM.
           </p>
         </div>
 
-        {/* 3 Clear Hardware Modes */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-10">
-          <div className="p-6 rounded-xl border border-[#353E36] bg-[#1B201C] flex flex-col justify-between">
+          <div className="p-6 rounded-xl border border-[#2D3D32] bg-[#161E19] flex flex-col justify-between">
             <div>
-              <div className="font-mono text-xs uppercase tracking-wider text-[#A7B2A3] font-semibold">
+              <div className="font-mono text-xs uppercase tracking-wider text-[#9FB0A1] font-semibold">
                 Mode 01
               </div>
-              <h3 className="text-xl font-bold text-[#F5F3EE] mt-2">
+              <h2 className="text-xl font-bold text-[#F5F2EB] mt-2">
                 Search Only
-              </h3>
-              <p className="text-sm text-[#C0C5BC] mt-2 leading-relaxed">
-                Find and open matching passages in under 20ms without answer generation. Operates at near-zero CPU footprint on any PC.
+              </h2>
+              <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
+                Find and open matching passages in under 20 ms with near-zero CPU overhead on any Windows laptop.
               </p>
             </div>
-            <div className="mt-6 pt-3 border-t border-[#353E36] text-xs font-mono text-[#869282]">
-              Min RAM: 4 GB · Zero AI Overhead
+            <div className="mt-6 pt-3 border-t border-[#2D3D32] text-xs font-mono text-[#9FB0A1]">
+              Minimum: 4 GB RAM · Unlimited Local Search
             </div>
           </div>
 
-          <div className="p-6 rounded-xl border border-[#353E36] bg-[#1B201C] flex flex-col justify-between">
+          <div className="p-6 rounded-xl border border-[#2D3D32] bg-[#161E19] flex flex-col justify-between">
             <div>
-              <div className="font-mono text-xs uppercase tracking-wider text-[#A7B2A3] font-semibold">
+              <div className="font-mono text-xs uppercase tracking-wider text-[#9FB0A1] font-semibold">
                 Mode 02
               </div>
-              <h3 className="text-xl font-bold text-[#F5F3EE] mt-2">
+              <h2 className="text-xl font-bold text-[#F5F2EB] mt-2">
                 CPU Mode
-              </h3>
-              <p className="text-sm text-[#C0C5BC] mt-2 leading-relaxed">
-                Runs compatible local reasoning models directly on CPU execution threads with optimized quantized weights.
+              </h2>
+              <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
+                Runs compact local language models on CPU threads in the background while keeping your desktop responsive.
               </p>
             </div>
-            <div className="mt-6 pt-3 border-t border-[#353E36] text-xs font-mono text-[#869282]">
+            <div className="mt-6 pt-3 border-t border-[#2D3D32] text-xs font-mono text-[#9FB0A1]">
               Recommended: 8–16 GB System RAM
             </div>
           </div>
 
-          <div className="p-6 rounded-xl border border-[#6B806D] bg-[#263229] flex flex-col justify-between shadow-lg">
+          <div className="p-6 rounded-xl border border-[#4D7759] bg-[#1B2B20] flex flex-col justify-between">
             <div>
-              <div className="font-mono text-xs uppercase tracking-wider text-[#A7F3D0] font-semibold">
+              <div className="font-mono text-xs uppercase tracking-wider text-[#86CFA0] font-semibold">
                 Mode 03 · Hardware Accelerated
               </div>
-              <h3 className="text-xl font-bold text-[#F5F3EE] mt-2">
+              <h2 className="text-xl font-bold text-[#F5F2EB] mt-2">
                 GPU Acceleration
-              </h3>
-              <p className="text-sm text-[#D1D9CF] mt-2 leading-relaxed">
-                Supported GPU hardware accelerates local token inference up to 100+ tokens/sec using native DirectML pipelines.
+              </h2>
+              <p className="text-sm text-[#D6E3D7] mt-2 leading-relaxed">
+                Supported GPUs accelerate local replies past 100 tokens/sec using native Windows DirectML pipelines.
               </p>
             </div>
-            <div className="mt-6 pt-3 border-t border-[#4A634E] text-xs font-mono text-[#A7F3D0]">
+            <div className="mt-6 pt-3 border-t border-[#3B5F46] text-xs font-mono text-[#86CFA0]">
               DirectML Hardware Acceleration
             </div>
           </div>
         </div>
 
-        {/* Interactive RAM Tier Selector */}
         <div className="mt-14">
-          <h2 className="text-xl font-bold text-[#F5F3EE] mb-4">
+          <h2 className="text-xl font-bold text-[#F5F2EB] mb-4">
             Interactive RAM Profile Selector
           </h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -149,110 +138,112 @@ export const HardwarePageView: React.FC<NavigateProps> = ({ onNavigate }) => {
               <button
                 key={hw.id}
                 type="button"
+                aria-pressed={selectedIdx === idx}
                 onClick={() => setSelectedIdx(idx)}
-                className={`p-4 rounded-xl text-left border transition cursor-pointer ${
-                  selectedIdx === idx
-                    ? 'bg-[#263229] border-[#6B806D] shadow-md'
-                    : 'bg-[#1B201C] border-[#353E36] hover:border-[#4E594D]'
-                }`}
+                className="gb-hw-card"
               >
-                <div className="font-mono text-xs text-[#A7F3D0] font-bold">
+                <div className="font-mono text-xs text-[#86CFA0] font-bold">
                   {hw.ramGb} GB RAM
                 </div>
-                <div className="text-base font-bold text-[#F5F3EE] mt-1">
+                <div className="text-base font-bold text-[#F5F2EB] mt-1">
                   {hw.engineName}
                 </div>
-                <div className="text-xs text-[#C0C5BC] mt-0.5">{hw.speed}</div>
+                <div className="text-xs text-[#BCC8BC] mt-0.5">{hw.speed}</div>
               </button>
             ))}
           </div>
         </div>
 
-        {/* Selected Profile Detailed Specs Panel */}
-        <div className="p-6 md:p-8 rounded-xl border border-[#353E36] bg-[#1B201C] mt-6">
+        <div className="p-6 md:p-8 rounded-xl border border-[#2D3D32] bg-[#161E19] mt-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="px-2.5 py-1 rounded bg-[#2F513B] text-white font-mono text-xs font-bold">
-                  ACTIVE ENGINE PROFILE
+                <span className="px-2.5 py-1 rounded bg-[#1F4E35] text-[#F5F2EB] font-mono text-xs font-bold">
+                  {activeHw.modeTag}
                 </span>
-                <span className="font-mono text-xs text-[#C0C5BC]">
+                <span className="font-mono text-xs text-[#BCC8BC]">
                   {activeHw.speed}
                 </span>
               </div>
-              <h2 className="text-2xl md:text-3xl font-bold text-[#F5F3EE] mt-3">
+              <h2 className="text-2xl md:text-3xl font-bold text-[#F5F2EB] mt-3">
                 {activeHw.engineName}
               </h2>
-              <p className="text-sm text-[#C0C5BC] mt-2 leading-relaxed">
+              <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
                 {activeHw.description}
               </p>
 
-              {/* Memory Budget Bar */}
               <div className="mt-8">
-                <div className="flex items-center justify-between text-xs font-mono mb-2">
-                  <span className="text-[#F5F3EE]">
-                    Total System RAM: {activeHw.ramGb} GB ({totalRamMb} MB)
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono mb-2">
+                  <span className="text-[#F5F2EB]">
+                    System RAM: {activeHw.ramGb} GB ({totalRamMb} MB)
                   </span>
-                  <span className="text-[#A7F3D0]">
+                  <span className="text-[#86CFA0]">
                     2,048 MB OS Reserve Guaranteed
                   </span>
                 </div>
-                <div className="w-full h-4 rounded-full bg-[#111412] border border-[#353E36] overflow-hidden flex">
+                <div className="w-full h-4 rounded-full bg-[#0F1411] border border-[#2D3D32] overflow-hidden flex">
                   <div
                     style={{ width: `${osReservePct}%` }}
-                    className="bg-[#3D473E] h-full"
+                    className="bg-[#435B4B] h-full"
                     title="OS Safety Reserve"
                   />
                   <div
                     style={{ width: `${enginePct}%` }}
-                    className="bg-[#2F513B] h-full"
+                    className="bg-[#2D7A4F] h-full"
                     title="GhostBrain Footprint"
                   />
                   <div
                     style={{ width: `${freeHeadroomPct}%` }}
-                    className="bg-[#111412] h-full"
+                    className="bg-[#0F1411] h-full"
                     title="Free System Headroom"
                   />
                 </div>
-                <div className="flex flex-wrap items-center gap-6 mt-3 text-xs font-mono text-[#C0C5BC]">
+                <div className="flex flex-wrap items-center gap-5 mt-3 text-xs font-mono text-[#BCC8BC]">
                   <span className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded bg-[#3D473E]" />
+                    <span className="w-3 h-3 rounded bg-[#435B4B]" />
                     OS Reserve: {activeHw.osReserveMb} MB ({osReservePct}%)
                   </span>
                   <span className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded bg-[#2F513B]" />
-                    GhostBrain Footprint: ~{activeHw.engineFootprintMb} MB ({enginePct}%)
+                    <span className="w-3 h-3 rounded bg-[#2D7A4F]" />
+                    GhostBrain: ~{activeHw.engineFootprintMb} MB ({enginePct}%)
                   </span>
                   <span className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded bg-[#111412] border border-[#353E36]" />
+                    <span className="w-3 h-3 rounded bg-[#0F1411] border border-[#3B4F41]" />
                     Free Headroom: {freeHeadroomPct}%
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-5 p-5 rounded-xl bg-[#111412] border border-[#353E36] space-y-3 font-mono text-xs">
-              <div className="flex items-center justify-between pb-2 border-b border-[#252B24]">
-                <span className="text-[#C0C5BC]">Target Workload</span>
-                <span className="text-[#F5F3EE] font-semibold">{activeHw.recommendedFor}</span>
+            <div className="lg:col-span-5 p-5 rounded-xl bg-[#0F1411] border border-[#2D3D32] space-y-3 font-mono text-xs">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#223027]">
+                <span className="text-[#BCC8BC]">Target Workload</span>
+                <span className="text-[#F5F2EB] font-semibold text-right">
+                  {activeHw.recommendedFor}
+                </span>
               </div>
-              <div className="flex items-center justify-between pb-2 border-b border-[#252B24]">
-                <span className="text-[#C0C5BC]">Context Window</span>
-                <span className="text-[#F5F3EE] font-semibold">{activeHw.contextWindow}</span>
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#223027]">
+                <span className="text-[#BCC8BC]">Context Window</span>
+                <span className="text-[#F5F2EB] font-semibold text-right">
+                  {activeHw.contextWindow}
+                </span>
               </div>
-              <div className="flex items-center justify-between pb-2 border-b border-[#252B24]">
-                <span className="text-[#C0C5BC]">GPU Hardware Acceleration</span>
-                <span className="text-[#A7F3D0] font-semibold">DirectML Compatible</span>
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#223027]">
+                <span className="text-[#BCC8BC]">GPU Acceleration</span>
+                <span className="text-[#86CFA0] font-semibold">
+                  DirectML Compatible
+                </span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[#C0C5BC]">Background Thread Isolation</span>
-                <span className="text-[#A7F3D0] font-semibold">Strict Worker Thread</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#BCC8BC]">UI Responsiveness</span>
+                <span className="text-[#86CFA0] font-semibold">
+                  Background Worker Isolated
+                </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* CTA Bar */}
         <div className="mt-12 flex flex-wrap items-center gap-4">
           <a
             href="/download"
@@ -260,251 +251,22 @@ export const HardwarePageView: React.FC<NavigateProps> = ({ onNavigate }) => {
               e.preventDefault();
               onNavigate('/download');
             }}
-            className="btn-cta bg-[#F4F1EA] text-[#1A1E19] hover:bg-[#EAE5DA] rounded-full px-6 py-2.5 text-sm font-semibold inline-flex items-center gap-2 transition"
+            className="btn primary"
           >
-            <Download className="w-4 h-4" />
-            <span>Download for Windows</span>
+            <Download className="w-4 h-4" aria-hidden="true" />
+            <span>Download for Windows (v{R2_INSTALLER_VERSION})</span>
           </a>
-          <button
-            type="button"
-            onClick={() => onNavigate('/pricing')}
-            className="px-6 py-2.5 rounded-full border border-[#353E36] text-sm font-semibold text-[#F5F3EE] hover:bg-[#1B201C] transition cursor-pointer"
-          >
-            View Pricing &amp; Plans
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* =========================================================================
- * PRICING PAGE (/pricing)
- * ========================================================================= */
-export const PricingPageView: React.FC<NavigateProps> = ({ onNavigate }) => {
-  const [keyInput, setKeyInput] = useState('');
-  const [keyActivated, setKeyActivated] = useState(false);
-  const [checkoutNotice, setCheckoutNotice] = useState<string | null>(() => {
-    if (typeof window !== 'undefined' && window.location.search.includes('checkout=')) {
-      return 'Paid tier online checkout opens with Dodo Payments upon general release. You can use the fully functional Free Starter edition today on your PC or enter an offline license key below.';
-    }
-    return null;
-  });
-
-  const handleTestKey = () => {
-    if (keyInput.trim().length > 0) {
-      setKeyActivated(true);
-    }
-  };
-
-  const handlePaidCheckout = (tierName: string) => {
-    setCheckoutNotice(
-      `Online checkout for ${tierName} opens with Dodo Payments upon general release. You can use the fully functional Free Starter edition today on your PC or enter an offline license key below.`
-    );
-    window.scrollTo({ top: 120, behavior: 'smooth' });
-  };
-
-  return (
-    <div className="pb-24 bg-[#111412] text-[#F5F3EE]">
-      <BreadcrumbNav onNavigate={onNavigate} />
-      <div className="w-[min(1240px,calc(100%-48px))] mx-auto">
-        <div className="max-w-3xl">
-          <span className="section-kicker">
-            Transparent Pricing &amp; Offline Licensing
-          </span>
-          <h1 className="font-serif text-[clamp(40px,5vw,72px)] font-normal text-[#F5F3EE] tracking-[-0.061em] leading-[0.97] mt-3">
-            Find your plan.
-          </h1>
-          <p className="text-[#C0C5BC] text-base md:text-lg mt-4 leading-relaxed">
-            Every tier runs the complete local search and offline AI engine directly on your PC. Upgrade only when you need unlimited watched folders, phone access, or air-gap compliance.
-          </p>
-        </div>
-
-        {/* Informative Checkout Notice if opened from a paid plan action */}
-        {checkoutNotice && (
-          <div className="mt-8 p-4 md:p-5 rounded-xl border border-[#EF1A2D]/40 bg-[#1D1619] flex items-start justify-between gap-4 animate-in fade-in">
-            <div className="flex items-start gap-3">
-              <KeyRound className="w-5 h-5 text-[#EF1A2D] shrink-0 mt-0.5" />
-              <div>
-                <h4 className="text-sm font-bold text-[#F5F3EE]">Paid Plan Checkout Status</h4>
-                <p className="text-xs text-[#D8D6CE] mt-1 leading-relaxed">{checkoutNotice}</p>
-                <div className="mt-3 flex items-center gap-3">
-                  <a
-                    href="/download"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigate('/download');
-                    }}
-                    className="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#F4F1EA] text-[#1A1E19] hover:bg-[#EAE5DA] inline-flex items-center gap-1.5 transition"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download Free Starter</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      document.getElementById('license-box')?.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                    className="text-xs text-[#A7F3D0] hover:underline cursor-pointer"
-                  >
-                    Enter offline license key &darr;
-                  </button>
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCheckoutNotice(null)}
-              className="text-[#9BA898] hover:text-white p-1"
-              aria-label="Dismiss notice"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
-
-        {/* Prominent "Try Free Now" Hero Banner */}
-        <div className="price-banner mt-10">
-          <div>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#3D5C45] text-[#A7F3D0] text-xs font-mono font-semibold uppercase tracking-wider">
-              Free Starter
-            </span>
-            <h2 className="text-xl md:text-2xl font-bold text-[#F5F3EE] mt-2">
-              Try GhostBrain Free on Your PC
-            </h2>
-            <p className="text-sm text-[#C0C5BC] mt-1 max-w-xl">
-              1 watched folder, 100% offline document search, and cited answers with zero cloud uploads. No credit card or account required.
-            </p>
-          </div>
-
           <a
-            href="/download"
+            href="/#pricing"
             onClick={(e) => {
               e.preventDefault();
-              onNavigate('/download');
+              onNavigate('/#pricing');
             }}
-            className="btn-cta bg-[#F4F1EA] text-[#1A1E19] hover:bg-[#EAE5DA] rounded-full px-6 py-2.5 text-sm font-semibold shrink-0 inline-flex items-center gap-2 transition"
+            className="btn"
           >
-            <Download className="w-4 h-4" />
-            <span>Download Free (.exe)</span>
+            <span>Compare Plans</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </a>
-        </div>
-
-        {/* 3 Commercial Paid Tiers Grid */}
-        <div className="price-plans-grid mt-10">
-          {PRICING_TIERS.map((tier) => (
-            <div
-              key={tier.id}
-              className={`public-plan ${tier.featured ? 'featured' : ''}`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs uppercase tracking-wider text-[#C0C5BC]">
-                    {tier.name}
-                  </span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                      tier.featured
-                        ? 'bg-[#3D5C45] text-[#A7F3D0]'
-                        : 'bg-[#111412] text-[#F5F3EE] border border-[#353E36]'
-                    }`}
-                  >
-                    {tier.badge}
-                  </span>
-                </div>
-
-                <div className="mt-4 flex items-baseline gap-1.5">
-                  <span className="text-4xl font-extrabold text-[#F5F3EE]">
-                    {tier.price}
-                  </span>
-                  <span className="text-sm text-[#C0C5BC] font-medium">{tier.period}</span>
-                </div>
-                <p className="text-xs font-mono text-[#869282] mt-1">{tier.billingNote}</p>
-                <p className="text-sm text-[#F5F3EE] mt-4 leading-relaxed">{tier.description}</p>
-
-                <ul className="mt-6 space-y-3 text-sm text-[#C0C5BC] list-none p-0">
-                  {tier.features.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-[#A7F3D0] shrink-0 mt-0.5" />
-                      <span className="text-xs leading-relaxed text-[#F5F3EE]">{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="mt-8 pt-4 border-t border-[#353E36]">
-                <button
-                  type="button"
-                  onClick={() => handlePaidCheckout(tier.name)}
-                  className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
-                    tier.featured
-                      ? 'bg-[#F4F1EA] text-[#1A1E19] hover:bg-[#EAE5DA]'
-                      : 'border border-[#353E36] bg-[#111412] text-[#F5F3EE] hover:bg-[#202722]'
-                  }`}
-                >
-                  <KeyRound className="w-4 h-4" />
-                  <span>{tier.ctaLabel}</span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-70" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Offline License Verification Card */}
-        <div id="license-box" className="p-6 md:p-8 rounded-xl border border-[#353E36] bg-[#1B201C] mt-12">
-          <div className="max-w-2xl">
-            <span className="section-kicker">
-              Instant Offline License Activation
-            </span>
-            <h3 className="text-2xl font-bold text-[#F5F3EE] mt-2">
-              Already have an Ed25519 GB1 license key?
-            </h3>
-            <p className="text-[#C0C5BC] text-sm mt-1 leading-relaxed">
-              Open <strong>Settings &rarr; Security &amp; License</strong> inside the GhostBrain desktop app, paste your key, and click Activate to unlock your tier instantly without an internet connection.
-            </p>
-
-            <div className="mt-5 flex flex-wrap gap-3">
-              <input
-                type="text"
-                placeholder="GB1-XXXXX-XXXXX-XXXXX-ED25519"
-                value={keyInput}
-                onChange={(e) => setKeyInput(e.target.value)}
-                className="w-full sm:w-80 px-3 py-2 rounded-lg bg-[#111412] border border-[#353E36] text-xs font-mono text-[#F5F3EE] outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleTestKey}
-                className="px-4 py-2 rounded-lg bg-[#2F513B] text-white text-xs font-semibold hover:bg-[#3D684C] transition cursor-pointer"
-              >
-                Validate Format
-              </button>
-            </div>
-
-            {keyActivated && (
-              <div className="mt-3 p-3 rounded-lg bg-[#263229] border border-[#4A634E] text-xs text-[#A7F3D0] flex items-center gap-2">
-                <Check className="w-4 h-4 text-[#A7F3D0]" />
-                <span>Valid Ed25519 signature structure. Copy and paste into the desktop app Settings.</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* FAQ Section */}
-        <div className="mt-16">
-          <h2 className="text-2xl font-bold text-[#F5F3EE] mb-6">
-            Licensing &amp; Billing FAQ
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {FAQ_ITEMS.map((item) => (
-              <div key={item.question} className="p-5 rounded-xl border border-[#353E36] bg-[#1B201C]">
-                <h3 className="text-base font-bold text-[#F5F3EE]">
-                  {item.question}
-                </h3>
-                <p className="text-sm text-[#C0C5BC] mt-2 leading-relaxed">{item.answer}</p>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
     </div>
@@ -516,79 +278,85 @@ export const PricingPageView: React.FC<NavigateProps> = ({ onNavigate }) => {
  * ========================================================================= */
 export const SecurityPageView: React.FC<NavigateProps> = ({ onNavigate }) => {
   return (
-    <div className="pb-24 bg-[#111412] text-[#F5F3EE]">
+    <div className="pb-24 bg-[#0F1411] text-[#F5F2EB]">
       <BreadcrumbNav onNavigate={onNavigate} />
-      <div className="w-[min(1240px,calc(100%-48px))] mx-auto">
+      <div className="w-[min(1240px,calc(100%-32px))] mx-auto">
         <div className="max-w-3xl">
           <span className="section-kicker">
-            Security &amp; Cryptographic Architecture
+            Security &amp; Local Isolation Architecture
           </span>
-          <h1 className="font-serif text-[clamp(40px,5vw,72px)] font-normal text-[#F5F3EE] tracking-[-0.061em] leading-[0.97] mt-3">
-            Your folders. Your choice.
+          <h1 className="font-serif text-[clamp(36px,5vw,68px)] font-normal text-[#F5F2EB] tracking-[-0.04em] leading-[1.0] mt-3">
+            Your folders. Your rules.
           </h1>
-          <p className="text-[#C0C5BC] text-base md:text-lg mt-4 leading-relaxed">
-            GhostBrain operates strictly inside the local folder sandbox you grant it. Your files, embeddings, and chat history never leave your computer.
+          <p className="text-[#BCC8BC] text-base md:text-lg mt-4 leading-relaxed">
+            GhostBrain operates strictly inside the folder boundaries you select. Your files, search index, and conversation history stay on your physical Windows drive.
           </p>
         </div>
 
-        {/* 3 Core Security Principles */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-10">
-          <div className="p-6 rounded-xl border border-[#353E36] bg-[#1B201C]">
-            <div className="w-10 h-10 rounded-lg bg-[#263229] border border-[#4A634E] flex items-center justify-center text-[#A7F3D0] mb-4">
-              <FolderLock className="w-5 h-5" />
+          <div className="p-6 rounded-xl border border-[#2D3D32] bg-[#161E19]">
+            <div className="w-10 h-10 rounded-lg bg-[#1E3527] border border-[#3B5F46] flex items-center justify-center text-[#86CFA0] mb-4">
+              <FolderLock className="w-5 h-5" aria-hidden="true" />
             </div>
-            <h3 className="text-lg font-bold text-[#F5F3EE]">
-              1. Local Folder Scope
-            </h3>
-            <p className="text-sm text-[#C0C5BC] mt-2 leading-relaxed">
-              GhostBrain cannot read your entire hard drive. It can only index and search the specific folders you explicitly drop into Knowledge. You can revoke access anytime.
+            <h2 className="text-lg font-bold text-[#F5F2EB]">
+              1. Local Folder Sandbox
+            </h2>
+            <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
+              GhostBrain never scans your entire drive. It only reads the specific folders you add to Knowledge, and you can remove a folder anytime.
             </p>
           </div>
 
-          <div className="p-6 rounded-xl border border-[#353E36] bg-[#1B201C]">
-            <div className="w-10 h-10 rounded-lg bg-[#263229] border border-[#4A634E] flex items-center justify-center text-[#A7F3D0] mb-4">
-              <ShieldCheck className="w-5 h-5" />
+          <div className="p-6 rounded-xl border border-[#2D3D32] bg-[#161E19]">
+            <div className="w-10 h-10 rounded-lg bg-[#1E3527] border border-[#3B5F46] flex items-center justify-center text-[#86CFA0] mb-4">
+              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
             </div>
-            <h3 className="text-lg font-bold text-[#F5F3EE]">
+            <h2 className="text-lg font-bold text-[#F5F2EB]">
               2. 100% On-Device Processing
-            </h3>
-            <p className="text-sm text-[#C0C5BC] mt-2 leading-relaxed">
-              Embeddings and inference run entirely within the local desktop process. Zero telemetry is collected and zero document bytes leave your hard drive.
+            </h2>
+            <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
+              Indexing, semantic search, and answer generation execute entirely inside your local desktop app. Zero telemetry leaves your machine.
             </p>
           </div>
 
-          <div className="p-6 rounded-xl border border-[#353E36] bg-[#1B201C]">
-            <div className="w-10 h-10 rounded-lg bg-[#263229] border border-[#4A634E] flex items-center justify-center text-[#A7F3D0] mb-4">
-              <Phone className="w-5 h-5" />
+          <div className="p-6 rounded-xl border border-[#2D3D32] bg-[#161E19]">
+            <div className="w-10 h-10 rounded-lg bg-[#1E3527] border border-[#3B5F46] flex items-center justify-center text-[#86CFA0] mb-4">
+              <Phone className="w-5 h-5" aria-hidden="true" />
             </div>
-            <h3 className="text-lg font-bold text-[#F5F3EE]">
-              3. Desktop-Initiated Phone Pairing
-            </h3>
-            <p className="text-sm text-[#C0C5BC] mt-2 leading-relaxed">
-              The phone companion requires you to explicitly initiate pairing from the desktop Devices tab. Messages and citations travel over end-to-end encrypted AES-256-GCM envelopes.
+            <h2 className="text-lg font-bold text-[#F5F2EB]">
+              3. Encrypted Phone Pairing
+            </h2>
+            <p className="text-sm text-[#BCC8BC] mt-2 leading-relaxed">
+              Remote companion access starts only when you open Devices on your PC. Messages travel end-to-end encrypted — the relay only forwards locked packets.
             </p>
           </div>
         </div>
 
-        {/* Cryptographic Guarantees Details */}
-        <div className="p-6 md:p-8 rounded-xl border border-[#353E36] bg-[#1B201C] mt-10">
-          <h2 className="text-xl font-bold text-[#F5F3EE] mb-4">
-            Cryptographic Integrity &amp; Air-Gap Guarantees
+        <div className="p-6 md:p-8 rounded-xl border border-[#2D3D32] bg-[#161E19] mt-10">
+          <h2 className="text-xl font-bold text-[#F5F2EB] mb-4">
+            Offline Integrity &amp; Air-Gap Guarantees
           </h2>
-          <div className="space-y-4 text-sm text-[#C0C5BC] leading-relaxed">
+          <div className="space-y-4 text-sm text-[#BCC8BC] leading-relaxed">
             <p>
-              <strong className="text-[#F5F3EE]">Offline License Verification:</strong> Paid licenses use standard Ed25519 public-key signatures. The desktop app verifies the signature using an embedded public key in under 1ms with zero network connection.
+              <strong className="text-[#F5F2EB]">Zero-Phone-Home Licensing:</strong>{' '}
+              Works 100% offline — instant license key, zero phone-home. GhostBrain verifies your license locally on your PC without contacting an external server.
             </p>
             <p>
-              <strong className="text-[#F5F3EE]">Local Database Encryption:</strong> Knowledge index files are stored in a local SQLite database encrypted with AES-256. If a laptop is lost, unauthenticated users cannot extract raw file text from index artifacts.
+              <strong className="text-[#F5F2EB]">Encrypted Local Index:</strong>{' '}
+              Your local knowledge database uses AES-256 protection on disk, keeping sensitive notes and contracts shielded from casual inspection.
             </p>
             <p>
-              <strong className="text-[#F5F3EE]">In-Place Safe Editing:</strong> When you edit and save a document from the desktop app, an automatic <code>.bak</code> snapshot is created alongside the original before writing.
+              <strong className="text-[#F5F2EB]">Safe In-Place Editing:</strong>{' '}
+              Whenever you save edits to a <code className="font-mono text-xs text-[#F5F2EB]">.docx</code> or{' '}
+              <code className="font-mono text-xs text-[#F5F2EB]">.xlsx</code> file from GhostBrain, an automatic{' '}
+              <code className="font-mono text-xs text-[#F5F2EB]">.bak</code> copy is written alongside the original first.
+            </p>
+            <p>
+              <strong className="text-[#F5F2EB]">Verified Installer Hash:</strong>{' '}
+              Every Windows build ships with a published SHA-256 checksum on the Download page so you can verify file integrity before launching.
             </p>
           </div>
         </div>
 
-        {/* Navigation Actions */}
         <div className="mt-10 flex flex-wrap gap-4">
           <a
             href="/download"
@@ -596,9 +364,10 @@ export const SecurityPageView: React.FC<NavigateProps> = ({ onNavigate }) => {
               e.preventDefault();
               onNavigate('/download');
             }}
-            className="btn-cta bg-[#F4F1EA] text-[#1A1E19] hover:bg-[#EAE5DA] rounded-full px-6 py-2.5 text-sm font-semibold transition"
+            className="btn primary"
           >
-            Download GhostBrain (.exe)
+            <Download className="w-4 h-4" aria-hidden="true" />
+            <span>Download GhostBrain (v{R2_INSTALLER_VERSION})</span>
           </a>
           <a
             href="/remote"
@@ -606,9 +375,10 @@ export const SecurityPageView: React.FC<NavigateProps> = ({ onNavigate }) => {
               e.preventDefault();
               onNavigate('/remote');
             }}
-            className="px-6 py-2.5 rounded-full border border-[#353E36] text-sm font-semibold text-[#F5F3EE] hover:bg-[#1B201C] transition cursor-pointer"
+            className="btn"
           >
-            Preview Mobile Companion
+            <Lock className="w-4 h-4" aria-hidden="true" />
+            <span>Open Mobile Companion</span>
           </a>
         </div>
       </div>
@@ -624,111 +394,133 @@ export const DownloadAndQuickstartView: React.FC<
 > = ({ onNavigate, mode }) => {
   const [copiedSha, setCopiedSha] = useState(false);
 
-  const copyChecksum = () => {
-    navigator.clipboard?.writeText(R2_INSTALLER_SHA256).catch(() => {});
-    setCopiedSha(true);
-    setTimeout(() => setCopiedSha(false), 2000);
+  const copyChecksum = async () => {
+    try {
+      await navigator.clipboard.writeText(R2_INSTALLER_SHA256);
+      setCopiedSha(true);
+      window.setTimeout(() => setCopiedSha(false), 2200);
+    } catch {
+      setCopiedSha(false);
+    }
   };
 
   return (
-    <div className="pb-24 bg-[#111412] text-[#F5F3EE]">
+    <div className="pb-24 bg-[#0F1411] text-[#F5F2EB]">
       <BreadcrumbNav onNavigate={onNavigate} />
-      <div className="w-[min(1240px,calc(100%-48px))] mx-auto">
+      <div className="w-[min(1240px,calc(100%-32px))] mx-auto">
         <div className="max-w-3xl">
           <span className="section-kicker">
             {mode === 'download'
-              ? `Official Releases · Version ${R2_INSTALLER_VERSION}`
+              ? `Official Release · v${R2_INSTALLER_VERSION}`
               : '60-Second Quickstart Guide'}
           </span>
-          <h1 className="font-serif text-[clamp(40px,5vw,72px)] font-normal text-[#F5F3EE] tracking-[-0.061em] leading-[0.97] mt-3">
+          <h1 className="font-serif text-[clamp(36px,5vw,68px)] font-normal text-[#F5F2EB] tracking-[-0.04em] leading-[1.0] mt-3">
             {mode === 'download'
               ? 'Bring your first folder.'
               : 'Ask your first question.'}
           </h1>
-          <p className="text-[#C0C5BC] text-base md:text-lg mt-4 leading-relaxed">
+          <p className="text-[#BCC8BC] text-base md:text-lg mt-4 leading-relaxed">
             {mode === 'download'
-              ? 'Install GhostBrain on your PC, add a folder, and experience cited answers grounded in your own documents.'
-              : 'Start with a folder you already know. Index files in seconds and verify every passage.'}
+              ? 'Free Starter includes 1 watched folder, unlimited local search, and cited answers for $0 forever. No account or credit card required.'
+              : 'Install GhostBrain on Windows, point it at a folder you already know, and verify every answer straight from the source passage.'}
           </p>
         </div>
 
-        {/* Platform Download Cards (Windows Available Now, macOS Coming Soon) */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-10">
           {PLATFORM_DOWNLOADS.map((platform) => (
             <div
               key={platform.id}
               className={`p-6 md:p-8 rounded-xl border flex flex-col justify-between ${
                 platform.status === 'available'
-                  ? 'border-[#6B806D] bg-[#263229] shadow-xl'
-                  : 'border-[#353E36] bg-[#1B201C] opacity-80'
+                  ? 'border-[#4D7759] bg-[#1B2B20]'
+                  : 'border-[#2D3D32] bg-[#161E19]'
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#F5F3EE]">
-                    <Monitor className="w-5 h-5 text-[#A7F3D0]" />
+                  <div className="flex items-center gap-2.5 text-base font-bold text-[#F5F2EB]">
+                    <Monitor
+                      className="w-5 h-5 text-[#86CFA0]"
+                      aria-hidden="true"
+                    />
                     <span>{platform.name}</span>
                   </div>
                   <span
                     className={`px-2.5 py-0.5 rounded-full font-mono text-xs font-semibold ${
                       platform.status === 'available'
-                        ? 'bg-[#3D5C45] text-[#A7F3D0]'
-                        : 'bg-[#111412] text-[#869282] border border-[#353E36]'
+                        ? 'bg-[#1F4E35] text-[#C8F0D6]'
+                        : 'bg-[#0F1411] text-[#BCC8BC] border border-[#2D3D32]'
                     }`}
                   >
-                    {platform.status === 'available' ? 'Available Now' : 'Coming Soon'}
+                    {platform.status === 'available'
+                      ? `v${R2_INSTALLER_VERSION} Ready`
+                      : 'Coming Soon'}
                   </span>
                 </div>
 
-                <div className="mt-3 font-mono text-xs text-[#C0C5BC]">
+                <div className="mt-3 font-mono text-xs text-[#BCC8BC]">
                   Architecture: {platform.architecture}
                 </div>
 
                 {platform.status === 'available' ? (
-                  <div className="mt-4 space-y-2">
-                    <p className="text-sm text-[#D1D9CF]">
-                      Includes Free Starter ($0 forever for 1 watched folder). Self-contained NSIS installer with local search engine.
+                  <div className="mt-4 space-y-2.5">
+                    <p className="text-sm text-[#D6E3D7] leading-relaxed">
+                      Free Starter: 1 watched folder · Unlimited local search · $0 forever. Self-contained Windows installer with zero cloud setup.
                     </p>
-                    <div className="text-xs font-mono text-[#A7F3D0]">
-                      File: {platform.filename} ({platform.size})
+                    <div className="text-xs font-mono text-[#86CFA0]">
+                      {platform.filename} · {platform.size}
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-4 text-sm text-[#C0C5BC]">
-                    macOS native build (Universal binary for Apple Silicon and Intel) is in active development.
+                  <div className="mt-4 text-sm text-[#BCC8BC] leading-relaxed">
+                    Native macOS Universal build (Apple Silicon and Intel) is currently in development.
                   </div>
                 )}
               </div>
 
-              <div className="mt-8 pt-4 border-t border-[#4A634E]">
+              <div className="mt-8 pt-4 border-t border-[#3B5F46]">
                 {platform.status === 'available' ? (
                   <div className="space-y-3">
                     <a
                       href={platform.downloadUrl}
                       download={platform.filename}
-                      className="btn-cta bg-[#F4F1EA] text-[#1A1E19] hover:bg-[#EAE5DA] rounded-lg w-full py-3 text-sm font-semibold flex items-center justify-center gap-2 transition"
+                      className="btn primary w-full"
                     >
-                      <Download className="w-4 h-4" />
-                      <span>Download for Windows (.exe)</span>
+                      <Download className="w-4 h-4" aria-hidden="true" />
+                      <span>Download for Windows — Free</span>
                     </a>
 
-                    <div className="flex items-center justify-between text-xs font-mono text-[#869282] pt-1">
-                      <span>SHA-256 Checksum</span>
-                      <button
-                        type="button"
-                        onClick={copyChecksum}
-                        className="text-[#A7F3D0] hover:underline flex items-center gap-1 cursor-pointer"
-                      >
-                        <Copy className="w-3 h-3" />
-                        <span>{copiedSha ? 'Copied' : 'Copy Hash'}</span>
-                      </button>
+                    <div className="p-3 rounded-lg bg-[#0F1411] border border-[#2D3D32]">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#BCC8BC] mb-1.5">
+                        <span>SHA-256 Checksum</span>
+                        <button
+                          type="button"
+                          onClick={copyChecksum}
+                          className="gb-copy-hash-btn"
+                        >
+                          {copiedSha ? (
+                            <>
+                              <Check className="w-3 h-3" aria-hidden="true" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" aria-hidden="true" />
+                              <span>Copy Hash</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      <code className="block font-mono text-[11px] text-[#DCE5DD] break-all select-all">
+                        {R2_INSTALLER_SHA256}
+                      </code>
                     </div>
                   </div>
                 ) : (
                   <button
                     type="button"
                     disabled
-                    className="w-full py-2.5 rounded-lg border border-[#353E36] text-xs font-mono text-[#869282] cursor-not-allowed text-center"
+                    className="btn w-full opacity-60 cursor-not-allowed"
                   >
                     macOS Build in Progress
                   </button>
@@ -738,26 +530,55 @@ export const DownloadAndQuickstartView: React.FC<
           ))}
         </div>
 
-        {/* 3-Step Offline Setup Guide */}
-        <div className="p-6 md:p-8 rounded-xl border border-[#353E36] bg-[#1B201C] mt-12">
-          <span className="section-kicker">
-            3-Step Offline Setup &amp; Activation
-          </span>
-          <h2 className="text-2xl font-bold text-[#F5F3EE] mt-2">
-            Simple 3-Step Installation
+        {/* Windows SmartScreen First-Run Tip */}
+        <div className="mt-6 p-4 md:p-5 rounded-xl border border-[#385240] bg-[#141D17] flex items-start gap-3">
+          <ShieldAlert
+            className="w-5 h-5 text-[#86CFA0] shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
+          <div className="text-sm text-[#BCC8BC] leading-relaxed">
+            <strong className="text-[#F5F2EB]">
+              Windows SmartScreen first-run tip:
+            </strong>{' '}
+            Because GhostBrain v{R2_INSTALLER_VERSION} is a new independent Windows release, SmartScreen may show &ldquo;Windows protected your PC&rdquo;. Verify the SHA-256 hash above in PowerShell (<code className="font-mono text-xs text-[#F5F2EB]">Get-FileHash &quot;{R2_INSTALLER_FILENAME}&quot; -Algorithm SHA256</code>), then click{' '}
+            <strong className="text-[#F5F2EB]">More info &rarr; Run anyway</strong>.
+          </div>
+        </div>
+
+        <div className="p-6 md:p-8 rounded-xl border border-[#2D3D32] bg-[#161E19] mt-10">
+          <span className="section-kicker">3-Step Offline Setup</span>
+          <h2 className="text-2xl font-bold text-[#F5F2EB] mt-2">
+            Up and running in under a minute
           </h2>
-          <ol className="start-list mt-6 space-y-4">
+          <ol className="start-list mt-6">
             <li>
-              <b>1. Download and run the installer</b>
-              <p>Run the Windows installer. It places the local engine and desktop app in your user directory without requiring administrative access.</p>
+              <b>1. Install GhostBrain on Windows</b>
+              <p>
+                Run <code className="font-mono text-xs text-[#F5F2EB]">{R2_INSTALLER_FILENAME}</code>. No administrator rights and no account sign-up required.
+              </p>
             </li>
             <li>
-              <b>2. Receive your offline Ed25519 license key</b>
-              <p>If you purchase Personal Pro or Clinic, your cryptographic license key token is emailed immediately via Dodo Payments.</p>
+              <b>2. Add your first local folder</b>
+              <p>
+                Drop a folder of contracts, notes, or spreadsheets into Knowledge. Indexing runs 100% locally on your PC.
+              </p>
             </li>
             <li>
-              <b>3. Paste into Settings &rarr; License to unlock</b>
-              <p>Paste the key into the desktop app Settings. It validates mathematically in under 1ms with zero network connection.</p>
+              <b>3. Unlock Pro anytime with an offline key</b>
+              <p>
+                Upgrading later? Paste your instant license key into{' '}
+                <strong className="text-[#F5F2EB]">Settings &rarr; License &amp; Plan</strong>.{' '}
+                <a
+                  href="/claim"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/claim');
+                  }}
+                  className="gb-link-sage"
+                >
+                  Already purchased? Claim your key &rarr;
+                </a>
+              </p>
             </li>
           </ol>
         </div>
@@ -768,18 +589,17 @@ export const DownloadAndQuickstartView: React.FC<
 
 /* =========================================================================
  * LEGAL POLICIES VIEW (/privacy, /terms, /refunds)
+ * Merchant of Record (Dodo Payments) disclosure lives strictly here.
  * ========================================================================= */
 export const LegalPageView: React.FC<
   NavigateProps & { kind: 'privacy' | 'terms' | 'refunds' }
 > = ({ onNavigate, kind }) => {
   return (
-    <div className="pb-24 bg-[#111412] text-[#F5F3EE]">
+    <div className="pb-24 bg-[#0F1411] text-[#F5F2EB]">
       <BreadcrumbNav onNavigate={onNavigate} />
-      <div className="w-[min(1240px,calc(100%-48px))] mx-auto max-w-3xl">
-        <span className="section-kicker">
-          GhostBrain Policies
-        </span>
-        <h1 className="font-serif text-[clamp(40px,5vw,68px)] font-normal text-[#F5F3EE] tracking-[-0.061em] leading-[0.97] mt-3">
+      <div className="w-[min(820px,calc(100%-32px))] mx-auto">
+        <span className="section-kicker">GhostBrain Legal Policies</span>
+        <h1 className="font-serif text-[clamp(36px,5vw,60px)] font-normal text-[#F5F2EB] tracking-[-0.04em] leading-[1.02] mt-3">
           {kind === 'privacy'
             ? 'Privacy Policy'
             : kind === 'terms'
@@ -787,17 +607,47 @@ export const LegalPageView: React.FC<
             : '14-Day Refund Policy'}
         </h1>
 
-        <div className="p-6 md:p-8 rounded-xl border border-[#353E36] bg-[#1B201C] mt-8 space-y-5 text-sm text-[#C0C5BC] leading-relaxed">
+        <div className="flex flex-wrap gap-2 mt-6">
+          {(
+            [
+              { id: 'privacy', label: 'Privacy', route: '/privacy' as SiteRoute },
+              { id: 'terms', label: 'Terms', route: '/terms' as SiteRoute },
+              { id: 'refunds', label: 'Refunds', route: '/refunds' as SiteRoute },
+            ] as const
+          ).map((tab) => (
+            <a
+              key={tab.id}
+              href={tab.route}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(tab.route);
+              }}
+              aria-current={kind === tab.id ? 'page' : undefined}
+              className="gb-legal-tab"
+            >
+              {tab.label}
+            </a>
+          ))}
+        </div>
+
+        <div className="p-6 md:p-8 rounded-xl border border-[#2D3D32] bg-[#161E19] mt-6 space-y-5 text-sm text-[#BCC8BC] leading-relaxed">
           {kind === 'privacy' && (
             <>
               <p>
-                <strong className="text-[#F5F3EE]">Zero Document Telemetry:</strong> GhostBrain never uploads, transmits, or copies your documents to remote cloud servers. All document reading, chunking, and search happen 100% on your machine.
+                <strong className="text-[#F5F2EB]">Zero Document Telemetry:</strong>{' '}
+                GhostBrain never uploads, transmits, or copies your documents to remote cloud servers in Offline Mode. All file reading, indexing, search, and answer generation run 100% locally on your PC.
               </p>
               <p>
-                <strong className="text-[#F5F3EE]">Billing Privacy:</strong> Commercial payments are processed by Dodo Payments acting as the Merchant of Record. GhostBrain does not store your credit card details.
+                <strong className="text-[#F5F2EB]">Billing Privacy:</strong>{' '}
+                Commercial license purchases are processed by Dodo Payments acting as our Merchant of Record. GhostBrain never receives or stores your payment card details.
               </p>
               <p>
-                <strong className="text-[#F5F3EE]">Mobile Relay Privacy:</strong> When using the phone companion, messages travel in end-to-end encrypted AES-256-GCM envelopes. The relay server cannot read message content.
+                <strong className="text-[#F5F2EB]">Mobile Relay Privacy:</strong>{' '}
+                When you choose to use the optional /remote companion, messages and citations travel inside end-to-end encrypted AES-256-GCM envelopes. The relay server cannot read message content or document excerpts.
+              </p>
+              <p>
+                <strong className="text-[#F5F2EB]">License Delivery:</strong>{' '}
+                The Claim Key lookup uses only your checkout payment reference to return your offline license key and does not inspect or store desktop files.
               </p>
             </>
           )}
@@ -805,10 +655,20 @@ export const LegalPageView: React.FC<
           {kind === 'terms' && (
             <>
               <p>
-                <strong className="text-[#F5F3EE]">License Grant:</strong> GhostBrain licenses are perpetual for the purchased major release. The Free Starter tier is licensed for 1 watched folder at no charge.
+                <strong className="text-[#F5F2EB]">License Grant:</strong>{' '}
+                Free Starter is licensed at $0 forever for 1 watched folder with unlimited local search. Paid licenses unlock additional features for the duration specified at purchase.
               </p>
               <p>
-                <strong className="text-[#F5F3EE]">Software Availability:</strong> GhostBrain is provided as local software running on your hardware. You retain full ownership of all documents and derived index data.
+                <strong className="text-[#F5F2EB]">Merchant of Record:</strong>{' '}
+                Paid orders, invoicing, tax compliance, and subscription billing are handled by Dodo Payments acting as our Merchant of Record.
+              </p>
+              <p>
+                <strong className="text-[#F5F2EB]">Your Data Ownership:</strong>{' '}
+                GhostBrain executes locally on your hardware. You retain 100% ownership and control over your source files, local indexes, and generated outputs.
+              </p>
+              <p>
+                <strong className="text-[#F5F2EB]">Offline Verification:</strong>{' '}
+                Paid desktop licenses verify locally without requiring an ongoing internet connection or always-online account login.
               </p>
             </>
           )}
@@ -816,10 +676,16 @@ export const LegalPageView: React.FC<
           {kind === 'refunds' && (
             <>
               <p>
-                <strong className="text-[#F5F3EE]">14-Day Money-Back Guarantee:</strong> We offer a 100% refund on all paid license purchases within 14 days of purchase through Dodo Payments.
+                <strong className="text-[#F5F2EB]">14-Day Money-Back Guarantee:</strong>{' '}
+                We offer a full refund on all paid GhostBrain license purchases within 14 days of purchase.
               </p>
               <p>
-                <strong className="text-[#F5F3EE]">No Questions Asked:</strong> Simply email support or click refund in your Dodo Payments receipt to receive a full refund.
+                <strong className="text-[#F5F2EB]">How to Request a Refund:</strong>{' '}
+                Refunds and subscription cancellations are processed through our Merchant of Record, Dodo Payments. Use the receipt link from your order confirmation email to request a refund or manage cancellation.
+              </p>
+              <p>
+                <strong className="text-[#F5F2EB]">Free Starter Included:</strong>{' '}
+                You can evaluate GhostBrain on your own PC before purchasing via Free Starter ($0 forever, 1 watched folder, unlimited local search).
               </p>
             </>
           )}

@@ -3,19 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#06070A" />
+    <meta name="theme-color" content="#0F1411" />
     <meta name="page-type" content="software" />
     <meta name="site-kind" content="software" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
 
-    <title>GhostBrain — Private Offline AI Workspace &amp; Local RAG Desktop App</title>
+    <title>GhostBrain — Private Offline AI Workspace for Your Local Files</title>
     <meta
       name="description"
-      content="The privacy-first AI that lives on your machine. Search, chat with, and edit .docx, .xlsx, and .pdf files 100% offline with cited sources, hardware auto-tuning, and Ed25519 air-gapped licensing."
+      content="The privacy-first AI that lives on your Windows PC. Search, chat with, and edit local .docx, .xlsx, and .pdf files 100% offline with clickable source citations, hardware auto-tuning, and zero cloud uploads."
     />
     <meta
       name="keywords"
-      content="offline AI workspace, local RAG desktop app, private document AI, chat with local PDF DOCX XLSX, air-gapped AI software, local GGUF desktop app, GhostBrain"
+      content="offline AI workspace, local document AI, private PDF DOCX XLSX search, air-gapped AI desktop app, local RAG Windows, GhostBrain"
     />
     <link rel="canonical" href="https://ghostbrain.kamalmoayed.workers.dev/" />
 
@@ -25,11 +25,11 @@
     <meta property="og:url" content="https://ghostbrain.kamalmoayed.workers.dev/" />
     <meta
       property="og:title"
-      content="GhostBrain — The Privacy-First AI That Lives On Your Machine"
+      content="GhostBrain — Answers From Your Own Files, 100% Offline"
     />
     <meta
       property="og:description"
-      content="Zero Cloud. Zero Leaks. Instant Cited Answers. Hybrid local SQLite + USearch HNSW search, local GGUF inference, in-place .docx/.xlsx/.pdf editing, and Ed25519 offline licensing."
+      content="Zero cloud uploads. Instant cited answers. Search, chat with, and edit local .docx, .xlsx, and .pdf documents right on your PC with an optional encrypted phone companion."
     />
     <meta
       property="og:image"
@@ -40,7 +40,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="GhostBrain — Private Offline AI Workspace &amp; Local RAG Desktop App"
+      content="GhostBrain — Private Offline AI Workspace for Your Local Files"
     />
     <meta
       name="twitter:description"
@@ -56,11 +56,11 @@
     <link rel="apple-touch-icon" href="/brand-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
 
-    <!-- Typography: Space Grotesk (Display), Plus Jakarta Sans (UI), JetBrains Mono (Crypto/Code) -->
+    <!-- Typography: Fraunces (Editorial Display), Plus Jakarta Sans (UI), JetBrains Mono (Code/Hashes) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
 
@@ -72,19 +72,21 @@
           {
             "@type": "SoftwareApplication",
             "name": "GhostBrain",
-            "operatingSystem": "Windows 10, Windows 11, macOS, Linux",
+            "operatingSystem": "Windows 10, Windows 11",
             "applicationCategory": "BusinessApplication",
-            "softwareVersion": "0.0.1",
-            "fileSize": "501.7MB",
-            "downloadUrl": "https://updates.ghostbrain.app/GhostBrain%20Setup%200.0.1.exe",
-            "description": "Privacy-first offline AI desktop workspace for hybrid local search, cited GGUF chat, and in-place .docx, .xlsx, and .pdf document editing.",
+            "softwareVersion": "0.1.2",
+            "fileSize": "248.1MB",
+            "downloadUrl": "https://updates.ghostbrain.app/GhostBrain%20Setup%200.1.2.exe",
+            "description": "Privacy-first offline AI desktop workspace for fast local search, cited answers, and safe in-place .docx, .xlsx, and .pdf document editing.",
             "offers": [
               {
                 "@type": "Offer",
                 "name": "Free Starter",
+                "description": "1 watched folder, unlimited local search, $0 forever.",
                 "price": "0",
                 "priceCurrency": "USD",
-                "availability": "https://schema.org/InStock"
+                "availability": "https://schema.org/InStock",
+                "url": "https://ghostbrain.kamalmoayed.workers.dev/#download"
               },
               {
                 "@type": "Offer",
@@ -92,7 +94,7 @@
                 "price": "49.00",
                 "priceCurrency": "USD",
                 "availability": "https://schema.org/InStock",
-                "url": "https://checkout.dodopayments.com/buy/ghostbrain-pro?plan=personal"
+                "url": "https://ghostbrain.kamalmoayed.workers.dev/#pricing"
               },
               {
                 "@type": "Offer",
@@ -100,15 +102,15 @@
                 "price": "4.00",
                 "priceCurrency": "USD",
                 "availability": "https://schema.org/InStock",
-                "url": "https://checkout.dodopayments.com/buy/ghostbrain-pro?plan=cloud_plus"
+                "url": "https://ghostbrain.kamalmoayed.workers.dev/#pricing"
               },
               {
                 "@type": "Offer",
-                "name": "Clinic / Enterprise Air-Gap (Annual)",
+                "name": "Clinic Air-Gap (Annual)",
                 "price": "199.00",
                 "priceCurrency": "USD",
                 "availability": "https://schema.org/InStock",
-                "url": "https://checkout.dodopayments.com/buy/ghostbrain-pro?plan=clinic"
+                "url": "https://ghostbrain.kamalmoayed.workers.dev/#pricing"
               }
             ]
           },
@@ -117,18 +119,18 @@
             "mainEntity": [
               {
                 "@type": "Question",
-                "name": "Does GhostBrain ever upload my documents, embeddings, or prompts to the cloud?",
+                "name": "Does GhostBrain ever upload my documents or questions to the cloud?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Never. In default Offline Mode, document parsing, BLAKE3 content hashing, ONNX Matryoshka embedding, SQLite FTS5 + USearch HNSW indexing, and GGUF LLM inference execute 100% locally on your machine with zero telemetry."
+                  "text": "Never. In default Offline Mode, document reading, indexing, search, and answer generation run 100% locally on your Windows PC with zero telemetry and zero document uploads."
                 }
               },
               {
                 "@type": "Question",
-                "name": "How does offline license activation work without a license server check?",
+                "name": "How does offline license activation work without an always-online account?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Dodo Payments checkout triggers an edge signer that issues a compact Ed25519-signed token (GB1.<payload>.<signature>). The GhostBrain desktop app verifies the signature locally via Node native crypto.verify() in 0.4ms with zero internet connection."
+                  "text": "After checkout, you receive an instant offline license key that works with zero phone-home. Paste it into Settings inside GhostBrain Desktop to unlock your plan locally, even on an air-gapped PC."
                 }
               },
               {
@@ -136,7 +138,7 @@
                 "name": "What happens if my laptop only has 4 GB or 8 GB of RAM?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "GhostBrain enforces a strict 2,048 MB OS RAM safety reserve before loading any model, selecting SEARCH_ONLY mode on 4 GB machines and worker-thread-isolated Llama-3.2-1B on 8 GB machines."
+                  "text": "GhostBrain reserves a strict 2,048 MB OS RAM safety floor before loading any model, automatically selecting instant Search Only mode on 4 GB machines and a lightweight background assistant on 8 GB machines."
                 }
               }
             ]

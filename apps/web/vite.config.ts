@@ -6,13 +6,13 @@ import fs from 'node:fs';
 
 const STATIC_ROUTES = [
   'hardware',
-  'pricing',
   'security',
   'download',
   'quickstart',
   'privacy',
   'terms',
   'refunds',
+  'claim',
   'remote',
 ];
 

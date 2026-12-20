@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import { useEffect, useRef, useState, useMemo, useCallback, type ReactNode } from 'react';
 import {
   FileText,
   X,
   Maximize2,
   Minimize2,
-  Table,
   Plus,
   ChevronLeft,
   ChevronRight,
@@ -14,9 +13,10 @@ import {
   Eye,
   Edit3,
   FileSpreadsheet,
-  BookOpen
+  BookOpen,
+  Search
 } from 'lucide-react';
-import { IconButton, Button, EmptyState, Badge } from '../../../../../web/src/ui';
+import { IconButton, Button, Dialog, EmptyState, Badge } from '../../../../../web/src/ui';
 import { sourceName } from './MessageContent';
 import { toUserSafeError } from '../errors';
 import type { WorkspaceFileItem } from '@ghostbrain/shared-types';
@@ -33,6 +33,55 @@ export interface SourcePreview {
   pageCount?: number;
   rawText?: string;
   htmlContent?: string;
+  excerpt?: string;
+}
+
+type PendingAction = { kind: 'close' } | { kind: 'select'; path: string };
+
+function findExcerptMatchRange(
+  haystack: string,
+  rawExcerpt?: string
+): { start: number; end: number } | null {
+  if (!haystack || !rawExcerpt) return null;
+  const cleaned = rawExcerpt.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return null;
+
+  const lowerHaystack = haystack.toLowerCase();
+  const directIdx = lowerHaystack.indexOf(rawExcerpt.trim().toLowerCase());
+  if (directIdx !== -1) {
+    return { start: directIdx, end: directIdx + rawExcerpt.trim().length };
+  }
+
+  // Fallback: match the first meaningful clause / prefix up to 56 chars
+  const probe = cleaned.slice(0, Math.min(56, cleaned.length)).trim();
+  if (probe.length >= 6) {
+    const probeIdx = lowerHaystack.indexOf(probe.toLowerCase());
+    if (probeIdx !== -1) {
+      return { start: probeIdx, end: probeIdx + probe.length };
+    }
+  }
+
+  const firstWords = cleaned.split(' ').slice(0, 5).join(' ');
+  if (firstWords.length >= 6) {
+    const wordIdx = lowerHaystack.indexOf(firstWords.toLowerCase());
+    if (wordIdx !== -1) {
+      return { start: wordIdx, end: wordIdx + firstWords.length };
+    }
+  }
+
+  return null;
+}
+
+function renderHighlightedText(text: string, rawExcerpt?: string): ReactNode {
+  const match = findExcerptMatchRange(text, rawExcerpt);
+  if (!match) return text;
+  return (
+    <>
+      {text.slice(0, match.start)}
+      <mark className="gb-excerpt-mark">{text.slice(match.start, match.end)}</mark>
+      {text.slice(match.end)}
+    </>
+  );
 }
 
 export function ContextPanel({
@@ -48,29 +97,39 @@ export function ContextPanel({
   const [isExpanded, setIsExpanded] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState('');
+  const [saveError, setSaveError] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [activeExcerpt, setActiveExcerpt] = useState<string>('');
+  const [docxHighlightActive, setDocxHighlightActive] = useState<boolean>(false);
 
-  // Workspace File Browser & Addon Filter state
+  // Workspace File Browser, Filter & Search state
   const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFileItem[]>([]);
   const [addonFilter, setAddonFilter] = useState<'all' | 'docx' | 'pdf' | 'excel'>('all');
+  const [fileSearch, setFileSearch] = useState<string>('');
   const [showFilePicker, setShowFilePicker] = useState(false);
 
   // Spreadsheet state (.xlsx, .xls, .xlsb)
   const [activeSheet, setActiveSheet] = useState<string>('Sheet1');
   const [sheetsData, setSheetsData] = useState<Record<string, string[][]>>({});
+  const [savedSheetsSnap, setSavedSheetsSnap] = useState<string>('');
   const [selectedCell, setSelectedCell] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
 
   // Document state (.docx)
   const [docText, setDocText] = useState<string>('');
+  const [savedDocText, setSavedDocText] = useState<string>('');
   const [docViewMode, setDocViewMode] = useState<'visual' | 'text'>('visual');
   const visualDocRef = useRef<HTMLDivElement>(null);
+  const textEditorRef = useRef<HTMLTextAreaElement>(null);
 
   // PDF state (.pdf)
   const [activePdfPage, setActivePdfPage] = useState<number>(1);
   const [pdfPages, setPdfPages] = useState<string[]>([]);
+  const [savedPdfSnap, setSavedPdfSnap] = useState<string>('');
   const [pdfViewMode, setPdfViewMode] = useState<'reader' | 'edit'>('edit');
 
   // Code / Markdown / Text state
   const [codeText, setCodeText] = useState<string>('');
+  const [savedCodeText, setSavedCodeText] = useState<string>('');
 
   const loadFiles = useCallback(async () => {
     if (window.ghostbrain?.listWorkspaceFiles) {
@@ -97,56 +156,110 @@ export function ContextPanel({
   const isDocx = ext === '.docx';
   const isPdf = ext === '.pdf';
 
-  const addonLabel = useMemo(() => {
-    if (isSpreadsheet) return ext === '.xlsb' ? 'Excel Binary Addon (.XLSB)' : 'Excel Spreadsheet Addon (.XLSX)';
-    if (isDocx) return 'Word Document Addon (.DOCX)';
-    if (isPdf) return 'PDF Document Addon (.PDF)';
-    if (ext) return `Source Editor (${ext.toUpperCase()})`;
+  const headerTitle = useMemo(() => {
+    if (isSpreadsheet) return 'Spreadsheet Editor';
+    if (isDocx) return 'Document Editor';
+    if (isPdf) return 'PDF Viewer';
+    if (ext) return `File Editor (${ext.slice(1).toUpperCase()})`;
     return 'Document Studio';
   }, [isSpreadsheet, isDocx, isPdf, ext]);
+
+  const isEditableLoaded = Boolean(source && !source.error && source.content !== undefined);
+
+  const isDirty = useMemo(() => {
+    if (!isEditableLoaded) return false;
+    if (isSpreadsheet) return JSON.stringify(sheetsData) !== savedSheetsSnap;
+    if (isDocx) return docText !== savedDocText;
+    if (isPdf) return JSON.stringify(pdfPages) !== savedPdfSnap;
+    return codeText !== savedCodeText;
+  }, [
+    isEditableLoaded,
+    isSpreadsheet,
+    isDocx,
+    isPdf,
+    sheetsData,
+    savedSheetsSnap,
+    docText,
+    savedDocText,
+    pdfPages,
+    savedPdfSnap,
+    codeText,
+    savedCodeText
+  ]);
 
   // Synchronize internal editor state when source changes
   useEffect(() => {
     if (!source) {
       setSheetsData({});
+      setSavedSheetsSnap('');
       setDocText('');
+      setSavedDocText('');
       setPdfPages([]);
+      setSavedPdfSnap('');
       setCodeText('');
+      setSavedCodeText('');
+      setActiveExcerpt('');
+      setDocxHighlightActive(false);
       setSaveStatus('');
+      setSaveError(false);
       return;
     }
 
+    const nextExcerpt = source.excerpt?.trim() || '';
+    setActiveExcerpt(nextExcerpt);
+    setDocxHighlightActive(Boolean(nextExcerpt));
+
     if (source.sheets && Object.keys(source.sheets).length > 0) {
-      setSheetsData(JSON.parse(JSON.stringify(source.sheets)));
+      const cloned = JSON.parse(JSON.stringify(source.sheets));
+      setSheetsData(cloned);
+      setSavedSheetsSnap(JSON.stringify(cloned));
       const initialSheet = source.sheetNames?.[0] || Object.keys(source.sheets)[0] || 'Sheet1';
       setActiveSheet(initialSheet);
       setSelectedCell({ r: 0, c: 0 });
     } else if (isSpreadsheet) {
-      setSheetsData({ Sheet1: [['', '', ''], ['', '', '']] });
+      const initial = { Sheet1: [['', '', ''], ['', '', '']] };
+      setSheetsData(initial);
+      setSavedSheetsSnap(JSON.stringify(initial));
       setActiveSheet('Sheet1');
       setSelectedCell({ r: 0, c: 0 });
     }
 
     if (source.rawText !== undefined) {
       setDocText(source.rawText);
+      setSavedDocText(source.rawText);
     } else if (isDocx) {
-      setDocText(source.content || '');
+      const text = source.content || '';
+      setDocText(text);
+      setSavedDocText(text);
     }
 
     if (source.pages && source.pages.length > 0) {
-      setPdfPages([...source.pages]);
-      setActivePdfPage(1);
+      const pagesCopy = [...source.pages];
+      setPdfPages(pagesCopy);
+      setSavedPdfSnap(JSON.stringify(pagesCopy));
+      if (nextExcerpt) {
+        const hitPageIdx = pagesCopy.findIndex((p) => Boolean(findExcerptMatchRange(p, nextExcerpt)));
+        setActivePdfPage(hitPageIdx >= 0 ? hitPageIdx + 1 : 1);
+        setPdfViewMode('reader');
+      } else {
+        setActivePdfPage(1);
+      }
     } else if (isPdf) {
-      setPdfPages([source.content || '']);
+      const pagesCopy = [source.content || ''];
+      setPdfPages(pagesCopy);
+      setSavedPdfSnap(JSON.stringify(pagesCopy));
       setActivePdfPage(1);
+      if (nextExcerpt) setPdfViewMode('reader');
     }
 
     if (source.content !== undefined) {
       setCodeText(source.content);
+      setSavedCodeText(source.content);
     }
 
     setShowFilePicker(false);
     setSaveStatus('');
+    setSaveError(false);
   }, [source, isSpreadsheet, isDocx, isPdf]);
 
   useEffect(() => {
@@ -165,6 +278,39 @@ export function ContextPanel({
   useEffect(() => {
     panel.current?.querySelector<HTMLButtonElement>('button')?.focus();
   }, []);
+
+  const executeAction = useCallback(
+    (action: PendingAction) => {
+      if (action.kind === 'close') {
+        onClose();
+      } else if (action.kind === 'select') {
+        setShowFilePicker(false);
+        onSelectFile?.(action.path);
+      }
+    },
+    [onClose, onSelectFile]
+  );
+
+  const requestClose = () => {
+    if (isDirty) {
+      setPendingAction({ kind: 'close' });
+      return;
+    }
+    onClose();
+  };
+
+  const requestSelectFile = (path: string) => {
+    if (source?.path === path) {
+      setShowFilePicker(false);
+      return;
+    }
+    if (isDirty) {
+      setPendingAction({ kind: 'select', path });
+      return;
+    }
+    setShowFilePicker(false);
+    onSelectFile?.(path);
+  };
 
   // Spreadsheet cell change
   const handleCellChange = (rowIndex: number, colIndex: number, value: string) => {
@@ -230,35 +376,70 @@ export function ContextPanel({
     setPdfViewMode('edit');
   };
 
-  const handleSave = async () => {
-    if (!source?.path || !window.ghostbrain?.writeRagFile) return;
+  const handleSave = async (): Promise<boolean> => {
+    if (!source?.path || !window.ghostbrain?.writeRagFile || isSaving) return false;
     setIsSaving(true);
     setSaveStatus('');
+    setSaveError(false);
 
     try {
       let payload: any;
+      let latestDocText = docText;
       if (isSpreadsheet) {
         payload = JSON.stringify({ sheets: sheetsData });
       } else if (isDocx) {
-        const latestText =
-          docViewMode === 'visual' && visualDocRef.current
-            ? visualDocRef.current.innerText || docText
+        latestDocText =
+          docViewMode === 'visual' && visualDocRef.current && !docxHighlightActive
+            ? visualDocRef.current.innerText
             : docText;
-        setDocText(latestText);
-        payload = JSON.stringify({ rawText: latestText });
+        setDocText(latestDocText);
+        payload = JSON.stringify({ rawText: latestDocText });
       } else if (isPdf) {
         payload = JSON.stringify({ pages: pdfPages });
       } else {
         payload = codeText;
       }
 
-      await window.ghostbrain.writeRagFile(source.path, payload);
-      setSaveStatus('Saved natively & synced to AI');
-      setTimeout(() => setSaveStatus(''), 3500);
+      const result: any = await window.ghostbrain.writeRagFile(source.path, payload);
+      if (isSpreadsheet) setSavedSheetsSnap(JSON.stringify(sheetsData));
+      else if (isDocx) setSavedDocText(latestDocText);
+      else if (isPdf) setSavedPdfSnap(JSON.stringify(pdfPages));
+      else setSavedCodeText(codeText);
+
+      const backupLabel = result?.backupPath ? sourceName(String(result.backupPath)) : '.bak';
+      setSaveStatus(`Saved — backup created (${backupLabel}) & synced to AI`);
+      setTimeout(() => setSaveStatus(''), 4500);
+      return true;
     } catch (err: any) {
+      setSaveError(true);
       setSaveStatus(toUserSafeError(err, 'files').userMessage);
+      return false;
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleJumpToExcerpt = () => {
+    if (!activeExcerpt) return;
+    if (isPdf) {
+      const idx = pdfPages.findIndex((p) => Boolean(findExcerptMatchRange(p, activeExcerpt)));
+      if (idx >= 0) {
+        setActivePdfPage(idx + 1);
+        setPdfViewMode('reader');
+      }
+      return;
+    }
+    const targetText = isDocx ? docText : codeText;
+    const match = findExcerptMatchRange(targetText, activeExcerpt);
+    if (!match) return;
+    if (isDocx && docViewMode === 'visual') {
+      setDocxHighlightActive(true);
+      return;
+    }
+    const el = textEditorRef.current;
+    if (el) {
+      el.focus();
+      el.setSelectionRange(match.start, match.end);
     }
   };
 
@@ -281,13 +462,31 @@ export function ContextPanel({
       : '';
 
   const filteredFiles = useMemo(() => {
+    const query = fileSearch.trim().toLowerCase();
     return workspaceFiles.filter((f) => {
-      if (addonFilter === 'docx') return f.ext === '.docx';
-      if (addonFilter === 'pdf') return f.ext === '.pdf';
-      if (addonFilter === 'excel') return f.ext === '.xlsx' || f.ext === '.xlsb' || f.ext === '.xls';
-      return true;
+      if (addonFilter === 'docx' && f.ext !== '.docx') return false;
+      if (addonFilter === 'pdf' && f.ext !== '.pdf') return false;
+      if (
+        addonFilter === 'excel' &&
+        f.ext !== '.xlsx' &&
+        f.ext !== '.xlsb' &&
+        f.ext !== '.xls'
+      ) {
+        return false;
+      }
+      if (!query) return true;
+      return (
+        (f.name || '').toLowerCase().includes(query) ||
+        (f.relPath || '').toLowerCase().includes(query)
+      );
     });
-  }, [workspaceFiles, addonFilter]);
+  }, [workspaceFiles, addonFilter, fileSearch]);
+
+  const canJumpInTextarea = Boolean(
+    activeExcerpt &&
+      ((isPdf && pdfPages.some((p) => Boolean(findExcerptMatchRange(p, activeExcerpt)))) ||
+        (!isSpreadsheet && findExcerptMatchRange(isDocx ? docText : codeText, activeExcerpt)))
+  );
 
   return (
     <aside
@@ -295,20 +494,38 @@ export function ContextPanel({
       id="context-panel"
       data-purpose="source-preview-panel"
       data-active-file={source?.path || ''}
+      data-dirty={isDirty ? 'true' : 'false'}
       className={`gb-context-panel ${isExpanded ? 'gb-context-panel-expanded' : ''}`}
-      aria-label="Source context"
+      aria-label="Document Studio"
       onKeyDown={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+          if (isEditableLoaded) {
+            event.preventDefault();
+            event.stopPropagation();
+            void handleSave();
+          }
+          return;
+        }
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
-          onClose();
+          requestClose();
         }
       }}
     >
       <header className="gb-context-header" style={{ flexWrap: 'wrap', gap: '8px' }}>
         <h2 style={{ minWidth: 0, flex: '1 1 180px' }}>
           {isSpreadsheet ? <FileSpreadsheet size={18} /> : isPdf ? <BookOpen size={18} /> : <FileText size={18} />}
-          {source ? addonLabel : 'Office & Document Addons'}
+          <span>{source ? headerTitle : 'Document Studio'}</span>
+          {isDirty && (
+            <span
+              className="gb-unsaved-badge"
+              data-purpose="unsaved-indicator"
+              title="You have unsaved changes. Press Ctrl+S to save."
+            >
+              • Unsaved
+            </span>
+          )}
         </h2>
         <div className="gb-context-actions" style={{ flexWrap: 'wrap', gap: '6px' }}>
           {source && onSelectFile && (
@@ -320,11 +537,12 @@ export function ContextPanel({
               <FolderOpen size={14} /> Files
             </Button>
           )}
-          {source && !source.error && source.content !== undefined && (
+          {isEditableLoaded && (
             <Button
               variant="primary"
               disabled={isSaving}
               onClick={() => void handleSave()}
+              title="Save changes (Ctrl+S)"
             >
               {isSaving ? 'Saving…' : <><Save size={14} /> Save</>}
             </Button>
@@ -339,12 +557,12 @@ export function ContextPanel({
           <Button
             variant="secondary"
             data-purpose="close-addons-btn"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Back to workspace"
           >
             <ChevronLeft size={15} /> Back
           </Button>
-          <IconButton label="Close context panel" variant="ghost" onClick={onClose}>
+          <IconButton label="Close context panel" variant="ghost" onClick={requestClose}>
             <X size={18} />
           </IconButton>
         </div>
@@ -353,7 +571,20 @@ export function ContextPanel({
       {/* Quick File Switcher Drawer when browsing inside ContextPanel */}
       {(!source || showFilePicker) && (
         <div className="gb-addon-browser">
-          <div className="gb-addon-pills" role="tablist" aria-label="Document Addon Filters">
+          <div className="gb-file-search-wrap">
+            <Search size={14} className="gb-file-search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              className="gb-file-search-input"
+              data-purpose="context-file-search"
+              value={fileSearch}
+              onChange={(e) => setFileSearch(e.target.value)}
+              placeholder="Filter files by name…"
+              aria-label="Filter files by filename"
+            />
+          </div>
+
+          <div className="gb-addon-pills" role="tablist" aria-label="File Type Filters">
             <button
               type="button"
               className={`gb-sheet-tab ${addonFilter === 'all' ? 'gb-sheet-tab-active' : ''}`}
@@ -386,15 +617,12 @@ export function ContextPanel({
 
           {filteredFiles.length > 0 ? (
             <div className="gb-addon-file-list">
-              {filteredFiles.slice(0, 40).map((f) => (
+              {filteredFiles.slice(0, 50).map((f) => (
                 <button
                   key={f.path}
                   type="button"
                   className={`gb-addon-file-item ${source?.path === f.path ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setShowFilePicker(false);
-                    onSelectFile?.(f.path);
-                  }}
+                  onClick={() => requestSelectFile(f.path)}
                 >
                   <span className="gb-addon-file-name">{f.name || f.relPath}</span>
                   <Badge>{(f.ext || '.file').slice(1).toUpperCase()}</Badge>
@@ -403,7 +631,9 @@ export function ContextPanel({
             </div>
           ) : (
             <EmptyState title="No matching files in workspace">
-              Open a citation in the Assistant or add a folder with .docx, .pdf, .xlsx, or .xlsb files in My Knowledge.
+              {fileSearch
+                ? 'Try a different filename filter or clear the search box.'
+                : 'Open a citation in the Assistant or add a folder with .docx, .pdf, .xlsx, or .xlsb files in My Knowledge.'}
             </EmptyState>
           )}
         </div>
@@ -416,8 +646,8 @@ export function ContextPanel({
             <div className="gb-source-badges">
               {ext && <Badge>{ext.slice(1).toUpperCase()}</Badge>}
               {saveStatus && (
-                <span className="gb-save-status">
-                  <Check size={12} /> {saveStatus}
+                <span className={`gb-save-status ${saveError ? 'is-error' : ''}`} role="status">
+                  {!saveError && <Check size={12} />} {saveStatus}
                 </span>
               )}
             </div>
@@ -425,6 +655,39 @@ export function ContextPanel({
           <p className="gb-source-path" title={source.path}>
             {source.path}
           </p>
+
+          {activeExcerpt && !source.error && source.content !== undefined && (
+            <div className="gb-excerpt-card" data-purpose="citation-excerpt-highlight">
+              <div className="gb-excerpt-card-head">
+                <strong>Cited excerpt</strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {canJumpInTextarea && (
+                    <button
+                      type="button"
+                      className="gb-excerpt-jump-btn"
+                      onClick={handleJumpToExcerpt}
+                    >
+                      Jump to match
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="gb-excerpt-dismiss"
+                    aria-label="Dismiss excerpt highlight"
+                    onClick={() => {
+                      setActiveExcerpt('');
+                      setDocxHighlightActive(false);
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              </div>
+              <p className="gb-excerpt-card-body">
+                <mark className="gb-excerpt-mark">{activeExcerpt}</mark>
+              </p>
+            </div>
+          )}
 
           {source.error ? (
             <div role="alert" className="gb-source-unavailable">
@@ -436,7 +699,7 @@ export function ContextPanel({
           ) : source.content === undefined ? (
             <p role="status">Reading source…</p>
           ) : isSpreadsheet ? (
-            /* Interactive Excel Addon (.xlsx, .xlsb, .xls) */
+            /* Interactive Spreadsheet Editor (.xlsx, .xlsb, .xls) */
             <div className="gb-spreadsheet-container">
               <div className="gb-spreadsheet-tabs">
                 {Object.keys(sheetsData).map((name) => (
@@ -519,10 +782,10 @@ export function ContextPanel({
               </div>
             </div>
           ) : isDocx ? (
-            /* Word Document Addon (.docx) - Rich Visual & Text Editor */
+            /* Document Editor (.docx) - Rich Visual & Plain Text Editor */
             <div className="gb-doc-editor-container">
               <div className="gb-editor-toolbar">
-                <span className="gb-editor-header-note">Word Addon (.docx)</span>
+                <span className="gb-editor-header-note">Document Editor</span>
                 <div className="gb-editor-mode-switch">
                   <button
                     type="button"
@@ -535,9 +798,10 @@ export function ContextPanel({
                     type="button"
                     className={`gb-sheet-tab ${docViewMode === 'text' ? 'gb-sheet-tab-active' : ''}`}
                     onClick={() => {
-                      if (docViewMode === 'visual' && visualDocRef.current) {
-                        setDocText(visualDocRef.current.innerText || docText);
+                      if (docViewMode === 'visual' && visualDocRef.current && !docxHighlightActive) {
+                        setDocText(visualDocRef.current.innerText);
                       }
+                      setDocxHighlightActive(false);
                       setDocViewMode('text');
                     }}
                   >
@@ -550,17 +814,33 @@ export function ContextPanel({
                 <div
                   ref={visualDocRef}
                   className="gb-docx-visual-surface"
-                  contentEditable
+                  contentEditable={!docxHighlightActive}
                   suppressContentEditableWarning
-                  onBlur={(e) => setDocText(e.currentTarget.innerText)}
+                  onClick={() => {
+                    if (docxHighlightActive) setDocxHighlightActive(false);
+                  }}
+                  onInput={(e) => {
+                    setDocText(e.currentTarget.innerText);
+                  }}
+                  onBlur={(e) => {
+                    if (!docxHighlightActive) setDocText(e.currentTarget.innerText);
+                  }}
+                  title={docxHighlightActive ? 'Click anywhere to edit document' : undefined}
                   aria-label="DOCX visual document editor"
                 >
                   {docText.split('\n').map((line, idx) => (
-                    <p key={idx}>{line || '\u00A0'}</p>
+                    <p key={idx}>
+                      {line
+                        ? docxHighlightActive && activeExcerpt
+                          ? renderHighlightedText(line, activeExcerpt)
+                          : line
+                        : '\u00A0'}
+                    </p>
                   ))}
                 </div>
               ) : (
                 <textarea
+                  ref={textEditorRef}
                   className="gb-doc-editor-textarea"
                   value={docText}
                   onChange={(e) => setDocText(e.target.value)}
@@ -571,7 +851,7 @@ export function ContextPanel({
               )}
             </div>
           ) : isPdf ? (
-            /* Multi-Page PDF Addon (.pdf) - Reader & Page Editor */
+            /* Multi-Page PDF Viewer (.pdf) - Reader & Page Editor */
             <div className="gb-pdf-container">
               <div className="gb-pdf-page-controls">
                 <span>
@@ -617,10 +897,15 @@ export function ContextPanel({
               {pdfViewMode === 'reader' ? (
                 <div className="gb-pdf-page-sheet" onClick={() => setPdfViewMode('edit')} title="Click to edit page text">
                   <div className="gb-pdf-page-watermark">PDF PAGE {activePdfPage}</div>
-                  <div className="gb-pdf-page-body">{pdfPages[activePdfPage - 1] || '(Empty page)'}</div>
+                  <div className="gb-pdf-page-body">
+                    {pdfPages[activePdfPage - 1]
+                      ? renderHighlightedText(pdfPages[activePdfPage - 1], activeExcerpt)
+                      : '(Empty page)'}
+                  </div>
                 </div>
               ) : (
                 <textarea
+                  ref={textEditorRef}
                   className="gb-doc-editor-textarea"
                   value={pdfPages[activePdfPage - 1] || ''}
                   onChange={(e) => handlePageTextChange(activePdfPage - 1, e.target.value)}
@@ -634,6 +919,7 @@ export function ContextPanel({
             /* Syntax & Text Editor for Code, Markdown, Text */
             <div className="gb-code-container">
               <textarea
+                ref={textEditorRef}
                 className="gb-code-editor-textarea"
                 value={codeText}
                 onChange={(e) => setCodeText(e.target.value)}
@@ -644,6 +930,44 @@ export function ContextPanel({
           )}
         </div>
       ) : null}
+
+      <Dialog
+        open={Boolean(pendingAction)}
+        onClose={() => setPendingAction(null)}
+        title="Unsaved changes"
+        description={`Save your edits to ${source ? sourceName(source.path) : 'this file'} before leaving? A .bak backup is created automatically when saving.`}
+      >
+        <div className="gb-row">
+          <Button variant="secondary" onClick={() => setPendingAction(null)}>
+            Keep editing
+          </Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              const action = pendingAction;
+              setPendingAction(null);
+              if (action) executeAction(action);
+            }}
+          >
+            Discard changes
+          </Button>
+          <Button
+            variant="primary"
+            disabled={isSaving}
+            onClick={() => {
+              const action = pendingAction;
+              void handleSave().then((ok) => {
+                if (ok && action) {
+                  setPendingAction(null);
+                  executeAction(action);
+                }
+              });
+            }}
+          >
+            Save &amp; continue
+          </Button>
+        </div>
+      </Dialog>
     </aside>
   );
 }

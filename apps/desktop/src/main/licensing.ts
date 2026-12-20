@@ -28,7 +28,7 @@ export const DEFAULT_ED25519_PUBLIC_KEY_SPKI_B64 =
   'MCowBQYDK2VwAyEArcW0nBujkHoQU13m0GU5oVMPaacnMBA7cF1SYIaTB/k=';
 
 export const DODO_CHECKOUT_URL =
-  process.env.GHOSTBRAIN_DODO_CHECKOUT_URL || 'https://ghostbrain.kamalmoayed.workers.dev/pricing';
+  process.env.GHOSTBRAIN_DODO_CHECKOUT_URL || 'https://ghostbrain.kamalmoayed.workers.dev/#pricing';
 
 function resolvePublicKeyObject(): crypto.KeyObject {
   const raw = (process.env.GHOSTBRAIN_LICENSE_PUBLIC_KEY || DEFAULT_ED25519_PUBLIC_KEY_SPKI_B64).trim();

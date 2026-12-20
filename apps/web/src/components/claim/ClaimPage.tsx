@@ -1,7 +1,23 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, KeyRound, Loader2, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  Download,
+  KeyRound,
+  Loader2,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
 import { BreadcrumbNav } from '../landing/SecondaryPages';
-import { DODO_SIGNER_URL, type SiteRoute } from '../landing/siteData';
+import {
+  DODO_SIGNER_URL,
+  R2_INSTALLER_FILENAME,
+  R2_INSTALLER_SIZE_MB,
+  R2_INSTALLER_URL,
+  R2_INSTALLER_VERSION,
+  type SiteRoute,
+} from '../landing/siteData';
 import { UserErrorBanner } from '../common/UserErrorBanner';
 import { logWebDiagnostic, type UserSafeError } from '../../lib/errors';
 
@@ -50,7 +66,11 @@ function formatExpiryDate(iso: string): string {
   });
 }
 
-function makeClaimError(userMessage: string, actionLabel = 'Try Again', retryable = true): UserSafeError {
+function makeClaimError(
+  userMessage: string,
+  actionLabel = 'Try Again',
+  retryable = true
+): UserSafeError {
   return {
     code: 'LICENSE_INVALID',
     userMessage,
@@ -60,8 +80,12 @@ function makeClaimError(userMessage: string, actionLabel = 'Try Again', retryabl
 }
 
 export const ClaimPage: React.FC<ClaimPageProps> = ({ onNavigate }) => {
-  const [paymentIdInput, setPaymentIdInput] = useState<string>(() => readInitialPaymentId());
-  const [activePaymentId, setActivePaymentId] = useState<string>(() => readInitialPaymentId());
+  const [paymentIdInput, setPaymentIdInput] = useState<string>(() =>
+    readInitialPaymentId()
+  );
+  const [activePaymentId, setActivePaymentId] = useState<string>(() =>
+    readInitialPaymentId()
+  );
   const [loading, setLoading] = useState<boolean>(false);
   const [pendingAttempt, setPendingAttempt] = useState<number>(0);
   const [claim, setClaim] = useState<ClaimResult | null>(null);
@@ -113,7 +137,13 @@ export const ClaimPage: React.FC<ClaimPageProps> = ({ onNavigate }) => {
         if (cancelledRef.current) return;
 
         const data = (await res.json().catch(() => null)) as
-          | { ok?: boolean; pending?: boolean; tier?: LicenseTier; token?: string; expiresAt?: string }
+          | {
+              ok?: boolean;
+              pending?: boolean;
+              tier?: LicenseTier;
+              token?: string;
+              expiresAt?: string;
+            }
           | null;
 
         if (res.ok && data?.ok && data.token && data.tier && data.expiresAt) {
@@ -241,10 +271,10 @@ export const ClaimPage: React.FC<ClaimPageProps> = ({ onNavigate }) => {
       claim.token,
       '',
       'How to activate in GhostBrain Desktop:',
-      '1. Open GhostBrain on Windows.',
+      `1. Install and open GhostBrain v${R2_INSTALLER_VERSION} on Windows.`,
       '2. Open Settings -> License & Plan.',
       '3. Paste the license key above and click Activate.',
-      '4. Verification runs 100% offline on your PC.',
+      '4. Activation works 100% offline with zero phone-home.',
       '',
     ].join('\n');
 
@@ -260,25 +290,25 @@ export const ClaimPage: React.FC<ClaimPageProps> = ({ onNavigate }) => {
   };
 
   return (
-    <div className="pb-24 bg-[#111412] text-[#F5F3EE] min-h-[75vh]">
+    <div className="pb-24 bg-[#0F1411] text-[#F5F2EB] min-h-[75vh]">
       <BreadcrumbNav onNavigate={onNavigate} />
-      <div className="w-[min(760px,calc(100%-40px))] mx-auto">
+      <div className="w-[min(780px,calc(100%-32px))] mx-auto">
         <div className="max-w-2xl">
           <span className="section-kicker inline-flex items-center gap-2">
-            <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+            <KeyRound className="w-3.5 h-3.5 text-[#86CFA0]" aria-hidden="true" />
             <span>Offline License Delivery</span>
           </span>
-          <h1 className="font-serif text-[clamp(34px,4.5vw,56px)] font-normal text-[#F5F3EE] tracking-[-0.04em] leading-[1.02] mt-3">
+          <h1 className="font-serif text-[clamp(34px,4.8vw,56px)] font-normal text-[#F5F2EB] tracking-[-0.035em] leading-[1.03] mt-3">
             Claim your GhostBrain license key.
           </h1>
-          <p className="text-[#C0C5BC] text-base mt-3 leading-relaxed">
-            Your key activates GhostBrain offline using cryptographic verification — no always-online account or background tracking required.
+          <p className="text-[#BCC8BC] text-base mt-3 leading-relaxed">
+            Works 100% offline — instant license key, zero phone-home, and no always-online account required.
           </p>
         </div>
 
         <form
           onSubmit={handleSubmit}
-          className="mt-8 p-5 rounded-xl border border-[#353E36] bg-[#1B201C] flex flex-col sm:flex-row gap-3"
+          className="mt-8 p-5 rounded-2xl border border-[#2D3D32] bg-[#161E19] flex flex-col sm:flex-row gap-3"
         >
           <div className="flex-1 min-w-0">
             <label htmlFor="claim-payment-id" className="sr-only">
@@ -291,28 +321,47 @@ export const ClaimPage: React.FC<ClaimPageProps> = ({ onNavigate }) => {
               onChange={(e) => setPaymentIdInput(e.target.value)}
               placeholder="Paste your payment reference (e.g. pay_...)"
               autoComplete="off"
-              className="w-full h-11 px-3.5 rounded-lg border border-[#353E36] bg-[#111412] text-[#F5F3EE] placeholder:text-[#7D857B] text-sm font-mono focus:outline-none focus:border-[#F5F3EE]"
+              className="gb-claim-input w-full h-11 px-3.5 rounded-lg"
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="h-11 px-5 rounded-lg bg-[#F5F3EE] text-[#111412] text-sm font-semibold hover:bg-[#E7E3D8] transition disabled:opacity-60 cursor-pointer whitespace-nowrap"
+            className="btn primary h-11 px-5 whitespace-nowrap"
           >
             {loading ? 'Checking...' : 'Find License Key'}
           </button>
         </form>
 
+        {!claim && !loading && !error && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 rounded-xl border border-[#2D3D32] bg-[#141B17] text-xs text-[#BCC8BC]">
+            <span>Need the Windows desktop app first?</span>
+            <a
+              href={R2_INSTALLER_URL}
+              download={R2_INSTALLER_FILENAME}
+              className="gb-link-sage inline-flex items-center gap-1.5 text-xs"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                Download GhostBrain v{R2_INSTALLER_VERSION} ({R2_INSTALLER_SIZE_MB})
+              </span>
+            </a>
+          </div>
+        )}
+
         {loading && (
           <div
             role="status"
             aria-live="polite"
-            className="mt-6 p-5 rounded-xl border border-[#353E36] bg-[#1B201C] flex items-center gap-3 text-sm text-[#D6DBD3]"
+            className="mt-6 p-5 rounded-xl border border-[#2D3D32] bg-[#161E19] flex items-center gap-3 text-sm text-[#DCE5DD]"
           >
-            <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+            <Loader2
+              className="w-4 h-4 animate-spin shrink-0 text-[#86CFA0]"
+              aria-hidden="true"
+            />
             <span>
               {pendingAttempt > 0
-                ? 'Confirming your purchase with the payment provider...'
+                ? 'Confirming your purchase — hang tight for a moment...'
                 : 'Looking up your license key...'}
             </span>
           </div>
@@ -336,13 +385,16 @@ export const ClaimPage: React.FC<ClaimPageProps> = ({ onNavigate }) => {
         )}
 
         {claim && (
-          <section className="mt-8 p-6 rounded-2xl border border-[#475349] bg-[#1B201C]">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#353E36]">
-              <div className="inline-flex items-center gap-2 text-sm font-medium text-[#F5F3EE]">
-                <ShieldCheck className="w-4 h-4 text-[#9BE2B5]" aria-hidden="true" />
+          <section className="mt-8 p-6 sm:p-7 rounded-2xl border border-[#435B4B] bg-[#161E19]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#2D3D32]">
+              <div className="inline-flex items-center gap-2 text-sm font-semibold text-[#F5F2EB]">
+                <ShieldCheck
+                  className="w-4 h-4 text-[#86CFA0]"
+                  aria-hidden="true"
+                />
                 <span>{TIER_LABELS[claim.tier]} License Ready</span>
               </div>
-              <span className="text-xs font-mono text-[#C0C5BC]">
+              <span className="text-xs font-mono text-[#BCC8BC]">
                 Valid until {formatExpiryDate(claim.expiresAt)}
               </span>
             </div>
@@ -350,7 +402,7 @@ export const ClaimPage: React.FC<ClaimPageProps> = ({ onNavigate }) => {
             <div className="mt-5">
               <label
                 htmlFor="ghostbrain-license-token"
-                className="block text-xs uppercase tracking-[0.08em] text-[#C0C5BC] mb-2"
+                className="block text-xs font-mono uppercase tracking-[0.08em] text-[#BCC8BC] mb-2"
               >
                 Your Offline License Key
               </label>
@@ -360,7 +412,7 @@ export const ClaimPage: React.FC<ClaimPageProps> = ({ onNavigate }) => {
                 value={claim.token}
                 rows={4}
                 onFocus={(e) => e.currentTarget.select()}
-                className="w-full p-3.5 rounded-lg border border-[#353E36] bg-[#111412] text-[#F5F3EE] font-mono text-xs leading-relaxed break-all resize-none focus:outline-none focus:border-[#F5F3EE]"
+                className="gb-claim-textarea w-full p-3.5 rounded-lg break-all resize-none"
               />
             </div>
 
@@ -368,7 +420,7 @@ export const ClaimPage: React.FC<ClaimPageProps> = ({ onNavigate }) => {
               <button
                 type="button"
                 onClick={handleCopyKey}
-                className="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#F5F3EE] text-[#111412] text-sm font-semibold hover:bg-[#E7E3D8] transition cursor-pointer"
+                className="btn primary"
               >
                 {copied ? (
                   <>
@@ -385,25 +437,57 @@ export const ClaimPage: React.FC<ClaimPageProps> = ({ onNavigate }) => {
               <button
                 type="button"
                 onClick={handleDownloadTxt}
-                className="inline-flex items-center gap-2 h-11 px-5 rounded-lg border border-[#475349] bg-transparent text-[#F5F3EE] text-sm font-medium hover:bg-[#242B25] transition cursor-pointer"
+                className="btn"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
                 <span>Download .txt Backup</span>
               </button>
+              <a
+                href={R2_INSTALLER_URL}
+                download={R2_INSTALLER_FILENAME}
+                className="gb-btn-emerald"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                <span>Download GhostBrain for Windows (v{R2_INSTALLER_VERSION})</span>
+              </a>
             </div>
 
-            <div className="mt-6 pt-5 border-t border-[#353E36]">
-              <h2 className="text-sm font-semibold text-[#F5F3EE] mb-3">
+            <div className="mt-5 p-4 rounded-xl border border-[#385240] bg-[#131C16] flex items-start gap-3">
+              <ShieldAlert
+                className="w-4 h-4 text-[#86CFA0] shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <div className="text-xs text-[#BCC8BC] leading-relaxed">
+                <strong className="text-[#F5F2EB]">Windows SmartScreen first-run tip:</strong>{' '}
+                If Windows displays &ldquo;Windows protected your PC&rdquo; when launching the installer, click{' '}
+                <strong className="text-[#F5F2EB]">More info &rarr; Run anyway</strong>. Installer size:{' '}
+                <span className="font-mono text-[#F5F2EB]">{R2_INSTALLER_SIZE_MB}</span>.{' '}
+                <a
+                  href="/download"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/download');
+                  }}
+                  className="gb-link-sage inline-flex items-center gap-1"
+                >
+                  <span>Verify SHA-256 checksum</span>
+                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+
+            <div className="mt-6 pt-5 border-t border-[#2D3D32]">
+              <h2 className="text-sm font-semibold text-[#F5F2EB] mb-3">
                 Activate on your PC (works 100% offline)
               </h2>
-              <ol className="space-y-2 text-sm text-[#C0C5BC] list-decimal list-inside">
-                <li>Open GhostBrain on Windows.</li>
+              <ol className="space-y-2 text-sm text-[#BCC8BC] list-decimal list-inside">
+                <li>Install and open GhostBrain on Windows.</li>
                 <li>
-                  Open <strong className="text-[#F5F3EE]">Settings &rarr; License &amp; Plan</strong>.
+                  Go to <strong className="text-[#F5F2EB]">Settings &rarr; License &amp; Plan</strong>.
                 </li>
                 <li>
-                  Paste your <code className="font-mono text-xs text-[#F5F3EE]">GB1...</code> key and click{' '}
-                  <strong className="text-[#F5F3EE]">Activate</strong>.
+                  Paste your license key and click{' '}
+                  <strong className="text-[#F5F2EB]">Activate</strong>. Zero internet check required.
                 </li>
               </ol>
             </div>

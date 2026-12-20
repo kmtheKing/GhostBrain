@@ -26,6 +26,12 @@ export class RelaySessionDO {
     this.connectedPeers = new Map();
     this.pairingFailureCounts = new Map();
 
+    // $0-cost hibernation keepalive: Cloudflare edge answers literal 'PING' with 'PONG' without waking the DO
+    const PairCtor = (globalThis as any).WebSocketRequestResponsePair;
+    if (typeof this.ctx?.setWebSocketAutoResponse === 'function' && typeof PairCtor === 'function') {
+      this.ctx.setWebSocketAutoResponse(new PairCtor('PING', 'PONG'));
+    }
+
     // Initialize SQLite table if running on SQLite-backed Durable Objects
     if (this.ctx?.storage?.sql) {
       try {
@@ -112,7 +118,11 @@ export class RelaySessionDO {
       this.ctx.acceptWebSocket(server, tags);
     }
 
-    this.connectedPeers.set(server, { role, fingerprint });
+    const meta: { role: RelayRole; fingerprint: string } = { role, fingerprint };
+    if (typeof server.serializeAttachment === 'function') {
+      server.serializeAttachment(meta);
+    }
+    this.connectedPeers.set(server, meta);
 
     // Notify other connected peers that this device is online
     this.broadcastPeerStatus(server, fingerprint, role, 'online');
@@ -131,6 +141,10 @@ export class RelaySessionDO {
    */
   async webSocketMessage(ws: any, message: string | ArrayBuffer): Promise<void> {
     const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
+    if (raw === 'PING') {
+      ws.send('PONG');
+      return;
+    }
     if (raw.length > 8 * 1024 * 1024) {
       ws.send(JSON.stringify({ type: 'ERROR', error: 'Relay frame exceeds maximum allowed size' }));
       return;
@@ -144,32 +158,69 @@ export class RelaySessionDO {
       return;
     }
 
-    // Fast-path keepalive
+    // Fast-path JSON keepalive for older clients
     if (msg.type === 'PING') {
       ws.send(JSON.stringify({ type: 'PONG', timestamp: Date.now() }));
       return;
     }
 
-    // 3-strike pairing lockout inside RelaySessionDO room
-    if (msg.type === 'HELLO' && msg.from) {
-      const failures = this.pairingFailureCounts.get(msg.from) || 0;
+    // Enforce sender authentication against the socket's bound identity
+    const sender = this.getPeerMeta(ws);
+    if (!sender) {
+      ws.send(JSON.stringify({ type: 'ERROR', error: 'Unauthenticated relay socket' }));
+      return;
+    }
+    if (!msg.from || msg.from !== sender.fingerprint) {
+      ws.send(
+        JSON.stringify({
+          type: 'ERROR',
+          sessionId: msg.sessionId,
+          from: 'relay-do',
+          to: sender.fingerprint,
+          error: 'Sender fingerprint mismatch'
+        })
+      );
+      return;
+    }
+    if (msg.type === 'PEER_STATUS') {
+      ws.send(
+        JSON.stringify({
+          type: 'ERROR',
+          sessionId: msg.sessionId,
+          from: 'relay-do',
+          to: sender.fingerprint,
+          error: 'Clients cannot emit PEER_STATUS frames'
+        })
+      );
+      return;
+    }
+
+    // Persistent 3-strike pairing lockout inside RelaySessionDO room
+    if (msg.type === 'HELLO') {
+      const failures = await this.getPairingFailures(sender.fingerprint);
       if (failures >= 3) {
         ws.send(
           JSON.stringify({
             type: 'ERROR',
             sessionId: msg.sessionId,
             from: 'relay-do',
-            to: msg.from,
+            to: sender.fingerprint,
             error: 'Pairing locked out after 3 failed attempts in this relay session'
           })
         );
         return;
       }
-    } else if (msg.type === 'ERROR' && msg.to && typeof msg.error === 'string' && /pairing/i.test(msg.error)) {
-      const prev = this.pairingFailureCounts.get(msg.to) || 0;
-      this.pairingFailureCounts.set(msg.to, prev + 1);
-    } else if (msg.type === 'HELLO_ACK' && msg.to) {
-      this.pairingFailureCounts.delete(msg.to);
+    } else if (
+      sender.role === 'desktop' &&
+      msg.type === 'ERROR' &&
+      msg.to &&
+      typeof msg.error === 'string' &&
+      /pairing/i.test(msg.error)
+    ) {
+      const prev = await this.getPairingFailures(msg.to);
+      await this.setPairingFailures(msg.to, prev + 1);
+    } else if (sender.role === 'desktop' && msg.type === 'HELLO_ACK' && msg.to) {
+      await this.clearPairingFailures(msg.to);
     }
 
     // Determine target peers
@@ -182,7 +233,7 @@ export class RelaySessionDO {
           type: 'ERROR',
           sessionId: msg.sessionId,
           from: 'relay-do',
-          to: msg.from,
+          to: sender.fingerprint,
           error: `Target peer '${msg.to}' is offline or disconnected`
         })
       );
@@ -203,7 +254,7 @@ export class RelaySessionDO {
    * Cloudflare Hibernation API: called when a WebSocket connection closes.
    */
   async webSocketClose(ws: any, code: number, reason: string, wasClean: boolean): Promise<void> {
-    const peer = this.connectedPeers.get(ws);
+    const peer = this.getPeerMeta(ws);
     this.connectedPeers.delete(ws);
 
     if (peer) {
@@ -221,6 +272,75 @@ export class RelaySessionDO {
       ws.close(1011, 'Relay error');
     } catch {
       // Ignore cleanup error
+    }
+  }
+
+  private getPeerMeta(ws: any): { role: RelayRole; fingerprint: string } | null {
+    const cached = this.connectedPeers.get(ws);
+    if (cached) return cached;
+
+    if (typeof ws?.deserializeAttachment === 'function') {
+      try {
+        const attached = ws.deserializeAttachment();
+        if (
+          attached &&
+          (attached.role === 'desktop' || attached.role === 'mobile') &&
+          typeof attached.fingerprint === 'string' &&
+          attached.fingerprint.length > 0
+        ) {
+          const meta: { role: RelayRole; fingerprint: string } = {
+            role: attached.role,
+            fingerprint: attached.fingerprint
+          };
+          this.connectedPeers.set(ws, meta);
+          return meta;
+        }
+      } catch {
+        // Ignore malformed attachment and fall back to immutable acceptWebSocket tags
+      }
+    }
+
+    const tags =
+      typeof this.ctx?.getTags === 'function'
+        ? this.ctx.getTags(ws)
+        : Array.isArray(ws?.tags)
+          ? ws.tags
+          : null;
+    if (Array.isArray(tags)) {
+      const role = tags.find((t: unknown) => t === 'desktop' || t === 'mobile') as RelayRole | undefined;
+      const fpTag = tags.find((t: unknown) => typeof t === 'string' && t.startsWith('fp:')) as string | undefined;
+      if (role && fpTag && fpTag.length > 3) {
+        const meta: { role: RelayRole; fingerprint: string } = {
+          role,
+          fingerprint: fpTag.slice(3)
+        };
+        this.connectedPeers.set(ws, meta);
+        return meta;
+      }
+    }
+
+    return null;
+  }
+
+  private async getPairingFailures(fingerprint: string): Promise<number> {
+    if (typeof this.ctx?.storage?.get === 'function') {
+      const stored = await this.ctx.storage.get(`pairing_fail:${fingerprint}`);
+      return typeof stored === 'number' && Number.isFinite(stored) ? stored : 0;
+    }
+    return this.pairingFailureCounts.get(fingerprint) || 0;
+  }
+
+  private async setPairingFailures(fingerprint: string, count: number): Promise<void> {
+    this.pairingFailureCounts.set(fingerprint, count);
+    if (typeof this.ctx?.storage?.put === 'function') {
+      await this.ctx.storage.put(`pairing_fail:${fingerprint}`, count);
+    }
+  }
+
+  private async clearPairingFailures(fingerprint: string): Promise<void> {
+    this.pairingFailureCounts.delete(fingerprint);
+    if (typeof this.ctx?.storage?.delete === 'function') {
+      await this.ctx.storage.delete(`pairing_fail:${fingerprint}`);
     }
   }
 

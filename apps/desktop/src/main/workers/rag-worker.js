@@ -37,6 +37,8 @@ let activeLlamaModel = null;
 let activeLlamaContext = null;
 let activeLlamaSession = null;
 let activeLoadedModelPath = null;
+let activeGpuName = null;
+let activeComputeBackend = 'cpu';
 let globalModelsDir = null;
 let globalDbPath = null;
 let chatTurnCounter = 0;
@@ -157,10 +159,19 @@ export function getRuntimeStatus(governorOptions = {}) {
     !process.env.VITEST
   );
   lastGovernorState = evaluateSystemResources(governorOptions);
+  const profileGpuName = activeProfile?.gpu?.hasGpu
+    ? (activeProfile.gpu.devices?.[0] || null)
+    : null;
+  const gpuName = activeLlamaSession ? activeGpuName : profileGpuName;
+  const computeBackend = activeLlamaSession
+    ? activeComputeBackend
+    : (activeProfile?.gpu?.hasGpu ? (activeProfile.gpu.backend || 'gpu') : 'cpu');
   return {
     modelLoaded: Boolean(activeLlamaSession),
     modelPath: activeLoadedModelPath,
     tier: activeProfile?.tier || 'SEARCH_ONLY',
+    gpuName,
+    computeBackend,
     hasOpenRouter,
     governor: lastGovernorState
   };
@@ -200,6 +211,8 @@ export async function unloadModel() {
       }
     }
     activeLoadedModelPath = null;
+    activeGpuName = null;
+    activeComputeBackend = 'cpu';
     if (activeProfile?.modelConfig) {
       activeProfile.modelConfig.llmEnabled = false;
       activeProfile.modelConfig.model = null;
@@ -238,6 +251,7 @@ export async function hotLoadModel(modelPath, governorOptions = {}) {
     // Initialize backend: If GHOSTBRAIN_FORCE_CPU is set, skip Vulkan entirely.
     let llama = null;
     let isGpu = false;
+    let detectedGpuName = null;
     if (process.env.GHOSTBRAIN_FORCE_CPU !== '1') {
       try {
         const candidateLlama = await llamaModule.getLlama({ gpu: 'vulkan', build: 'never' });
@@ -252,7 +266,8 @@ export async function hotLoadModel(modelPath, governorOptions = {}) {
           } else {
             llama = candidateLlama;
             isGpu = true;
-            console.log(`[RAG Worker] Successfully bound to isolated Vulkan GPU: ${devices.join(', ')}`);
+            detectedGpuName = devices[0] || activeProfile?.gpu?.devices?.[0] || 'Vulkan GPU';
+            console.log(`[RAG Worker] Successfully bound to isolated Vulkan GPU: ${devices.join(', ') || detectedGpuName}`);
           }
         }
       } catch (vkErr) {
@@ -321,7 +336,10 @@ export async function hotLoadModel(modelPath, governorOptions = {}) {
           batchSize: plan.batchSize || 256
         });
 
-        console.log(`[RAG Worker] Model ACTIVE on ${isGpu && model.gpuLayers > 0 ? 'RTX 3050 GPU' : 'CPU'}! Offloaded layers: ${model.gpuLayers}, Context: ${plan.ctx}`);
+        const usingGpu = Boolean(isGpu && model.gpuLayers > 0);
+        activeGpuName = usingGpu ? (detectedGpuName || activeProfile?.gpu?.devices?.[0] || 'GPU') : null;
+        activeComputeBackend = usingGpu ? (llama.gpu || activeProfile?.gpu?.backend || 'vulkan') : 'cpu';
+        console.log(`[RAG Worker] Model ACTIVE on ${usingGpu ? activeGpuName : 'CPU'}! Offloaded layers: ${model.gpuLayers}, Context: ${plan.ctx}`);
         break;
       } catch (planErr) {
         lastError = planErr;

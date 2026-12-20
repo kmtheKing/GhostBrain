@@ -1095,11 +1095,25 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
       db.prepare('DELETE FROM documents').run();
       db.prepare('DELETE FROM watched_folders').run();
       db.prepare("DELETE FROM schema_meta WHERE key = 'quickstart_seeded'").run();
+      const purgeTableIfExists = (tableName: string): void => {
+        try {
+          const exists = db
+            .prepare("SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?")
+            .get(tableName);
+          if (exists) {
+            db.exec(`DELETE FROM "${tableName}"`);
+          }
+        } catch {}
+      };
+      purgeTableIfExists('fts_chunks');
+      purgeTableIfExists('vec_chunks');
+      purgeTableIfExists('vector_embeddings');
+      purgeTableIfExists('user_memory_nodes');
       try {
-        db.exec('DELETE FROM fts_chunks');
-      } catch {}
-      try {
-        db.exec('DELETE FROM vec_chunks');
+        broadcastIndexStatus();
+        if (!mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('folders:updated');
+        }
       } catch {}
       return { success: true };
     } catch (err: any) {
@@ -1109,13 +1123,21 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   });
 
   // Window Controls
-  ipcMain.on('window:minimize', () => mainWindow.minimize());
+  ipcMain.removeAllListeners('window:minimize');
+  ipcMain.removeAllListeners('window:maximize');
+  ipcMain.removeAllListeners('window:close');
+  ipcMain.on('window:minimize', () => {
+    if (!mainWindow.isDestroyed()) mainWindow.minimize();
+  });
   ipcMain.on('window:maximize', () => {
+    if (mainWindow.isDestroyed()) return;
     if (mainWindow.isMaximized()) {
       mainWindow.unmaximize();
     } else {
       mainWindow.maximize();
     }
   });
-  ipcMain.on('window:close', () => mainWindow.hide());
+  ipcMain.on('window:close', () => {
+    if (!mainWindow.isDestroyed()) mainWindow.close();
+  });
 }
