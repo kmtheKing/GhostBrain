@@ -670,7 +670,7 @@ export function getRecentChatHistory(dbOrStore, limit = 8, conversationId = null
         ORDER BY created_at DESC
         LIMIT ?
       `).all(targetConvId, limit);
-      return rows.reverse().map((r) => {
+      return [...rows].reverse().map((r) => {
         let citations = [];
         try {
           citations = r.citations ? JSON.parse(r.citations) : [];

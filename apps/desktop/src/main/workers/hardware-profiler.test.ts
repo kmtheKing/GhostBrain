@@ -1,3 +1,5 @@
+import os from 'os';
+import path from 'path';
 import { describe, it, expect, vi } from 'vitest';
 import { profileHardware } from './hardware-profiler.js';
 import { processChatStream } from './rag-worker.js';
@@ -185,15 +187,25 @@ describe('GhostBrain Day 2 Hardware Detector (MID / HIGH / MAX + 2048 MB Reserve
     const tokens: string[] = [];
     let donePayload: any = null;
 
-    await processChatStream(
-      mockDb as any,
-      { query: 'offline architecture' },
-      (t: { delta: string }) => tokens.push(t.delta),
-      (d: any) => {
-        donePayload = d;
-      },
-      cpuLiteProfile
-    );
+    const prevModelsDir = process.env.GHOSTBRAIN_MODELS_DIR;
+    process.env.GHOSTBRAIN_MODELS_DIR = path.join(os.tmpdir(), `ghostbrain-empty-models-${Date.now()}`);
+    try {
+      await processChatStream(
+        mockDb as any,
+        { query: 'offline architecture' },
+        (t: { delta: string }) => tokens.push(t.delta),
+        (d: any) => {
+          donePayload = d;
+        },
+        cpuLiteProfile
+      );
+    } finally {
+      if (prevModelsDir === undefined) {
+        delete process.env.GHOSTBRAIN_MODELS_DIR;
+      } else {
+        process.env.GHOSTBRAIN_MODELS_DIR = prevModelsDir;
+      }
+    }
 
     expect(tokens.length).toBeGreaterThan(0);
     expect(tokens.join('')).toContain('Docs/Architecture.md');
