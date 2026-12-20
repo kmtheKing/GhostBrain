@@ -4,16 +4,20 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
   ArrowDown,
   ArrowRight,
+  ArrowUp,
   ArrowUpRight,
   Check,
   Download,
   FileText,
+  Folder,
   KeyRound,
-  Lock,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   RotateCcw,
   Shield,
   ShieldCheck,
+  Sparkles,
   Unplug,
   Wifi,
   X,
@@ -22,6 +26,7 @@ import {
   CHECKOUT_URLS,
   HARDWARE_PROFILES,
   PREVIEW_DOCUMENTS,
+  PreviewPrompt,
   R2_INSTALLER_FILENAME,
   R2_INSTALLER_SIZE_MB,
   R2_INSTALLER_URL,
@@ -100,6 +105,25 @@ const EDITORIAL_PLANS = [
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function matchPromptForQuery(prompts: PreviewPrompt[], raw: string): PreviewPrompt {
+  const q = raw.trim().toLowerCase();
+  if (!q) return prompts[0];
+  let best = prompts[0];
+  let bestScore = -1;
+  for (const p of prompts) {
+    let score = 0;
+    for (const kw of p.keywords) {
+      if (q.includes(kw)) score += kw.length;
+    }
+    if (p.question.toLowerCase().includes(q)) score += 6;
+    if (score > bestScore) {
+      bestScore = score;
+      best = p;
+    }
+  }
+  return best;
 }
 
 /* =========================================================================
@@ -414,14 +438,29 @@ export const HomePageContent: React.FC<{
   onNavigate: (route: SiteRoute | string) => void;
 }> = ({ onNavigate }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const progressRef = useRef<HTMLDivElement | null>(null);
+  const sourceScrollRef = useRef<HTMLDivElement | null>(null);
+  const citedNodeRef = useRef<HTMLElement | null>(null);
+  const pingTimerRef = useRef<number | null>(null);
 
-  // Interactive Workbench state
+  // Workbench 3-Pane State
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [mobilePane, setMobilePane] = useState<'assistant' | 'source'>('assistant');
   const [docIdx, setDocIdx] = useState<number>(0);
-  const [streamRunId, setStreamRunId] = useState<number>(1);
+  const [promptIdx, setPromptIdx] = useState<number>(0);
+  const [queryInput, setQueryInput] = useState<string>('');
+  const [matchedHint, setMatchedHint] = useState<string | null>(null);
+  const [runId, setRunId] = useState<number>(1);
+
+  // 3-Stage Local Retrieval Ticker + Streaming State
+  const [stage, setStage] = useState<0 | 1 | 2>(2);
   const [streamCount, setStreamCount] = useState<number>(999);
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
-  const [sweepActive, setSweepActive] = useState<boolean>(true);
-  const [citePulse, setCitePulse] = useState<boolean>(false);
+  const [sweepKey, setSweepKey] = useState<number>(1);
+  const [sweepOn, setSweepOn] = useState<boolean>(true);
+  const [citeHoverOpen, setCiteHoverOpen] = useState<boolean>(false);
+
+  // Edit Safely (.bak) + Cursor-Style Suggest Revision + Restore .bak
   const [docMode, setDocMode] = useState<'read' | 'edit'>('read');
   const [drafts, setDrafts] = useState<Record<number, string>>(() =>
     PREVIEW_DOCUMENTS.reduce<Record<number, string>>((acc, item, i) => {
@@ -429,49 +468,125 @@ export const HomePageContent: React.FC<{
       return acc;
     }, {})
   );
-  const [savedBackupAt, setSavedBackupAt] = useState<string | null>(null);
+  const [originals] = useState<Record<number, string>>(() =>
+    PREVIEW_DOCUMENTS.reduce<Record<number, string>>((acc, item, i) => {
+      acc[i] = item.draftText;
+      return acc;
+    }, {})
+  );
+  const [showDiff, setShowDiff] = useState<boolean>(false);
+  const [backupState, setBackupState] = useState<
+    Record<number, { stamp: string; previousText: string } | null>
+  >({});
+  const [restoredMsg, setRestoredMsg] = useState<string | null>(null);
 
-  // Engine & Air-Gap Lab state
+  // Engine & Air-Gap Lab State
   const [airGapLocked, setAirGapLocked] = useState<boolean>(true);
   const [pingBlockedCount, setPingBlockedCount] = useState<number>(0);
   const [pingFlash, setPingFlash] = useState<boolean>(false);
-  const [ramIdx, setRamIdx] = useState<number>(2); // 16 GB default
+  const [ramIdx, setRamIdx] = useState<number>(2);
 
   // Pricing inline notice
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
 
   const doc = PREVIEW_DOCUMENTS[docIdx] ?? PREVIEW_DOCUMENTS[0];
+  const activePrompt = doc.prompts[promptIdx] ?? doc.prompts[0];
   const hw = HARDWARE_PROFILES[ramIdx] ?? HARDWARE_PROFILES[2];
 
-  const fullAnswerText = `${doc.answerLead}${doc.answerHighlight}${doc.answerTail}`;
-  const answerWords = fullAnswerText.split(' ');
+  const answerWords = activePrompt.answer.split(' ');
   const streamedText = isStreaming
     ? answerWords.slice(0, streamCount).join(' ')
-    : fullAnswerText;
+    : activePrompt.answer;
 
   const totalRamMb = hw.ramGb * 1024;
   const osReservePct = Math.round((hw.osReserveMb / totalRamMb) * 100);
   const enginePct = Math.max(9, Math.round((hw.engineFootprintMb / totalRamMb) * 100));
   const freePct = Math.max(0, 100 - osReservePct - enginePct);
 
-  // GSAP ScrollTrigger choreography + Hero parallax + Staggered serif reveal
+  const currentDraft = drafts[docIdx] ?? doc.draftText;
+  const currentBackup = backupState[docIdx] ?? null;
+
+  // Inner-pane smooth scroll straight to cited passage (never jumps outer page!)
+  const scrollSourceToCited = useCallback((retriggerSweep = true) => {
+    if (retriggerSweep) {
+      setSweepOn(false);
+      setSweepKey((k) => k + 1);
+      window.setTimeout(() => setSweepOn(true), 40);
+    }
+    window.requestAnimationFrame(() => {
+      const container = sourceScrollRef.current;
+      const target = citedNodeRef.current;
+      if (!container || !target) return;
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const nextTop =
+        container.scrollTop +
+        (targetRect.top - containerRect.top) -
+        container.clientHeight / 2 +
+        targetRect.height / 2;
+      container.scrollTo({
+        top: Math.max(0, nextTop),
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+    });
+  }, []);
+
+  // Cleanup ping timer on unmount
+  useEffect(() => {
+    return () => {
+      if (pingTimerRef.current !== null) {
+        window.clearTimeout(pingTimerRef.current);
+      }
+    };
+  }, []);
+
+  // GSAP ScrollTrigger choreography — slow, cinematic, fail-safe
   useEffect(() => {
     const scope = rootRef.current;
-    if (!scope || prefersReducedMotion()) return;
+    if (!scope) return;
+
+    const ensureVisibleInView = () => {
+      scope
+        .querySelectorAll<HTMLElement>('.gsap-reveal, .gsap-plan-card, .hero-stagger')
+        .forEach((el) => {
+          const rect = el.getBoundingClientRect();
+          if (rect.top < window.innerHeight * 0.98) {
+            gsap.set(el, { opacity: 1, y: 0 });
+          }
+        });
+    };
+
+    if (prefersReducedMotion()) {
+      ensureVisibleInView();
+      return;
+    }
 
     const ctx = gsap.context(() => {
+      if (progressRef.current) {
+        gsap.to(progressRef.current, {
+          scaleX: 1,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: scope,
+            start: 'top top',
+            end: 'bottom bottom',
+            scrub: 0.25,
+          },
+        });
+      }
+
       gsap.from('.hero-stagger', {
-        y: 28,
+        y: 26,
         opacity: 0,
-        duration: 0.85,
-        stagger: 0.1,
-        ease: 'power3.out',
-        clearProps: 'transform',
+        duration: 1.0,
+        stagger: 0.11,
+        ease: 'power2.out',
+        clearProps: 'all',
       });
 
       gsap.to('.ed-hero-img', {
-        yPercent: 18,
-        scale: 1.08,
+        yPercent: 16,
+        scale: 1.07,
         ease: 'none',
         scrollTrigger: {
           trigger: '.ed-hero',
@@ -483,14 +598,14 @@ export const HomePageContent: React.FC<{
 
       gsap.utils.toArray<HTMLElement>('.gsap-reveal').forEach((el) => {
         gsap.from(el, {
-          y: 30,
+          y: 28,
           opacity: 0,
-          duration: 0.78,
-          ease: 'power3.out',
-          clearProps: 'transform',
+          duration: 1.05,
+          ease: 'power2.out',
+          clearProps: 'all',
           scrollTrigger: {
             trigger: el,
-            start: 'top 86%',
+            start: 'top 92%',
             once: true,
           },
         });
@@ -499,101 +614,189 @@ export const HomePageContent: React.FC<{
       gsap.from('.gsap-plan-card', {
         y: 26,
         opacity: 0,
-        duration: 0.72,
-        stagger: 0.09,
-        ease: 'power3.out',
-        clearProps: 'transform',
+        duration: 0.98,
+        stagger: 0.1,
+        ease: 'power2.out',
+        clearProps: 'all',
         scrollTrigger: {
           trigger: '.ed-pricing-grid',
-          start: 'top 84%',
+          start: 'top 92%',
           once: true,
         },
       });
     }, scope);
 
-    return () => ctx.revert();
+    const refresh = () => ScrollTrigger.refresh();
+    const rafId = window.requestAnimationFrame(refresh);
+    const loadHandler = () => {
+      refresh();
+      ensureVisibleInView();
+    };
+    window.addEventListener('load', loadHandler);
+    document.fonts?.ready?.then(() => {
+      refresh();
+      ensureVisibleInView();
+    });
+    const safetyTimer = window.setTimeout(ensureVisibleInView, 1600);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(safetyTimer);
+      window.removeEventListener('load', loadHandler);
+      ctx.revert();
+    };
   }, []);
 
-  // Token-by-token local streaming answer + animated crimson highlight sweep
+  // 3-Stage Local Retrieval Ticker (220ms steps) + Token-by-Token Streaming Answer
   useEffect(() => {
     const targetDoc = PREVIEW_DOCUMENTS[docIdx] ?? PREVIEW_DOCUMENTS[0];
-    const words = `${targetDoc.answerLead}${targetDoc.answerHighlight}${targetDoc.answerTail}`.split(
-      ' '
-    );
+    const targetPrompt = targetDoc.prompts[promptIdx] ?? targetDoc.prompts[0];
+    const words = targetPrompt.answer.split(' ');
 
     if (prefersReducedMotion()) {
+      setStage(2);
       setStreamCount(words.length);
       setIsStreaming(false);
-      setSweepActive(true);
+      setSweepOn(true);
       return;
     }
 
+    setStage(0);
     setStreamCount(0);
     setIsStreaming(true);
-    setSweepActive(false);
+    setSweepOn(false);
 
-    let count = 0;
-    const timer = window.setInterval(() => {
-      count += 1;
-      setStreamCount(count);
-      if (count >= Math.ceil(words.length * 0.65)) {
-        setSweepActive(true);
-      }
-      if (count >= words.length) {
-        window.clearInterval(timer);
-        setIsStreaming(false);
-        setSweepActive(true);
-      }
-    }, 30);
+    let intervalId: number | null = null;
+    const t1 = window.setTimeout(() => setStage(1), 220);
+    const t2 = window.setTimeout(() => {
+      setStage(2);
+      let count = 0;
+      intervalId = window.setInterval(() => {
+        count += 1;
+        setStreamCount(count);
+        if (count >= Math.ceil(words.length * 0.55)) {
+          setSweepOn(true);
+        }
+        if (count >= words.length) {
+          if (intervalId !== null) window.clearInterval(intervalId);
+          setIsStreaming(false);
+          setSweepOn(true);
+        }
+      }, 28);
+    }, 440);
 
-    return () => window.clearInterval(timer);
-  }, [docIdx, streamRunId]);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      if (intervalId !== null) window.clearInterval(intervalId);
+    };
+  }, [docIdx, promptIdx, runId]);
 
-  const handleSelectDoc = useCallback((idx: number) => {
+  // Smoothly scroll source pane to newly selected citation on prompt/doc switch
+  useEffect(() => {
+    if (docMode !== 'read') return;
+    const id = window.setTimeout(() => scrollSourceToCited(false), 120);
+    return () => window.clearTimeout(id);
+  }, [docIdx, promptIdx, docMode, scrollSourceToCited]);
+
+  const handleSelectDoc = (idx: number) => {
     setDocIdx(idx);
+    setPromptIdx(0);
     setDocMode('read');
-    setSavedBackupAt(null);
-    setStreamRunId((n) => n + 1);
-  }, []);
-
-  const handleReplay = () => {
-    setDocMode('read');
-    setStreamRunId((n) => n + 1);
+    setShowDiff(false);
+    setRestoredMsg(null);
+    setMatchedHint(null);
+    setQueryInput('');
+    setRunId((n) => n + 1);
   };
 
-  const handleCitePulse = () => {
+  const handleSelectPrompt = (idx: number) => {
+    setPromptIdx(idx);
     setDocMode('read');
-    setSweepActive(true);
-    setCitePulse(false);
-    window.requestAnimationFrame(() => {
-      setCitePulse(true);
-      window.setTimeout(() => setCitePulse(false), 900);
-    });
+    setMatchedHint(null);
+    setRunId((n) => n + 1);
   };
 
-  const handleSaveDraft = (e: React.FormEvent) => {
+  const handleQuerySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = queryInput.trim();
+    if (!cleaned) return;
+    const matched = matchPromptForQuery(doc.prompts, cleaned);
+    const nextIdx = Math.max(
+      0,
+      doc.prompts.findIndex((p) => p.id === matched.id)
+    );
+    setPromptIdx(nextIdx);
+    setDocMode('read');
+    setMatchedHint(`Matched nearest local topic: “${matched.chip}”`);
+    setRunId((n) => n + 1);
+    setQueryInput('');
+  };
+
+  const handleCiteClick = () => {
+    setDocMode('read');
+    setCiteHoverOpen(false);
+    setMobilePane('source');
+    window.setTimeout(() => scrollSourceToCited(true), 60);
+  };
+
+  const handleSuggestRevision = () => {
+    setDrafts((prev) => ({ ...prev, [docIdx]: doc.revision.revisedText }));
+    setShowDiff(true);
+    setRestoredMsg(null);
+  };
+
+  const handleSaveAndBackup = (e: React.FormEvent) => {
     e.preventDefault();
     const stamp = new Date().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
     });
-    setSavedBackupAt(stamp);
+    setBackupState((prev) => ({
+      ...prev,
+      [docIdx]: { stamp, previousText: originals[docIdx] ?? doc.draftText },
+    }));
+    setRestoredMsg(null);
+  };
+
+  const handleRestoreBackup = () => {
+    const prevText = currentBackup?.previousText ?? originals[docIdx] ?? doc.draftText;
+    setDrafts((prev) => ({ ...prev, [docIdx]: prevText }));
+    setShowDiff(false);
+    setRestoredMsg(`Restored original text from ${doc.name}.bak`);
   };
 
   const handleSimulatePing = () => {
+    if (pingTimerRef.current !== null) {
+      window.clearTimeout(pingTimerRef.current);
+      pingTimerRef.current = null;
+    }
     setPingFlash(false);
     window.requestAnimationFrame(() => {
       setPingFlash(true);
       if (airGapLocked) {
         setPingBlockedCount((c) => c + 1);
       }
-      window.setTimeout(() => setPingFlash(false), 750);
+      pingTimerRef.current = window.setTimeout(() => {
+        setPingFlash(false);
+        pingTimerRef.current = null;
+      }, 750);
     });
   };
 
+  const stageText =
+    stage === 0
+      ? 'Searching 3 local files…'
+      : stage === 1
+      ? `Matched ${activePrompt.sectionLabel} (${activePrompt.latencyMs} ms)`
+      : `Streaming on-device · 0 KB sent`;
+
   return (
     <div ref={rootRef}>
+      {/* Top 2px Crimson Scroll Progress Hairline */}
+      <div ref={progressRef} className="ed-scroll-progress" aria-hidden="true" />
+
       {/* =====================================================================
        * BAND 1 — FULL-BLEED DUSK HERO (PARALLAX + MAGNETIC CTA)
        * ===================================================================== */}
@@ -646,7 +849,7 @@ export const HomePageContent: React.FC<{
       </section>
 
       {/* =====================================================================
-       * BAND 2 — BRIGHT #F4F1EA WARM PAPER: INTERACTIVE DOCUMENT WORKBENCH
+       * BAND 2 — #F4F1EA WARM PAPER: 3-PANE LIVE DOCUMENT WORKBENCH
        * ===================================================================== */}
       <section className="ed-band-paper" id="workbench">
         <div className="ed-paper-grain" aria-hidden="true" />
@@ -655,33 +858,64 @@ export const HomePageContent: React.FC<{
             <span className="ed-index">01 / Interactive Workbench</span>
             <h2>Watch every answer trace back to paper.</h2>
             <p>
-              Pick a file to watch GhostBrain stream a local answer, sweep the cited passage in crimson, and test safe <code>.bak</code> editing.
+              Pick any file in the local vault, ask a real office question, jump straight to the cited line, and test safe <code>.bak</code> revisions.
             </p>
           </div>
 
-          <div
-            className="wb-tabs gsap-reveal"
-            role="tablist"
-            aria-label="Sample local files"
-          >
+          {/* Mobile Horizontal File Pill Strip (< 768px) */}
+          <div className="wb-mobile-files" role="tablist" aria-label="Choose a file">
             {PREVIEW_DOCUMENTS.map((item, idx) => (
               <button
                 key={item.id}
                 type="button"
                 role="tab"
                 aria-selected={docIdx === idx}
-                className={`wb-tab ${docIdx === idx ? 'is-active' : ''}`}
+                className={`wb-mob-pill ${docIdx === idx ? 'is-active' : ''}`}
                 onClick={() => handleSelectDoc(idx)}
               >
-                <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="wb-mob-type">{item.type}</span>
                 <span>{item.name}</span>
               </button>
             ))}
           </div>
 
-          <div className="wb-shell gsap-reveal" role="tabpanel">
+          {/* Mobile 2-Segment Switcher (Assistant | Source) */}
+          <div className="wb-mobile-switch" role="group" aria-label="Switch mobile pane">
+            <button
+              type="button"
+              aria-pressed={mobilePane === 'assistant'}
+              onClick={() => setMobilePane('assistant')}
+            >
+              Assistant
+            </button>
+            <button
+              type="button"
+              aria-pressed={mobilePane === 'source'}
+              onClick={() => {
+                setMobilePane('source');
+                window.setTimeout(() => scrollSourceToCited(true), 60);
+              }}
+            >
+              Source ({doc.type})
+            </button>
+          </div>
+
+          {/* Authentic 3-Pane Desktop Window */}
+          <div className="wb-shell gsap-reveal">
             <div className="wb-topbar">
               <div className="wb-topbar-left">
+                <button
+                  type="button"
+                  className="wb-sidebar-toggle"
+                  aria-label={sidebarOpen ? 'Collapse vault sidebar' : 'Expand vault sidebar'}
+                  onClick={() => setSidebarOpen((v) => !v)}
+                >
+                  {sidebarOpen ? (
+                    <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
                 <img
                   src="/assets/logo.png"
                   alt=""
@@ -689,62 +923,166 @@ export const HomePageContent: React.FC<{
                   height={18}
                   className="wb-glyph"
                 />
-                <span>GhostBrain Local Workbench</span>
+                <span className="wb-breadcrumb">
+                  {doc.folder} / <strong>{doc.name}</strong>
+                </span>
               </div>
               <div className="wb-topbar-right">
-                <span className="wb-status-dot" aria-hidden="true" />
-                <span>0 KB uploaded · On-device</span>
+                <span className="wb-status-pill">
+                  <span className="wb-status-dot" aria-hidden="true" />
+                  0 KB uploaded
+                </span>
+                <span className="wb-win-controls" aria-hidden="true">
+                  — &nbsp; □ &nbsp; ×
+                </span>
               </div>
             </div>
 
-            <div className="wb-grid">
-              {/* Left Pane: Token-by-Token Streaming Answer */}
-              <div className="wb-left">
-                <div className="wb-q-wrap">
-                  <span className="wb-mini-label">Question</span>
-                  <p className="wb-q">{doc.prompt}</p>
+            <div className={`wb-3pane ${sidebarOpen ? '' : 'is-collapsed'}`}>
+              {/* PANE 1: Collapsible 200px Local Vault Sidebar */}
+              <aside className="wb-sidebar" aria-label="Local vault files">
+                <div className="wb-vault-head">
+                  <Folder className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Local Vault</span>
+                  <span className="wb-vault-count">3</span>
                 </div>
 
-                <div className="wb-a-wrap">
-                  <div className="wb-a-head">
-                    <strong>GhostBrain</strong>
-                    <span className="wb-telemetry">
-                      {isStreaming ? 'Streaming locally…' : '< 20 ms · Local'}
-                    </span>
+                <div className="wb-vault-list" role="tablist" aria-label="Vault documents">
+                  {PREVIEW_DOCUMENTS.map((item, idx) => (
                     <button
+                      key={item.id}
                       type="button"
-                      className="wb-replay"
-                      onClick={handleReplay}
-                      aria-label="Replay streaming answer"
+                      role="tab"
+                      aria-selected={docIdx === idx}
+                      className={`wb-vault-item ${docIdx === idx ? 'is-active' : ''}`}
+                      onClick={() => handleSelectDoc(idx)}
                     >
-                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Replay</span>
+                      <span className="wb-index-dot" aria-hidden="true" />
+                      <span className="wb-vault-meta">
+                        <strong>{item.name}</strong>
+                        <small>{item.type} · {item.size}</small>
+                      </span>
                     </button>
-                  </div>
+                  ))}
+                </div>
 
-                  <p className="wb-stream" aria-live="polite">
-                    {streamedText}
-                    {isStreaming && <span className="wb-caret" aria-hidden="true" />}
-                  </p>
+                <div className="wb-vault-foot">
+                  <span>Auto-watch · Offline</span>
+                </div>
+              </aside>
 
+              {/* PANE 2: Assistant (3 Prompts + 3-Stage Ticker + Stream + Query Bar) */}
+              <div
+                className={`wb-assistant ${
+                  mobilePane === 'assistant' ? 'is-mob-active' : 'is-mob-hidden'
+                }`}
+              >
+                <div className="wb-prompt-chips" role="group" aria-label="Office prompts">
+                  {doc.prompts.map((p, idx) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={promptIdx === idx}
+                      className={`wb-pchip ${promptIdx === idx ? 'is-active' : ''}`}
+                      onClick={() => handleSelectPrompt(idx)}
+                    >
+                      {p.chip}
+                    </button>
+                  ))}
+                </div>
+
+                {/* 3-Stage Local Retrieval Ticker */}
+                <div className="wb-ticker" role="status" aria-live="polite">
+                  <span className={`wb-ticker-dot ${stage === 2 && !isStreaming ? 'is-done' : ''}`} />
+                  <span>{stage === 2 && !isStreaming ? `Verified · ${activePrompt.sectionLabel} (${activePrompt.latencyMs} ms)` : stageText}</span>
                   <button
                     type="button"
-                    className={`wb-cite-btn ${!isStreaming ? 'is-ready' : ''}`}
-                    onClick={handleCitePulse}
+                    className="wb-replay"
+                    onClick={() => setRunId((n) => n + 1)}
+                    aria-label="Replay answer"
                   >
-                    <span>[S1]</span>
-                    <span>
-                      {doc.name} · {doc.sectionLabel}
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                    <span>Replay</span>
                   </button>
                 </div>
+
+                <div className="wb-q-block">
+                  <span className="wb-mini-label">You</span>
+                  <p>{activePrompt.question}</p>
+                </div>
+
+                {matchedHint && <div className="wb-match-hint">{matchedHint}</div>}
+
+                <div className="wb-a-block">
+                  <span className="wb-mini-label">GhostBrain</span>
+                  <p className="wb-stream" aria-live="polite">
+                    {stage < 2 ? (
+                      <span className="wb-searching">Reading local index…</span>
+                    ) : (
+                      <>
+                        {streamedText}
+                        {isStreaming && <span className="wb-caret" aria-hidden="true" />}
+                        {!isStreaming && (
+                          <span
+                            className="wb-inline-cite-wrap"
+                            onMouseEnter={() => setCiteHoverOpen(true)}
+                            onMouseLeave={() => setCiteHoverOpen(false)}
+                          >
+                            <button
+                              type="button"
+                              className="wb-cite-inline"
+                              onFocus={() => setCiteHoverOpen(true)}
+                              onBlur={() => setCiteHoverOpen(false)}
+                              onClick={handleCiteClick}
+                              aria-label={`Jump to citation ${doc.name} ${activePrompt.sectionLabel}`}
+                            >
+                              {activePrompt.citationLabel}
+                            </button>
+                            {citeHoverOpen && (
+                              <span className="wb-cite-tooltip" role="tooltip">
+                                <strong>
+                                  {doc.name} · {activePrompt.sectionLabel}
+                                </strong>
+                                <span>&ldquo;{activePrompt.hoverQuote}&rdquo;</span>
+                                <em>Click to jump &amp; highlight →</em>
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </p>
+                </div>
+
+                {/* Compact Bottom Query Bar */}
+                <form className="wb-composer" onSubmit={handleQuerySubmit}>
+                  <label htmlFor="wb-query-input" className="sr-only">
+                    Ask a question about {doc.name}
+                  </label>
+                  <input
+                    id="wb-query-input"
+                    type="text"
+                    value={queryInput}
+                    onChange={(e) => setQueryInput(e.target.value)}
+                    placeholder={`Ask ${doc.name}… (e.g., risk, budget, USB)`}
+                    autoComplete="off"
+                  />
+                  <button type="submit" aria-label="Submit question">
+                    <ArrowUp className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </form>
               </div>
 
-              {/* Right Pane: Highlight Sweep + Live Read / Edit Safely (.bak) */}
-              <div className={`wb-right ${citePulse ? 'is-pulsing' : ''}`}>
+              {/* PANE 3: Format-Native Scrollable Source Pane + Diff / Restore .bak */}
+              <div
+                className={`wb-source ${
+                  mobilePane === 'source' ? 'is-mob-active' : 'is-mob-hidden'
+                }`}
+              >
                 <div className="wb-doc-bar">
-                  <span className="wb-doc-sec">{doc.sectionLabel}</span>
+                  <span className="wb-doc-sec">
+                    {doc.pageMeta ? doc.pageMeta : `${doc.type} · ${activePrompt.sectionLabel}`}
+                  </span>
 
                   <div className="wb-mode-toggle" role="group" aria-label="Document mode">
                     <button
@@ -759,7 +1097,7 @@ export const HomePageContent: React.FC<{
                       aria-pressed={docMode === 'edit'}
                       onClick={() => {
                         setDocMode('edit');
-                        setSavedBackupAt(null);
+                        setRestoredMsg(null);
                       }}
                     >
                       Edit Safely (.bak)
@@ -768,60 +1106,166 @@ export const HomePageContent: React.FC<{
                 </div>
 
                 {docMode === 'read' ? (
-                  <div className="wb-sheet">
-                    <h3>{doc.sectionHeading}</h3>
-                    <blockquote>
-                      {doc.excerptBefore}
-                      <mark className={`wb-sweep ${sweepActive ? 'is-swept' : ''}`}>
-                        {doc.excerptHighlight}
-                      </mark>
-                      {doc.excerptAfter}
-                    </blockquote>
-                    <div className="wb-sheet-foot">
-                      <span>{doc.folder}</span>
-                      <span>{doc.size}</span>
-                    </div>
+                  <div ref={sourceScrollRef} className="wb-scroll-pane">
+                    {doc.type === 'XLSX' && doc.sheetRows ? (
+                      <div className="wb-sheet-view">
+                        <div className="wb-sheet-banner">
+                          <span>Worksheet: Operations</span>
+                          <span>FY26 Q4</span>
+                        </div>
+                        <table className="wb-xlsx-table">
+                          <thead>
+                            <tr>
+                              <th>#</th>
+                              <th>Line Item</th>
+                              <th>Amount</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {doc.sheetRows.map((row) => {
+                              const isCited = row.id === activePrompt.targetSectionId;
+                              return (
+                                <tr
+                                  key={row.id}
+                                  ref={(node) => {
+                                    if (isCited) citedNodeRef.current = node;
+                                  }}
+                                  className={
+                                    isCited
+                                      ? `is-cited ${sweepOn ? 'is-swept' : ''}`
+                                      : ''
+                                  }
+                                >
+                                  <td className="wb-row-num">{row.row}</td>
+                                  <td>
+                                    <strong>{row.category}</strong>
+                                    <small>{row.note}</small>
+                                  </td>
+                                  <td className="wb-row-amt">
+                                    <span
+                                      key={isCited ? `amt-${sweepKey}` : undefined}
+                                      className={
+                                        isCited
+                                          ? `wb-sweep ${sweepOn ? 'is-swept' : ''}`
+                                          : ''
+                                      }
+                                    >
+                                      {row.allocation}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className={`wb-doc-pages ${doc.type === 'PDF' ? 'is-pdf' : ''}`}>
+                        {doc.type === 'PDF' && (
+                          <div className="wb-pdf-running-head">
+                            <span>CLINICAL GOVERNANCE MANUAL</span>
+                            <span>{doc.pageMeta}</span>
+                          </div>
+                        )}
+                        {doc.sections.map((sec) => {
+                          const isCited = sec.id === activePrompt.targetSectionId;
+                          return (
+                            <article
+                              key={sec.id}
+                              ref={(node) => {
+                                if (isCited) citedNodeRef.current = node;
+                              }}
+                              className={`wb-section ${isCited ? 'is-cited' : ''}`}
+                            >
+                              <span className="wb-sec-num">{sec.label}</span>
+                              <h4>{sec.heading}</h4>
+                              <p>
+                                {sec.before}
+                                <mark
+                                  key={isCited ? `mk-${sweepKey}` : undefined}
+                                  className={
+                                    isCited
+                                      ? `wb-sweep ${sweepOn ? 'is-swept' : ''}`
+                                      : 'wb-plain-mark'
+                                  }
+                                >
+                                  {sec.highlight}
+                                </mark>
+                                {sec.after}
+                              </p>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 ) : (
-                  <form className="wb-editor" onSubmit={handleSaveDraft}>
-                    <label htmlFor="wb-live-textarea">
-                      Live excerpt — edit and save to create a <code>.bak</code> snapshot
-                    </label>
-                    <textarea
-                      id="wb-live-textarea"
-                      rows={5}
-                      value={drafts[docIdx] ?? doc.draftText}
-                      onChange={(e) => {
-                        setSavedBackupAt(null);
-                        setDrafts((prev) => ({ ...prev, [docIdx]: e.target.value }));
-                      }}
-                    />
-                    <div className="wb-editor-actions">
-                      <button type="submit" className="wb-save-btn">
-                        Save Draft
-                      </button>
+                  <form className="wb-editor" onSubmit={handleSaveAndBackup}>
+                    <div className="wb-editor-top">
+                      <label htmlFor="wb-live-textarea">
+                        Safe excerpt editor — creates <code>{doc.name}.bak</code>
+                      </label>
                       <button
                         type="button"
-                        className="wb-cancel-btn"
-                        onClick={() => {
-                          setDrafts((prev) => ({ ...prev, [docIdx]: doc.draftText }));
-                          setSavedBackupAt(null);
-                        }}
+                        className="wb-suggest-btn"
+                        onClick={handleSuggestRevision}
                       >
-                        Reset
+                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{doc.revision.label}</span>
                       </button>
                     </div>
-                    {savedBackupAt && (
+
+                    {showDiff && (
+                      <div className="wb-diff-box" aria-label="Suggested inline diff">
+                        <span className="wb-diff-title">{doc.revision.summary}</span>
+                        <div className="wb-diff-line">
+                          <del>{doc.revision.removed}</del>
+                          <ins>{doc.revision.added}</ins>
+                        </div>
+                      </div>
+                    )}
+
+                    <textarea
+                      id="wb-live-textarea"
+                      rows={4}
+                      value={currentDraft}
+                      onChange={(e) => {
+                        setDrafts((prev) => ({ ...prev, [docIdx]: e.target.value }));
+                        setRestoredMsg(null);
+                      }}
+                    />
+
+                    <div className="wb-editor-actions">
+                      <button type="submit" className="wb-save-btn">
+                        Save &amp; Backup (.bak)
+                      </button>
+                      {currentBackup && (
+                        <button
+                          type="button"
+                          className="wb-restore-btn"
+                          onClick={handleRestoreBackup}
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Restore .bak</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {currentBackup && !restoredMsg && (
                       <div role="status" className="wb-bak-badge">
                         <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>
-                          <strong>{doc.name}.bak</strong> backup created at {savedBackupAt}
+                          <strong>{doc.name}.bak</strong> saved at {currentBackup.stamp}
                         </span>
                       </div>
                     )}
-                    <p className="wb-editor-note">
-                      Interactive preview — changes stay in your browser session.
-                    </p>
+
+                    {restoredMsg && (
+                      <div role="status" className="wb-restored-badge">
+                        <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{restoredMsg}</span>
+                      </div>
+                    )}
                   </form>
                 )}
               </div>
@@ -831,7 +1275,7 @@ export const HomePageContent: React.FC<{
       </section>
 
       {/* =====================================================================
-       * BAND 3 — #111412 OBSIDIAN: INTERACTIVE ENGINE & AIR-GAP LAB
+       * BAND 3 — #111412 OBSIDIAN: ENGINE & AIR-GAP LAB (.ed-lab-grid)
        * ===================================================================== */}
       <section className="ed-band-obsidian" id="engine">
         <div className="wrap ed-band-inner">
@@ -843,8 +1287,8 @@ export const HomePageContent: React.FC<{
             </p>
           </div>
 
-          <div className="lab-grid">
-            {/* LEFT WIDGET: INTERACTIVE AIR-GAP KILL SWITCH */}
+          <div className="ed-lab-grid">
+            {/* LEFT: INTERACTIVE AIR-GAP KILL SWITCH */}
             <div className="lab-panel gsap-reveal">
               <div className="lab-panel-head">
                 <div>
@@ -863,9 +1307,14 @@ export const HomePageContent: React.FC<{
                 </button>
               </div>
 
-              {/* Animated SVG Physical Sever Diagram */}
-              <div className={`lab-wire-box ${airGapLocked ? 'is-severed' : ''} ${pingFlash ? 'is-ping' : ''}`}>
+              <div
+                className={`lab-wire-box ${airGapLocked ? 'is-severed' : ''} ${
+                  pingFlash ? 'is-ping' : ''
+                }`}
+              >
                 <svg
+                  width="420"
+                  height="112"
                   viewBox="0 0 420 112"
                   className="lab-wire-svg"
                   role="img"
@@ -875,12 +1324,14 @@ export const HomePageContent: React.FC<{
                       : 'Optional encrypted connection link between your PC and remote relay'
                   }
                 >
-                  {/* Left PC Node */}
                   <rect x="10" y="30" width="96" height="52" rx="10" className="svg-node-pc" />
-                  <text x="58" y="54" textAnchor="middle" className="svg-txt-strong">YOUR PC</text>
-                  <text x="58" y="70" textAnchor="middle" className="svg-txt-sub">Local Vault</text>
+                  <text x="58" y="54" textAnchor="middle" className="svg-txt-strong">
+                    YOUR PC
+                  </text>
+                  <text x="58" y="70" textAnchor="middle" className="svg-txt-sub">
+                    Local Vault
+                  </text>
 
-                  {/* Left half wire */}
                   <line
                     x1="106"
                     y1="56"
@@ -888,7 +1339,6 @@ export const HomePageContent: React.FC<{
                     y2="56"
                     className={`svg-wire-seg ${airGapLocked ? 'is-blocked' : 'is-live'}`}
                   />
-                  {/* Right half wire */}
                   <line
                     x1={airGapLocked ? 238 : 210}
                     y1="56"
@@ -897,19 +1347,20 @@ export const HomePageContent: React.FC<{
                     className={`svg-wire-seg ${airGapLocked ? 'is-dead' : 'is-live'}`}
                   />
 
-                  {/* Center lock / sever gap */}
                   {airGapLocked ? (
                     <g className="svg-lock-group">
                       <circle cx="210" cy="56" r="21" className="svg-lock-halo" />
                       <line x1="192" y1="36" x2="228" y2="76" className="svg-shear-line" />
                       <rect x="200" y="52" width="20" height="15" rx="3" className="svg-lock-body" />
-                      <path d="M204 52 v-5 a6 6 0 0 1 12 0 v5" className="svg-lock-shackle" />
+                      <path
+                        d="M204 52 v-5 a6 6 0 0 1 12 0 v5"
+                        className="svg-lock-shackle"
+                      />
                     </g>
                   ) : (
                     <circle cx="210" cy="56" r="7" className="svg-relay-dot" />
                   )}
 
-                  {/* Ping pulse circle */}
                   {pingFlash && (
                     <circle
                       cx={airGapLocked ? 182 : 314}
@@ -919,7 +1370,6 @@ export const HomePageContent: React.FC<{
                     />
                   )}
 
-                  {/* Right Cloud Node */}
                   <rect
                     x="314"
                     y="30"
@@ -968,13 +1418,15 @@ export const HomePageContent: React.FC<{
               <p className="lab-footnote">
                 {airGapLocked
                   ? pingBlockedCount > 0
-                    ? `${pingBlockedCount} outbound attempt${pingBlockedCount > 1 ? 's' : ''} stopped at the local shield — 0 bytes left your PC.`
+                    ? `${pingBlockedCount} outbound attempt${
+                        pingBlockedCount > 1 ? 's' : ''
+                      } stopped at the local shield — 0 bytes left your PC.`
                     : 'Default Offline Mode keeps sockets disabled during search, chat, and document editing.'
                   : 'Flip Air-Gap Lock ON to sever all outbound sockets completely.'}
               </p>
             </div>
 
-            {/* RIGHT WIDGET: INTERACTIVE PC RAM SLIDER */}
+            {/* RIGHT: INTERACTIVE PC RAM SLIDER */}
             <div className="lab-panel gsap-reveal">
               <div className="lab-panel-head">
                 <div>
@@ -1012,7 +1464,6 @@ export const HomePageContent: React.FC<{
                 </div>
               </div>
 
-              {/* Animated Segmented Memory Bar */}
               <div className="lab-mem-box">
                 <div className="lab-mem-meta">
                   <span>{hw.ramGb * 1024} MB Total System Memory</span>
@@ -1076,7 +1527,7 @@ export const HomePageContent: React.FC<{
       </section>
 
       {/* =====================================================================
-       * BAND 4 — BRIGHT #F4F1EA WARM PAPER: EDITORIAL PRICING
+       * BAND 4 — #F4F1EA WARM PAPER: EDITORIAL PRICING
        * ===================================================================== */}
       <section className="ed-band-paper ed-pricing-paper" id="pricing">
         <div className="ed-paper-grain" aria-hidden="true" />
@@ -1128,27 +1579,15 @@ export const HomePageContent: React.FC<{
                       <span>{plan.ctaLabel}</span>
                     </a>
                   ) : checkoutUrl ? (
-                    isFeatured ? (
-                      <a
-                        href={checkoutUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="ep-btn is-featured-cta"
-                      >
-                        <span>{plan.ctaLabel}</span>
-                        <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-                      </a>
-                    ) : (
-                      <a
-                        href={checkoutUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="ep-btn"
-                      >
-                        <span>{plan.ctaLabel}</span>
-                        <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-                      </a>
-                    )
+                    <a
+                      href={checkoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`ep-btn ${isFeatured ? 'is-featured-cta' : ''}`}
+                    >
+                      <span>{plan.ctaLabel}</span>
+                      <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                    </a>
                   ) : (
                     <button
                       type="button"
@@ -1163,7 +1602,6 @@ export const HomePageContent: React.FC<{
             })}
           </div>
 
-          {/* Sleek Cloud+ horizontal editorial ledger strip */}
           <div className="ep-addon gsap-reveal">
             <div className="ep-addon-info">
               <strong>Cloud+</strong>
