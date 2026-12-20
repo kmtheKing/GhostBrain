@@ -465,6 +465,8 @@ export function App() {
             folders={directories.length}
             modelReady={Boolean(telemetry.isModelOnline)}
             installedModels={telemetry.installedModels || []}
+            theme={theme}
+            onThemeChange={setTheme}
             onComplete={() => {
               setSetupState('workspace');
               void reloadFolders();

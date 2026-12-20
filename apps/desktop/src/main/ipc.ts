@@ -623,13 +623,20 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
 
   // Device Pairing & RFC 8628 Sessions
   handleSafeIpc('devices:generatePairing', 'relay', (): PairingSessionInfo => {
+    if (!relay.getStatus().connected) {
+      try {
+        relay.start();
+      } catch (err) {
+        console.warn('[IPC] Could not auto-start relay on pairing generation:', err);
+      }
+    }
     const session = generatePairingCode(300);
     const identity = relay.getIdentity();
     db.prepare(`
       INSERT INTO pairing_sessions (user_code, device_code_hash, fingerprint, expires_at, created_at)
       VALUES (?, ?, ?, ?, ?)
     `).run(session.userCode, session.deviceCodeHash, identity.fingerprint, session.expiresAt, Date.now());
-    const companionBase = (process.env.COMPANION_URL || 'https://ghostbrain.kamalmoayed.workers.dev/remote').replace(/\/$/, '');
+    const companionBase = `${(process.env.COMPANION_URL || 'https://ghostbrain.kamalmoayed.workers.dev/remote').replace(/\/+$/, '')}/`;
     const qrParams = new URLSearchParams({ code: session.userCode, session: relay.getSessionId(), fp: identity.fingerprint });
     const qrPayload = `${companionBase}#${qrParams.toString()}`;
 
@@ -1090,11 +1097,6 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
   handleSafeIpc('system:reset-data', 'system', async () => {
     try {
       await watcherManager.stopAll();
-      db.prepare('DELETE FROM chat_messages').run();
-      db.prepare('DELETE FROM chunks').run();
-      db.prepare('DELETE FROM documents').run();
-      db.prepare('DELETE FROM watched_folders').run();
-      db.prepare("DELETE FROM schema_meta WHERE key = 'quickstart_seeded'").run();
       const purgeTableIfExists = (tableName: string): void => {
         try {
           const exists = db
@@ -1105,10 +1107,27 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
           }
         } catch {}
       };
-      purgeTableIfExists('fts_chunks');
-      purgeTableIfExists('vec_chunks');
-      purgeTableIfExists('vector_embeddings');
-      purgeTableIfExists('user_memory_nodes');
+      const tablesToClear = [
+        'messages',
+        'conversations',
+        'chat_messages',
+        'chunks',
+        'documents',
+        'watched_folders',
+        'embedding_cache',
+        'index_jobs',
+        'paired_devices',
+        'pairing_sessions',
+        'settings',
+        'fts_chunks',
+        'vec_chunks',
+        'vector_embeddings',
+        'user_memory_nodes'
+      ];
+      for (const table of tablesToClear) {
+        purgeTableIfExists(table);
+      }
+      db.prepare("DELETE FROM schema_meta WHERE key = 'quickstart_seeded'").run();
       try {
         broadcastIndexStatus();
         if (!mainWindow.isDestroyed()) {

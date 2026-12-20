@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { app, BrowserWindow, shell, session, nativeImage, ipcMain } from 'electron';
 import type { AppUpdater } from 'electron-updater';
 import electronUpdater from 'electron-updater';
-import { join, dirname } from 'path';
+import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 const mainDirectory = dirname(fileURLToPath(import.meta.url));
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
@@ -17,7 +17,20 @@ import { toUserSafeError } from './errors.js';
 
 installProcessErrorHandlers();
 
-// Machine-agnostic storage initialization: Default to OS standard app.getPath('userData'),
+app.setName('GhostBrain');
+
+// Register custom protocol handler safely (never crash on restricted environments)
+try {
+  if (process.defaultApp && process.argv.length >= 2) {
+    app.setAsDefaultProtocolClient('ghostbrain', process.execPath, [resolve(process.argv[1])]);
+  } else {
+    app.setAsDefaultProtocolClient('ghostbrain');
+  }
+} catch (err) {
+  console.warn('[Main] Could not register ghostbrain:// protocol handler:', err);
+}
+
+// Machine-agnostic storage initialization: Default to %APPDATA%\GhostBrain (OS appData + 'GhostBrain'),
 // while respecting an explicit GHOSTBRAIN_DATA_DIR override when provided.
 if (process.env.GHOSTBRAIN_DATA_DIR) {
   const customDataDir = process.env.GHOSTBRAIN_DATA_DIR;
@@ -27,6 +40,13 @@ if (process.env.GHOSTBRAIN_DATA_DIR) {
   app.setPath('userData', customDataDir);
   setLoggerUserDataDir(app.getPath('userData'));
   console.log(`[Main] Overridden userData path via GHOSTBRAIN_DATA_DIR to: ${app.getPath('userData')}`);
+} else {
+  const cleanUserDataDir = join(app.getPath('appData'), 'GhostBrain');
+  if (!existsSync(cleanUserDataDir)) {
+    mkdirSync(cleanUserDataDir, { recursive: true });
+  }
+  app.setPath('userData', cleanUserDataDir);
+  setLoggerUserDataDir(cleanUserDataDir);
 }
 
 const QUICKSTART_GUIDE_MARKDOWN = `# Welcome to GhostBrain — Your Private Local AI Workspace
@@ -332,7 +352,7 @@ function createWindow(): void {
     show: true,
     autoHideMenuBar: true,
     titleBarStyle: 'hidden',
-    backgroundColor: '#090d16',
+    backgroundColor: '#111412',
     ...(brandIconPath ? { icon: brandIconPath } : {}),
     webPreferences: {
       preload: preloadPath,
