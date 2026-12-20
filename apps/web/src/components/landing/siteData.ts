@@ -13,13 +13,13 @@ export type SiteRoute =
 export const R2_INSTALLER_URL =
   (import.meta as unknown as { env?: Record<string, string | undefined> }).env
     ?.VITE_INSTALLER_URL?.trim() ||
-  'https://updates.ghostbrain.app/GhostBrain%20Setup%200.1.2.exe';
-export const R2_INSTALLER_FILENAME = 'GhostBrain Setup 0.1.2.exe';
+  'https://github.com/kmtheKing/GhostBrain/releases/download/v0.1.2/GhostBrain-Setup-0.1.2.exe';
+export const R2_INSTALLER_FILENAME = 'GhostBrain-Setup-0.1.2.exe';
 export const R2_INSTALLER_VERSION = '0.1.2';
-export const R2_INSTALLER_SIZE_MB = '248.1 MB';
-export const R2_INSTALLER_BYTES = '260,195,604 bytes';
+export const R2_INSTALLER_SIZE_MB = '500.2 MB';
+export const R2_INSTALLER_BYTES = '524,524,956 bytes';
 export const R2_INSTALLER_SHA256 =
-  '8e0332fd7b19ba57bbaef863f0ae25a115677137f3f977589c3510ccb01511ea';
+  'dc46d27beed7c8ed6fb5ebaeaf07e3a55ce5cd449c0e339621062aa03e72e863';
 
 export interface PlatformDownload {
   id: 'windows' | 'macos';
@@ -101,7 +101,7 @@ export const ROUTE_META: Record<
   '/download': {
     title: 'Download GhostBrain v0.1.2 — Offline Windows Installer',
     description:
-      'Download GhostBrain Setup 0.1.2.exe (248.1 MB), verify the SHA-256 checksum, check Windows requirements, and start free with 1 watched folder and unlimited local search.',
+      'Download GhostBrain-Setup-0.1.2.exe (500.2 MB), verify the SHA-256 checksum, check Windows requirements, and start free with 1 watched folder and unlimited local search.',
     canonicalPath: '/download',
   },
   '/quickstart': {
