@@ -213,6 +213,7 @@ export interface GhostBrainApi {
   // Device Pairing & Keychain
   generatePairingSession: () => Promise<PairingSessionInfo>;
   listPairedDevices: () => Promise<PairedDeviceRecord[]>;
+  getDeviceHistory?: () => Promise<{ devices: any[]; capturedItems: any[] }>;
   revokePairedDevice: (deviceId: string) => Promise<boolean>;
 
   // Tier-based LLM Setup & On-Demand Catalog Installer
@@ -229,6 +230,7 @@ export interface GhostBrainApi {
   // System Telemetry & Native Dialogs
   getSystemTelemetry: () => Promise<SystemTelemetry>;
   selectModelFile: () => Promise<string | null>;
+  copyText?: (text: string) => Promise<boolean>;
 
   // Master RAG Foundation Channels & Unified Aliases
   selectRagFolder?: () => Promise<string | null>;

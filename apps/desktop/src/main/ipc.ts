@@ -1,7 +1,7 @@
 import os from 'os';
 import fs from 'fs';
 import path from 'path';
-import { ipcMain, dialog, BrowserWindow, app } from 'electron';
+import { ipcMain, dialog, BrowserWindow, app, clipboard } from 'electron';
 import { getDatabase } from './db/index.js';
 import { getPowerMode, setPowerMode, isIndexingCurrentlyPaused } from './tray.js';
 import { buildRagPrompt, parseCitations, generatePairingCode, generateDeviceIdentity, computeDeviceFingerprint, type ChatMessage } from '@ghostbrain/core';
@@ -632,6 +632,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
     const session = generatePairingCode(300);
     const identity = relay.getIdentity();
+    void relay.registerPairingCode(session.userCode, session.expiresAt);
     db.prepare(`
       INSERT INTO pairing_sessions (user_code, device_code_hash, fingerprint, expires_at, created_at)
       VALUES (?, ?, ?, ?, ?)
@@ -675,12 +676,80 @@ export function registerIpcHandlers(mainWindow: BrowserWindow, watcherManager: F
     }
   });
 
+  handleSafeIpc('devices:history', 'relay', (): { devices: any[]; capturedItems: any[] } => {
+    const deviceRows = db.prepare(`
+      SELECT id, name, kind, fingerprint, connection as connectionType, status, last_ping_at as lastPingAt, created_at as createdAt
+      FROM paired_devices
+      ORDER BY created_at DESC
+    `).all() as any[];
+
+    const devices = deviceRows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      kind: r.kind || 'mobile',
+      fingerprint: r.fingerprint,
+      connectionType: relay.isPeerOnline(r.fingerprint) ? 'Encrypted Relay (Connected)' : (r.connectionType || 'Encrypted Relay'),
+      status: relay.isPeerOnline(r.fingerprint)
+        ? 'active'
+        : r.status === 'revoked'
+          ? 'revoked'
+          : 'inactive',
+      lastPingAt: r.lastPingAt ?? null,
+      createdAt: r.createdAt
+    }));
+
+    let capturedItems: any[] = [];
+    try {
+      const docRows = db.prepare(`
+        SELECT d.id, d.rel_path as relPath, d.path as docPath, d.size_bytes as sizeBytes,
+               d.indexed_at as indexedAt, d.mtime_ms as mtimeMs, d.mtime as mtime,
+               wf.abs_path as folderAbsPath
+        FROM documents d
+        LEFT JOIN watched_folders wf ON wf.id = d.folder_id
+        WHERE COALESCE(d.status, 'indexed') != 'deleted'
+          AND (d.rel_path LIKE '%Quick-Note-%' OR d.path LIKE '%Quick-Note-%' OR d.title LIKE 'Quick-Note-%')
+        ORDER BY COALESCE(d.indexed_at, d.mtime_ms, d.mtime, 0) DESC, d.id DESC
+        LIMIT 50
+      `).all() as any[];
+
+      capturedItems = docRows.map((row) => {
+        const absPath = row.docPath
+          ? String(row.docPath)
+          : row.folderAbsPath && row.relPath
+            ? path.join(String(row.folderAbsPath), String(row.relPath))
+            : String(row.relPath || '');
+        const relPath = String(row.relPath || path.basename(absPath));
+        const filename = path.basename(absPath || relPath || 'Quick-Note.md');
+        const createdAt = Number(row.indexedAt || row.mtimeMs || row.mtime || 0);
+        return {
+          id: row.id,
+          filename,
+          relPath,
+          absPath,
+          createdAt,
+          sizeBytes: Number(row.sizeBytes || 0)
+        };
+      });
+    } catch (err) {
+      console.warn('[IPC] Could not query captured remote notes:', err);
+      capturedItems = [];
+    }
+
+    return { devices, capturedItems };
+  });
+
   handleSafeIpc('devices:revoke', 'relay', (_event, deviceId: string): boolean => {
     const device = db.prepare('SELECT fingerprint FROM paired_devices WHERE id = ?').get(deviceId) as { fingerprint: string } | undefined;
     if (!device) return false;
     db.prepare("UPDATE paired_devices SET status = 'revoked' WHERE id = ?").run(deviceId);
     relay.revokePairedDevice(device.fingerprint);
     broadcastDevices();
+    return true;
+  });
+
+  // Native OS Clipboard Copy
+  handleSafeIpc('system:copy-text', 'clipboard', (_e, text: string): boolean => {
+    clipboard.writeText(String(text ?? ''));
     return true;
   });
 

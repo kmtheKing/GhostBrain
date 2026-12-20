@@ -122,6 +122,7 @@ const api: GhostBrainApi & {
   // Device Pairing & Keychain
   generatePairingSession: (): Promise<PairingSessionInfo> => invokeData('devices:generatePairing'),
   listPairedDevices: (): Promise<PairedDeviceRecord[]> => invokeData('devices:list'),
+  getDeviceHistory: (): Promise<{ devices: any[]; capturedItems: any[] }> => invokeData('devices:history'),
   revokePairedDevice: (deviceId: string): Promise<boolean> => invokeData('devices:revoke', deviceId),
 
   // Tier-based LLM Setup & Model Catalog Installer
@@ -152,6 +153,7 @@ const api: GhostBrainApi & {
   // System Telemetry & Native Dialogs
   getSystemTelemetry: (): Promise<SystemTelemetry> => invokeData('system:telemetry'),
   selectModelFile: (): Promise<string | null> => invokeData('dialog:selectModelFile'),
+  copyText: (text: string): Promise<boolean> => invokeData('system:copy-text', text),
 
   // Window Controls
   minimizeWindow: () => ipcRenderer.send('window:minimize'),

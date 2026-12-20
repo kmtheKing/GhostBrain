@@ -19,8 +19,13 @@ import {
   Check,
   ExternalLink,
   KeyRound,
-  Info
+  Info,
+  Tablet,
+  Laptop,
+  History,
+  Copy
 } from 'lucide-react';
+import { copyTextToClipboard } from '../lib/clipboard';
 import type {NetworkMode,TelemetryState} from '../types';
 import type {LicenseStatus,PairedDeviceRecord,SystemTelemetry,WatchedFolder} from '@ghostbrain/shared-types';
 import {Alert,Badge,Button,Input} from '../../../../../web/src/ui';
@@ -39,6 +44,71 @@ interface SettingsModalProps {
   themePreference:ThemePreference;onThemeChange:(theme:ThemePreference)=>boolean;
   onNavigate:(destination:'knowledge'|'devices')=>void;
 }
+type DeviceHistoryItem = {
+  id: string;
+  name?: string;
+  kind?: string;
+  type?: string;
+  status?: string;
+  connectionType?: string;
+  isOnline?: boolean;
+  revoked?: boolean;
+  createdAt?: number | string;
+  connectedAt?: number | string;
+  lastPingAt?: number | string;
+  lastSeenAt?: number | string;
+  revokedAt?: number | string;
+};
+type CapturedKnowledgeItem = {
+  id?: string;
+  fileName?: string;
+  name?: string;
+  path?: string;
+  relPath?: string;
+  folder?: string;
+  timestamp?: number | string;
+  createdAt?: number | string;
+  capturedAt?: number | string;
+  deviceName?: string;
+};
+function formatTimestamp(raw?: number | string): string {
+  if (raw === undefined || raw === null || raw === '') return 'Unavailable';
+  const date = new Date(raw);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString() : 'Unavailable';
+}
+function getDeviceStatusMeta(device: DeviceHistoryItem): {
+  label: string;
+  tone: 'success' | 'warning' | undefined;
+  rank: number;
+  isRevoked: boolean;
+} {
+  if (device.revoked || device.status === 'revoked') {
+    return { label: 'Revoked / Previously Connected', tone: undefined, rank: 2, isRevoked: true };
+  }
+  const isOnline = Boolean(
+    device.isOnline ||
+    device.status === 'active' ||
+    device.status === 'syncing' ||
+    device.connectionType?.includes('Connected')
+  );
+  if (isOnline) {
+    return { label: 'Active (Online)', tone: 'success', rank: 0, isRevoked: false };
+  }
+  return { label: 'Inactive (Idle)', tone: 'warning', rank: 1, isRevoked: false };
+}
+function renderDeviceIcon(kind?: string) {
+  const k = (kind || '').toLowerCase();
+  if (k === 'tablet') return <Tablet size={18} aria-hidden="true" />;
+  if (k === 'laptop' || k === 'desktop') return <Laptop size={18} aria-hidden="true" />;
+  return <Smartphone size={18} aria-hidden="true" />;
+}
+function extractBasename(p?: string): string {
+  if (!p) return 'Captured note';
+  return p.split(/[\\/]/).filter(Boolean).pop() || p;
+}
+
+const REMOTE_TRUST_QUOTE =
+  'Your computer stores and processes your knowledge. Your phone is a remote window into your desktop workspace. You control which device can connect.';
 const DEFAULT_DODO_CHECKOUT_URL='https://ghostbrain.kamalmoayed.workers.dev/#pricing';
 const CLAIM_PORTAL_URL='https://ghostbrain.kamalmoayed.workers.dev/claim';
 function formatPlanTier(raw?:string|null):string{
@@ -60,6 +130,10 @@ export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,in
   const [relayPeers,setRelayPeers]=useState<number>(0);
   const [watchedFolders,setWatchedFolders]=useState<WatchedFolder[]|null>(null);
   const [pairedDevices,setPairedDevices]=useState<PairedDeviceRecord[]|null>(null);
+  const [deviceHistory,setDeviceHistory]=useState<DeviceHistoryItem[]|null>(null);
+  const [capturedItems,setCapturedItems]=useState<CapturedKnowledgeItem[]|null>(null);
+  const [revokingId,setRevokingId]=useState<string>('');
+  const [copiedPathKey,setCopiedPathKey]=useState<string>('');
   const [license,setLicense]=useState<(LicenseStatus&{effectiveTier?:string;email?:string;folderLimit?:number|null;checkoutUrl?:string})|null>(null);
   const [licenseKeyInput,setLicenseKeyInput]=useState('');
   const [activating,setActivating]=useState(false);
@@ -67,7 +141,78 @@ export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,in
   const [resetting,setResetting]=useState(false);
   const [error,setError]=useState<UserSafeError|null>(null);
   const [saved,setSaved]=useState('');
-  useEffect(()=>{const node=ref.current!;if(isOpen){const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;setTab(initialTab);setError(null);setSaved('');if(!node.open)node.showModal();let active=true;void Promise.all([window.ghostbrain.getSystemTelemetry(),window.ghostbrain.getRelayStatus(),window.ghostbrain.getLicenseStatus().catch(()=>null),window.ghostbrain.getHardwareProfile?.().catch(()=>null),window.ghostbrain.listFolders?.().catch(()=>null)??Promise.resolve(null),window.ghostbrain.listPairedDevices?.().catch(()=>null)??Promise.resolve(null)]).then(([s,r,l,hw,folders,devices])=>{if(active){setSystem(s);setRelay(r.connected);setRelayPeers(Number(r.peersCount||0));setLicense(l as any);if(hw)setHardware(hw);if(Array.isArray(folders))setWatchedFolders(folders);if(Array.isArray(devices))setPairedDevices(devices)}}).catch((err)=>active&&setError(toUserSafeError(err,'system')));return()=>{active=false;if(node.open)node.close();requestAnimationFrame(()=>{if(previous?.isConnected)previous.focus();else document.querySelector<HTMLButtonElement>('[data-destination=settings]')?.focus()})}}else if(node.open)node.close()},[isOpen,initialTab]);
+
+  const loadDeviceHistory=async()=>{
+    const bridge=window.ghostbrain as any;
+    let rawHistory:any=null;
+    if(bridge?.getDeviceHistory){
+      rawHistory=await bridge.getDeviceHistory().catch(()=>null);
+    }
+    if(rawHistory&&typeof rawHistory==='object'&&!Array.isArray(rawHistory)){
+      const list=Array.isArray(rawHistory.devices)?rawHistory.devices:[];
+      const captured=Array.isArray(rawHistory.capturedItems)?rawHistory.capturedItems:[];
+      setDeviceHistory(list);
+      setPairedDevices(list);
+      setCapturedItems(captured);
+      return;
+    }
+    if(Array.isArray(rawHistory)){
+      setDeviceHistory(rawHistory);
+      setPairedDevices(rawHistory);
+      setCapturedItems([]);
+      return;
+    }
+    const fallbackDevices=bridge?.listDevices
+      ?await bridge.listDevices().catch(()=>null)
+      :await window.ghostbrain.listPairedDevices?.().catch(()=>null);
+    if(Array.isArray(fallbackDevices)){
+      setDeviceHistory(fallbackDevices);
+      setPairedDevices(fallbackDevices);
+    }else{
+      setDeviceHistory([]);
+    }
+    const files=await window.ghostbrain.listWorkspaceFiles?.().catch(()=>null);
+    if(Array.isArray(files)){
+      const notes=files
+        .filter((f:any)=>/^Quick-Note-/i.test(String(f?.name||extractBasename(f?.path))))
+        .map((f:any)=>({
+          id:f.path,
+          fileName:f.name||extractBasename(f.path),
+          path:f.path,
+          relPath:f.relPath,
+          timestamp:f.modifiedAt||f.mtimeMs
+        }));
+      setCapturedItems(notes);
+    }else{
+      setCapturedItems([]);
+    }
+  };
+
+  useEffect(()=>{const node=ref.current!;if(isOpen){const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;setTab(initialTab);setError(null);setSaved('');if(!node.open)node.showModal();let active=true;void Promise.all([window.ghostbrain.getSystemTelemetry(),window.ghostbrain.getRelayStatus(),window.ghostbrain.getLicenseStatus().catch(()=>null),window.ghostbrain.getHardwareProfile?.().catch(()=>null),window.ghostbrain.listFolders?.().catch(()=>null)??Promise.resolve(null),loadDeviceHistory().catch(()=>null)]).then(([s,r,l,hw,folders])=>{if(active){setSystem(s);setRelay(r.connected);setRelayPeers(Number(r.peersCount||0));setLicense(l as any);if(hw)setHardware(hw);if(Array.isArray(folders))setWatchedFolders(folders)}}).catch((err)=>active&&setError(toUserSafeError(err,'system')));return()=>{active=false;if(node.open)node.close();requestAnimationFrame(()=>{if(previous?.isConnected)previous.focus();else document.querySelector<HTMLButtonElement>('[data-destination=settings]')?.focus()})}}else if(node.open)node.close()},[isOpen,initialTab]);
+
+  const handleRevokeDevice=async(deviceId:string)=>{
+    if(!window.ghostbrain?.revokePairedDevice||revokingId)return;
+    setRevokingId(deviceId);
+    setError(null);
+    setSaved('');
+    try{
+      const ok=await window.ghostbrain.revokePairedDevice(deviceId);
+      if(!ok)throw new Error('Revoke failed');
+      await loadDeviceHistory();
+      setSaved('Device access revoked immediately.');
+    }catch(err){
+      setError(toUserSafeError(err,'relay'));
+    }finally{
+      setRevokingId('');
+    }
+  };
+
+  const handleCopyPath=async(key:string,value:string)=>{
+    if(await copyTextToClipboard(value)){
+      setCopiedPathKey(key);
+      setTimeout(()=>setCopiedPathKey(curr=>curr===key?'':curr),2000);
+    }
+  };
 
   const handleToggleForceCpu=async(nextEnabled:boolean)=>{
     if(!window.ghostbrain?.setForceCpuOnly)return;
@@ -237,6 +382,9 @@ export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,in
             <HardDrive size={15} aria-hidden="true"/>
             <span>GhostBrain folder:</span>
             <code>{workspaceRootPath}</code>
+            <button type="button" className="gb-path-copy-btn" onClick={()=>void handleCopyPath('workspace',workspaceRootPath)}>
+              {copiedPathKey==='workspace'?<><Check size={12} aria-hidden="true"/> Copied!</>:<><Copy size={12} aria-hidden="true"/> Copy</>}
+            </button>
           </div>
           <div className="gb-row" style={{marginTop:'0.25rem'}}>
             <Button variant="secondary" onClick={()=>onNavigate('knowledge')}>Manage folders</Button>
@@ -404,7 +552,140 @@ export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,in
       </section>}
       {tab==='llm'&&<section><h2>AI &amp; Performance</h2><p>Choose Mid, High, or Max for local answers. Your PC’s recommended tier keeps 2.0 GB of RAM free for Windows.</p><ModelSetupPanel refreshKey={hwRefreshKey} onChanged={()=>onSave(currentMode,currentModel)}/><div className="gb-settings-grid"><div className="gb-settings-card"><h3>Detected memory</h3><p>{system?`${(system.totalRamMB/1024).toFixed(1)} GB total · ${(system.freeRamMB/1024).toFixed(1)} GB free at last check`:'Unavailable'}</p></div><div className="gb-settings-card"><h3>Compute mode</h3><p>{hardware?(hardware.isCpuOnly?(hardware.forceCpuOnly?'CPU-only (forced for testing)':'CPU-only'):`${hardware.gpu.devices[0]||'Dedicated GPU'} (${Math.round(hardware.dedicatedVramMB/1024)} GB VRAM)`):'Managed by local worker'}</p></div></div></section>}
       {(tab==='indexing'||tab==='search')&&<section><h2>Knowledge &amp; Indexing</h2><div className="gb-settings-card"><h3>Source monitoring</h3><p>Manage real folders, re-indexing and the global watcher from My Knowledge.</p><Button variant="secondary" onClick={()=>onNavigate('knowledge')}>Manage knowledge</Button></div><div className="gb-settings-card"><h3>Search style</h3><p>The current search service uses hybrid retrieval. Balanced, Exact Words and Meaning presets have no verified mapping and are unavailable.</p><p>Exclusions editing and watcher timing are not exposed through the current bridge.</p></div></section>}
-      {tab==='network'&&<section><h2>Devices &amp; Connections</h2><div className="gb-settings-card"><h3>Relay transport</h3><p>{relay===null?'Status unavailable':relay?'Connected at last check':'Disconnected at last check'}.</p><Button variant="secondary" onClick={()=>onNavigate('devices')}>Manage authorized devices</Button></div></section>}
+      {tab==='network'&&(()=>{
+        const sortedDevices=[...(deviceHistory||[])].sort((a,b)=>getDeviceStatusMeta(a).rank-getDeviceStatusMeta(b).rank);
+        const onlineCount=sortedDevices.filter(d=>getDeviceStatusMeta(d).rank===0).length;
+        const idleCount=sortedDevices.filter(d=>getDeviceStatusMeta(d).rank===1).length;
+        const revokedCount=sortedDevices.filter(d=>getDeviceStatusMeta(d).isRevoked).length;
+        const capturedList=capturedItems||[];
+        return <section data-purpose="settings-devices-tab">
+          <div className="gb-privacy-hero">
+            <div className="gb-privacy-hero-title">
+              <span className="gb-privacy-shield is-brand" aria-hidden="true"><Smartphone size={20}/></span>
+              <div>
+                <h2>Devices &amp; Connections</h2>
+                <p>View every device ever paired with this desktop, revoke access anytime, and see notes sent from your phone.</p>
+              </div>
+            </div>
+            <Button variant="primary" onClick={()=>onNavigate('devices')}>
+              Connect My Phone
+            </Button>
+          </div>
+
+          <blockquote className="gb-remote-quote-callout" data-purpose="settings-remote-trust-quote">
+            <ShieldCheck size={18} aria-hidden="true"/>
+            <p>“{REMOTE_TRUST_QUOTE}”</p>
+          </blockquote>
+
+          <div className="gb-privacy-stats">
+            <div className="gb-privacy-stat is-accent">
+              <span>Active (Online)</span>
+              <strong>{deviceHistory===null?'—':onlineCount}</strong>
+              <small>{relay?'Remote Connectivity Service on':'Offline right now'}</small>
+            </div>
+            <div className="gb-privacy-stat">
+              <span>Inactive (Idle)</span>
+              <strong>{deviceHistory===null?'—':idleCount}</strong>
+              <small>Paired, not connected</small>
+            </div>
+            <div className="gb-privacy-stat">
+              <span>Revoked / History</span>
+              <strong>{deviceHistory===null?'—':revokedCount}</strong>
+              <small>Previously connected</small>
+            </div>
+            <div className="gb-privacy-stat">
+              <span>Added by devices</span>
+              <strong>{capturedItems===null?'—':capturedList.length}</strong>
+              <small>Notes saved locally</small>
+            </div>
+          </div>
+
+          <div className="gb-settings-card" data-purpose="device-history-card">
+            <div className="gb-row">
+              <h3><span className="gb-privacy-inline-heading"><History size={16} aria-hidden="true"/> All Connected &amp; Previously Connected Devices</span></h3>
+              <Badge tone={relay&&onlineCount>0?'success':undefined}>
+                {relay===null?'Checking link…':relay&&onlineCount>0?'Private · Phone Linked':'Private · Offline'}
+              </Badge>
+            </div>
+            {deviceHistory===null?(
+              <p className="gb-muted" role="status">Loading device history…</p>
+            ):sortedDevices.length===0?(
+              <div className="gb-empty-inline">
+                <strong>No devices paired yet</strong>
+                <p>Pair your phone from Connected Devices by scanning a QR code. Every connected and revoked device will appear here.</p>
+              </div>
+            ):(
+              <div className="gb-device-history-list">
+                {sortedDevices.map(device=>{
+                  const meta=getDeviceStatusMeta(device);
+                  const deviceType=device.kind||device.type||'device';
+                  const lastSeen=device.lastSeenAt||device.lastPingAt||device.revokedAt||device.connectedAt||device.createdAt;
+                  const connectedDate=device.connectedAt||device.createdAt;
+                  return <article key={device.id} className={`gb-device-history-row ${meta.isRevoked?'is-revoked':''}`} data-device-status={meta.isRevoked?'revoked':meta.rank===0?'active':'inactive'}>
+                    <span className="gb-privacy-item-icon" aria-hidden="true">{renderDeviceIcon(deviceType)}</span>
+                    <div className="gb-device-history-main">
+                      <div className="gb-device-history-head">
+                        <strong>{device.name||'Paired device'}</strong>
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                      </div>
+                      <div className="gb-device-history-meta">
+                        <span>Type: {String(deviceType).replace(/^\w/,c=>c.toUpperCase())}</span>
+                        <span>Connected: {formatTimestamp(connectedDate)}</span>
+                        <span>Last seen: {formatTimestamp(lastSeen)}</span>
+                      </div>
+                    </div>
+                    {!meta.isRevoked&&(
+                      <Button
+                        variant="secondary"
+                        disabled={revokingId===device.id}
+                        onClick={()=>void handleRevokeDevice(device.id)}
+                      >
+                        {revokingId===device.id?'Revoking…':'Revoke'}
+                      </Button>
+                    )}
+                  </article>;
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="gb-settings-card" data-purpose="device-captured-items-card">
+            <div className="gb-row">
+              <h3><span className="gb-privacy-inline-heading"><FileText size={16} aria-hidden="true"/> Added to Knowledge by Devices</span></h3>
+              <Badge>{capturedList.length} item{capturedList.length===1?'':'s'}</Badge>
+            </div>
+            {capturedItems===null?(
+              <p className="gb-muted" role="status">Loading captured notes…</p>
+            ):capturedList.length===0?(
+              <div className="gb-empty-inline">
+                <strong>No notes captured from devices yet</strong>
+                <p>Use <strong>“Send Note to PC”</strong> from your paired phone on <code>/remote</code> to save quick notes (such as <code>Quick-Note-*.md</code>) straight into your local knowledge folder.</p>
+              </div>
+            ):(
+              <div className="gb-device-history-list">
+                {capturedList.map((item,idx)=>{
+                  const fileLabel=item.fileName||item.name||extractBasename(item.path||item.relPath);
+                  const pathLabel=item.folder||item.relPath||item.path||'Local knowledge folder';
+                  const ts=item.timestamp||item.capturedAt||item.createdAt;
+                  return <article key={item.id||item.path||`${fileLabel}-${idx}`} className="gb-device-history-row">
+                    <span className="gb-privacy-item-icon" aria-hidden="true"><FileText size={16}/></span>
+                    <div className="gb-device-history-main">
+                      <div className="gb-device-history-head">
+                        <strong>{fileLabel}</strong>
+                        {item.deviceName&&<Badge>{item.deviceName}</Badge>}
+                      </div>
+                      <div className="gb-device-history-meta">
+                        <span title={item.path||pathLabel}>{pathLabel}</span>
+                        <span>Saved: {formatTimestamp(ts)}</span>
+                      </div>
+                    </div>
+                  </article>;
+                })}
+              </div>
+            )}
+          </div>
+        </section>;
+      })()}
       {tab==='security'&&<section className="gb-privacy-section" data-purpose="privacy-security-tab">
         <div className="gb-privacy-hero">
           <div className="gb-privacy-hero-title">
@@ -451,6 +732,9 @@ export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,in
             <HardDrive size={15} aria-hidden="true"/>
             <span>Local database location:</span>
             <code>{localDataPath}</code>
+            <button type="button" className="gb-path-copy-btn" onClick={()=>void handleCopyPath('data',localDataPath)}>
+              {copiedPathKey==='data'?<><Check size={12} aria-hidden="true"/> Copied!</>:<><Copy size={12} aria-hidden="true"/> Copy</>}
+            </button>
           </div>
         </div>
 

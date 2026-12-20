@@ -16,10 +16,10 @@ export const R2_INSTALLER_URL =
   'https://github.com/kmtheKing/GhostBrain/releases/download/v0.1.2/GhostBrain-Setup-0.1.2.exe';
 export const R2_INSTALLER_FILENAME = 'GhostBrain-Setup-0.1.2.exe';
 export const R2_INSTALLER_VERSION = '0.1.2';
-export const R2_INSTALLER_SIZE_MB = '140.9 MB';
-export const R2_INSTALLER_BYTES = '147,781,154 bytes';
+export const R2_INSTALLER_SIZE_MB = '141.0 MB';
+export const R2_INSTALLER_BYTES = '147,802,280 bytes';
 export const R2_INSTALLER_SHA256 =
-  'c51925d708c9cff48eb5fc5ce4e0a303e20abf297ed68552df84ac8897564f11';
+  'fb569688d37558c3a45a6a21f8689d49c0017d0327fdadc1834367cc53cb9e91';
 
 export interface PlatformDownload {
   id: 'windows' | 'macos';
@@ -101,7 +101,7 @@ export const ROUTE_META: Record<
   '/download': {
     title: 'Download GhostBrain v0.1.2 — Offline Windows Installer',
     description:
-      'Download GhostBrain-Setup-0.1.2.exe (140.9 MB), verify the SHA-256 checksum, check Windows requirements, and start free with 1 watched folder and unlimited local search.',
+      'Download GhostBrain-Setup-0.1.2.exe (141.0 MB), verify the SHA-256 checksum, check Windows requirements, and start free with 1 watched folder and unlimited local search.',
     canonicalPath: '/download',
   },
   '/quickstart': {
@@ -757,3 +757,217 @@ export const FAQ_ITEMS = [
       'Every paid license comes with a 14-day, no-questions-asked money-back guarantee. See the Refunds page for full cancellation and support details.',
   },
 ];
+
+/* =========================================================================
+ * NON-TECHNICAL USER GUIDE DATA (Shared across /, /download, /quickstart, /security)
+ * ========================================================================= */
+export interface SupportedFormat {
+  id: string;
+  title: string;
+  extensions: string;
+  capability: string;
+  editable: boolean;
+}
+
+export const SUPPORTED_FORMATS: SupportedFormat[] = [
+  {
+    id: 'word',
+    title: 'Word',
+    extensions: '.docx',
+    capability: 'Search & Cite · Safe Editing with .bak Backups',
+    editable: true,
+  },
+  {
+    id: 'excel',
+    title: 'Excel',
+    extensions: '.xlsx / .xlsb',
+    capability: 'Search & Cite · Safe Editing with .bak Backups',
+    editable: true,
+  },
+  {
+    id: 'pdf',
+    title: 'PDF',
+    extensions: '.pdf',
+    capability: 'Search & Cite · Exact Page & Passage Matching',
+    editable: false,
+  },
+  {
+    id: 'markdown',
+    title: 'Markdown & Notes',
+    extensions: '.md, .txt',
+    capability: 'Search & Cite · Safe Editing with .bak Backups',
+    editable: true,
+  },
+  {
+    id: 'data',
+    title: 'Spreadsheets & Data',
+    extensions: '.csv, .json',
+    capability: 'Search & Cite · Structured Row Matching',
+    editable: false,
+  },
+];
+
+export interface ComparisonRow {
+  feature: string;
+  free: string;
+  personal: string;
+  cloudPlus: string;
+  clinic: string;
+}
+
+export const COMPARISON_ROWS: ComparisonRow[] = [
+  {
+    feature: 'Watched Folders',
+    free: '1 folder',
+    personal: 'Unlimited & external drives',
+    cloudPlus: 'Unlimited & external drives',
+    clinic: 'Unlimited & external drives',
+  },
+  {
+    feature: 'Local Hybrid Search & Cited Answers',
+    free: 'Unlimited',
+    personal: 'Unlimited',
+    cloudPlus: 'Unlimited',
+    clinic: 'Unlimited',
+  },
+  {
+    feature: 'Local AI Performance Tiers (Mid / High / Max + 2 GB OS Floor)',
+    free: 'Included',
+    personal: 'Included',
+    cloudPlus: 'Included',
+    clinic: 'Included',
+  },
+  {
+    feature: 'Safe In-Place .docx & .xlsx Editing + .bak Backups',
+    free: 'View & cite',
+    personal: 'Full edit + .bak',
+    cloudPlus: 'Full edit + .bak',
+    clinic: 'Full edit + .bak',
+  },
+  {
+    feature: 'Connect My Phone (/remote + Send Note to PC)',
+    free: '—',
+    personal: '—',
+    cloudPlus: 'Included',
+    clinic: 'Optional',
+  },
+  {
+    feature: 'Hard Air-Gap Lock & Tamper-Evident Audit Log',
+    free: '—',
+    personal: '—',
+    cloudPlus: '—',
+    clinic: 'Enforced',
+  },
+  {
+    feature: 'Offline License Delivery',
+    free: 'Free forever',
+    personal: 'Instant at /claim · 14-day refund',
+    cloudPlus: 'Instant at /claim · 14-day refund',
+    clinic: 'Instant at /claim · 14-day refund',
+  },
+];
+
+export interface WalkthroughStep {
+  step: string;
+  title: string;
+  summary: string;
+  detail: string;
+}
+
+export const INSTALL_WALKTHROUGH_STEPS: WalkthroughStep[] = [
+  {
+    step: '01',
+    title: 'Download the Windows installer',
+    summary: `${R2_INSTALLER_FILENAME} (${R2_INSTALLER_SIZE_MB}, Windows 10/11 x64)`,
+    detail:
+      'One direct download from our official release page — no account signup, no credit card, and no background updater nagging you.',
+  },
+  {
+    step: '02',
+    title: 'Install to any folder you prefer',
+    summary: 'No admin rights required · Pick a folder like D:\\GhostBrain',
+    detail:
+      'If Windows SmartScreen shows “Windows protected your PC”, click More info → Run anyway. Installing onto a secondary drive? Choose a subfolder such as D:\\GhostBrain rather than bare D:\\.',
+  },
+  {
+    step: '03',
+    title: 'Complete the 4-Step Welcome Setup',
+    summary: 'Theme → Auto-detected AI Model → Knowledge Folders → 30-Second Tour',
+    detail:
+      'Pick Light or Dark theme, review the local model automatically sized to protect 2 GB of RAM for Windows, select your first folder, and skim the quick tour.',
+  },
+  {
+    step: '04',
+    title: 'Ask & verify every passage',
+    summary: 'Every answer opens the exact local paragraph [S1]',
+    detail:
+      'Ask in plain English, click [S1] beside any sentence to jump straight to the highlighted source inside your document, and save edits safely with automatic .bak backups.',
+  },
+];
+
+export const TRUST_QUOTE =
+  'Your computer stores and processes your knowledge. Your phone is a remote window into your desktop workspace. You control which device can connect.';
+
+export const CONNECTIVITY_MODES = [
+  {
+    id: 'offline',
+    badge: 'Default',
+    title: 'Offline Desktop Processing',
+    body: 'Everything runs strictly inside your Windows PC. Search, chat, and document reading work in Airplane Mode with 0 bytes leaving your hard drive.',
+  },
+  {
+    id: 'local-index',
+    badge: 'Private Disk',
+    title: 'Local Workspace & Private Index',
+    body: 'Your original files never move from your folders. GhostBrain stores only its private local index under %APPDATA%\\GhostBrain\\data and writes automatic .bak backups before edits.',
+  },
+  {
+    id: 'remote',
+    badge: 'Optional',
+    title: 'Encrypted Remote Connectivity (/remote)',
+    body: 'Pair your phone as a live window into your PC using end-to-end encryption (X25519 + AES-256-GCM) through our blind Remote Connectivity Service. Zero files or plaintext sit on the relay or phone — you control Device Approval and instant revoke.',
+  },
+] as const;
+
+export const HELP_CENTER_FAQS = [
+  {
+    question: 'Windows says “Windows protected your PC” (SmartScreen). Is it safe?',
+    answer:
+      'Yes. Because GhostBrain v0.1.2 is a new independent desktop release, Windows SmartScreen warns until reputation builds up. You can verify the installer’s SHA-256 hash on the Download page first, then click More info → Run anyway.',
+  },
+  {
+    question: 'The Install button is greyed out when I pick D:\\. How do I fix it?',
+    answer:
+      'Windows installers require a dedicated subfolder rather than a bare drive root. Type or select a folder name like D:\\GhostBrain (or E:\\Apps\\GhostBrain) and the Install button turns active immediately.',
+  },
+  {
+    question: 'My phone will not connect when I scan the QR code or enter the code.',
+    answer:
+      'Check that both your PC and phone are online, make sure GhostBrain Desktop is open, and generate a fresh invitation code inside Connect My Phone. If prompted on your desktop, click Approve on Device Approval to finish pairing.',
+  },
+  {
+    question: 'Will GhostBrain slow down my laptop or freeze my browser?',
+    answer:
+      'No. GhostBrain checks available memory before launching and enforces a strict 2 GB OS RAM safety floor for Windows and your everyday apps, automatically choosing Search Only, Mid, High, or Max to match your hardware.',
+  },
+  {
+    question: 'How do .bak backups protect my Word and Excel files?',
+    answer:
+      'Before GhostBrain saves any in-place edit to a .docx, .xlsx, or .md file, it automatically creates a timestamped .bak snapshot beside your original file so you can always inspect or restore the previous version.',
+  },
+  {
+    question: 'Where do I get my license key after buying?',
+    answer:
+      'Your offline license key is available right away on the /claim page using the payment reference from your checkout receipt. Copy it or download the .txt backup, then paste it into Settings → License & Plan inside GhostBrain Desktop.',
+  },
+  {
+    question: 'How do I reset GhostBrain without deleting my original documents?',
+    answer:
+      'Your original files stay safely in your own Documents folders. Removing the private local index folder at %APPDATA%\\GhostBrain\\data resets GhostBrain cleanly without touching a single original Word, Excel, or PDF file.',
+  },
+  {
+    question: 'Need direct support or a 14-day refund?',
+    answer:
+      'Every paid license includes a 14-day, no-questions-asked refund window. Visit the Refunds page for cancellation and receipt instructions, or reply directly to your order confirmation email for personal support.',
+  },
+] as const;
