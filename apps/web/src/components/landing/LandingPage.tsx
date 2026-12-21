@@ -529,12 +529,32 @@ export const HomePageContent: React.FC<{
   useEffect(() => {
     const vid = heroVideoRef.current;
     if (!vid) return;
-    if (prefersReducedMotion()) {
-      vid.pause();
-      return;
-    }
-    const p = vid.play();
-    if (p && typeof p.catch === 'function') p.catch(() => {});
+
+    // React omits syncing defaultMuted/playsInline properties reliably on some engines.
+    vid.defaultMuted = true;
+    vid.muted = true;
+    vid.loop = true;
+    vid.playsInline = true;
+
+    const tryPlay = () => {
+      vid.muted = true;
+      const p = vid.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    };
+
+    tryPlay();
+    vid.addEventListener('canplay', tryPlay);
+    vid.addEventListener('loadeddata', tryPlay);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && vid.paused) tryPlay();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      vid.removeEventListener('canplay', tryPlay);
+      vid.removeEventListener('loadeddata', tryPlay);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   useEffect(() => {
@@ -638,6 +658,13 @@ export const HomePageContent: React.FC<{
                 playsInline
                 preload="auto"
                 aria-hidden="true"
+                onEnded={(e) => {
+                  const el = e.currentTarget;
+                  el.currentTime = 0;
+                  el.muted = true;
+                  const p = el.play();
+                  if (p && typeof p.catch === 'function') p.catch(() => {});
+                }}
               />
               <div className="hm-video-bottom-fade" aria-hidden="true" />
             </div>
