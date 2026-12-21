@@ -71,8 +71,12 @@ function safeExternalUrl(raw?: string): string {
 }
 
 export const CHECKOUT_URLS = {
-  personal: safeExternalUrl(viteEnv.VITE_DODO_CHECKOUT_PERSONAL),
-  cloudPlus: safeExternalUrl(viteEnv.VITE_DODO_CHECKOUT_CLOUD_PLUS),
+  personal:
+    safeExternalUrl(viteEnv.VITE_DODO_CHECKOUT_PERSONAL) ||
+    'https://checkout.dodopayments.com/buy/pdt_0NuY0NDGvDtId4Pet8V1F?quantity=1&redirect_url=https%3A%2F%2Fghostbrain.kamalmoayed.workers.dev%2Fclaim',
+  cloudPlus:
+    safeExternalUrl(viteEnv.VITE_DODO_CHECKOUT_CLOUD_PLUS) ||
+    'https://checkout.dodopayments.com/buy/pdt_0NuY0MECWreWTFhtwLQLz?quantity=1&redirect_url=https%3A%2F%2Fghostbrain.kamalmoayed.workers.dev%2Fclaim',
   clinic: safeExternalUrl(viteEnv.VITE_DODO_CHECKOUT_CLINIC),
 } as const;
 

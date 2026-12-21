@@ -32,6 +32,10 @@ export interface DodoWebhookEvent {
     payment_id?: string;
     subscription_id?: string;
     product_id?: string;
+    product_cart?: Array<{
+      product_id?: string;
+      quantity?: number;
+    }>;
     price_id?: string;
     plan_id?: string;
     tier?: string;
@@ -490,25 +494,18 @@ export default {
         }
 
         const data = body?.data || {};
-        let productId = '';
-        let email = '';
-
-        if (eventType === 'payment.succeeded') {
-          productId = data.product_id || data.price_id || '';
-          email = data.customer?.email || data.email || '';
-        } else if (eventType === 'subscription.active') {
-          productId =
-            data.product_id ||
-            data.subscription?.product_id ||
-            data.price_id ||
-            data.plan_id ||
-            '';
-          email =
-            data.customer?.email ||
-            data.subscription?.customer?.email ||
-            data.email ||
-            '';
-        }
+        const productId =
+          data.product_id ||
+          data.product_cart?.[0]?.product_id ||
+          data.subscription?.product_id ||
+          data.price_id ||
+          data.plan_id ||
+          '';
+        let email =
+          data.customer?.email ||
+          data.subscription?.customer?.email ||
+          data.email ||
+          '';
 
         if (!email) {
           email = 'licensed-user@ghostbrain.app';

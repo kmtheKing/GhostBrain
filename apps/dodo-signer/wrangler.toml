@@ -7,8 +7,8 @@ binding = "LICENSE_CLAIMS"
 id = "0f511f888e35479aa499d64ec910343e"
 
 [vars]
-PERSONAL_PRODUCT_IDS = "prod_personal,pdt_personal,ghostbrain_personal"
-CLOUD_PLUS_PRODUCT_IDS = "prod_cloud_plus,pdt_cloud_plus,ghostbrain_cloud_plus"
+PERSONAL_PRODUCT_IDS = "pdt_0NuY0NDGvDtId4Pet8V1F,prod_personal,pdt_personal,ghostbrain_personal"
+CLOUD_PLUS_PRODUCT_IDS = "pdt_0NuY0MECWreWTFhtwLQLz,prod_cloud_plus,pdt_cloud_plus,ghostbrain_cloud_plus"
 CLINIC_PRODUCT_IDS = "prod_clinic,pdt_clinic,ghostbrain_clinic"
 
 # Secrets to configure via `wrangler secret put`:
