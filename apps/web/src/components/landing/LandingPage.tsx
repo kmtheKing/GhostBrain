@@ -522,7 +522,20 @@ export const HomePageContent: React.FC<{
 }> = ({ onNavigate }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const progressRef = useRef<HTMLDivElement | null>(null);
+  const heroVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [heroShotFailed, setHeroShotFailed] = useState(false);
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const vid = heroVideoRef.current;
+    if (!vid) return;
+    if (prefersReducedMotion()) {
+      vid.pause();
+      return;
+    }
+    const p = vid.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  }, []);
 
   useEffect(() => {
     const scope = rootRef.current;
@@ -558,24 +571,12 @@ export const HomePageContent: React.FC<{
       }
 
       gsap.from('.hero-stagger', {
-        y: 22,
+        y: 20,
         opacity: 0,
-        duration: 0.95,
-        stagger: 0.1,
+        duration: 0.9,
+        stagger: 0.08,
         ease: 'power2.out',
         clearProps: 'all',
-      });
-
-      gsap.to('.hm-hero-bg', {
-        yPercent: 14,
-        scale: 1.05,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: '.hm-hero',
-          start: 'top top',
-          end: 'bottom top',
-          scrub: true,
-        },
       });
 
       gsap.utils.toArray<HTMLElement>('.gsap-reveal').forEach((el) => {
@@ -620,17 +621,59 @@ export const HomePageContent: React.FC<{
       <div ref={progressRef} className="ed-scroll-progress" aria-hidden="true" />
 
       {/* =====================================================================
-       * BAND 1 — CALM HERO + ONE ICONIC REAL DESKTOP SCREENSHOT
+       * BAND 1 — SEAMLESS HERO VIDEO + PIXEL-ALIGNED REAL DESKTOP SCREENSHOT
        * ===================================================================== */}
       <section className="hm-hero" id="home">
-        <img
-          src="/assets/archive-at-dusk.webp"
-          alt=""
-          className="hm-hero-bg"
-          fetchPriority="high"
-        />
+        <div className="hm-video-shell">
+          <div className="hm-video-stage">
+            <div className="hm-video-mask">
+              <video
+                ref={heroVideoRef}
+                className="hm-hero-video"
+                src="/assets/ghostbrain-hero.mp4"
+                poster="/assets/ghostbrain-hero-poster.jpg"
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="auto"
+                aria-hidden="true"
+              />
+              <div className="hm-video-bottom-fade" aria-hidden="true" />
+            </div>
 
-        <div className="wrap hm-hero-inner">
+            <div className="hm-hero-app-anchor">
+              <figure className="hm-hero-app-frame hero-stagger">
+                {heroShotFailed ? (
+                  <div className="hm-frame-fallback">
+                    <img
+                      src="/assets/logo.png"
+                      alt=""
+                      width={36}
+                      height={36}
+                      className="hm-fallback-glyph"
+                    />
+                    <p>
+                      Screenshot pending at <code>public/screenshots/desktop-assistant.png</code>
+                    </p>
+                  </div>
+                ) : (
+                  <img
+                    src="/screenshots/desktop-assistant.png"
+                    alt="GhostBrain Desktop Assistant workspace ready to search and answer from local files"
+                    className="hm-hero-app-img"
+                    width={2880}
+                    height={1800}
+                    fetchPriority="high"
+                    onError={() => setHeroShotFailed(true)}
+                  />
+                )}
+              </figure>
+            </div>
+          </div>
+        </div>
+
+        <div className="wrap hm-hero-copy">
           <h1 className="hm-h1 hero-stagger">Answers from your own files.</h1>
 
           <p className="hm-sub hero-stagger">
@@ -658,15 +701,6 @@ export const HomePageContent: React.FC<{
           <p className="hm-trust-line hero-stagger">
             Windows 10 &amp; 11 · Free forever for 1 folder · No account required
           </p>
-
-          <div className="hm-hero-shot hero-stagger">
-            <RealAppFrame
-              src="/screenshots/desktop-assistant.png"
-              alt="GhostBrain Desktop Assistant answering a question with cited local sources"
-              label="GhostBrain Desktop"
-              onNavigate={onNavigate}
-            />
-          </div>
         </div>
       </section>
 

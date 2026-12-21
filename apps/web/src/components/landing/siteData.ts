@@ -859,7 +859,7 @@ export const COMPARISON_ROWS: ComparisonRow[] = [
     clinic: 'Unlimited',
   },
   {
-    feature: 'Local AI Performance Tiers (Mid / High / Max + 2 GB OS Floor)',
+    feature: 'Local AI Model Tiers (Fast, Balanced, or Deep)',
     free: 'Included',
     personal: 'Included',
     cloudPlus: 'Included',

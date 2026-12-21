@@ -853,7 +853,7 @@ export const LegalPageView: React.FC<
                 <strong>Optional Remote Connectivity (<code>wss://ghostbrain-relay.kamalmoayed.workers.dev</code>):</strong> When online, Desktop keeps an idle standby WebSocket (<code>PING</code>/<code>PONG</code> every 25s with random session ID &amp; device fingerprint). No documents or chats travel until you pair and approve a phone; manual pairing sends only a SHA-256 code hash (≤10 min TTL), and approved traffic is AES-256-GCM ciphertext.
               </p>
               <p>
-                <strong>Update check (<code>https://updates.ghostbrain.app</code>):</strong> Passive version check on launch (<code>autoDownload</code> is off; fails silently offline).
+                <strong>Update check (<code>github.com/kmtheKing/GhostBrain/releases/latest/download</code>):</strong> On-demand check via GitHub Releases when you choose to check for updates (zero automatic boot checks or background downloads by default; fails silently offline).
               </p>
               <p>
                 <strong>Developer-only fallback:</strong> Code retains an inactive <code>OPENROUTER_API_KEY</code> env-var path for developers only; packaged installs ship with no cloud AI key.

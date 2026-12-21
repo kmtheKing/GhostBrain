@@ -3524,38 +3524,97 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
  * Pop:    GhostBrain Crimson (#EF1A2D · #D61426 AA fills · #B81020 on paper)
  * ========================================================================= */
 
-/* --- Band 1: Calm Hero + One Iconic Real Desktop Screenshot --- */
+/* --- Band 1: Seamless Video Hero + Pixel-Aligned Real Desktop Screenshot --- */
 .hm-hero {
   position: relative;
-  padding: 136px 0 88px;
-  background: #111412;
+  padding: 0 0 92px;
+  background:
+    linear-gradient(to bottom, rgba(17, 20, 18, 0) 0%, rgba(17, 20, 18, 0) 42%, #111412 72%),
+    linear-gradient(to right, #1b2426 0%, #161b1e 32%, #121618 68%, #0d1113 100%);
   color: #f4f1ea;
-  overflow: hidden;
+  overflow-x: clip;
   isolation: isolate;
 }
-.hm-hero-bg {
+.hm-video-shell {
+  --app-w: 0.58;
+  position: relative;
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+}
+.hm-video-stage {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+  margin-bottom: calc((var(--app-w) * 0.625 - 0.129375) * 100%);
+}
+.hm-video-mask {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%);
+}
+.hm-hero-video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 42%;
-  opacity: 0.42;
-  z-index: -2;
-  pointer-events: none;
-  will-change: transform;
+  object-fit: fill;
+  display: block;
+  background: #131718;
 }
-.hm-hero::before {
+.hm-video-bottom-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14%;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(17, 20, 18, 0) 0%, rgba(17, 20, 18, 0.72) 68%, #111412 100%);
+}
+.hm-hero-app-anchor {
+  position: absolute;
+  left: 50%;
+  top: 77.0%;
+  width: calc(var(--app-w) * 100%);
+  transform: translateX(-50%);
+  z-index: 4;
+}
+.hm-hero-app-frame {
+  position: relative;
+  margin: 0;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(244, 241, 234, 0.16);
+  background: #0c0e10;
+  box-shadow: 0 38px 96px rgba(0, 0, 0, 0.72), 0 0 60px rgba(244, 241, 234, 0.045);
+}
+.hm-hero-app-frame::before {
   content: "";
   position: absolute;
-  inset: 0;
-  z-index: -1;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  z-index: 2;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(17, 20, 18, 0.34), rgba(17, 20, 18, 0.72) 72%),
-    linear-gradient(to bottom, rgba(17, 20, 18, 0.56) 0%, rgba(17, 20, 18, 0.48) 38%, rgba(17, 20, 18, 0.94) 76%, #111412 100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
 }
-.hm-hero-inner {
+.hm-hero-app-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top center;
+}
+.hm-hero-copy {
+  position: relative;
+  z-index: 5;
+  padding-top: 60px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3566,22 +3625,22 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
   max-width: 16ch;
   font-family: var(--gb-display-serif);
   font-weight: 400;
-  font-size: clamp(42px, 5.8vw, 76px);
-  line-height: 1.02;
+  font-size: clamp(38px, 5.2vw, 68px);
+  line-height: 1.03;
   letter-spacing: -0.036em;
   color: #f4f1ea;
   text-wrap: balance;
 }
 .hm-sub {
-  margin: 22px 0 0;
-  max-width: 580px;
-  font-size: clamp(16px, 1.45vw, 19px);
+  margin: 20px 0 0;
+  max-width: 560px;
+  font-size: clamp(16px, 1.35vw, 18.5px);
   line-height: 1.55;
   color: #dedad0;
   text-wrap: pretty;
 }
 .hm-cta-row {
-  margin-top: 32px;
+  margin-top: 30px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3612,11 +3671,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
   line-height: 1.5;
   color: #c2bdb2;
   letter-spacing: 0.005em;
-}
-.hm-hero-shot {
-  width: 100%;
-  max-width: 1060px;
-  margin-top: 56px;
 }
 
 /* --- Clean Hairline Real-App Screenshot Frame --- */
@@ -4180,6 +4234,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
     min-height: 0;
   }
 }
+@media (max-width: 960px) {
+  .hm-video-shell {
+    --app-w: 0.68;
+  }
+}
 @media (max-width: 900px) {
   .hm-pillars-grid {
     grid-template-columns: 1fr;
@@ -4203,10 +4262,34 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 }
 @media (max-width: 767px) {
   .hm-hero {
-    padding: 112px 0 64px;
+    padding: 66px 0 64px;
   }
-  .hm-hero-shot {
-    margin-top: 40px;
+  .hm-video-stage {
+    margin-bottom: 0;
+  }
+  .hm-video-mask {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .hm-video-bottom-fade {
+    height: 36%;
+    background: linear-gradient(to bottom, rgba(17, 20, 18, 0) 0%, rgba(17, 20, 18, 0.8) 58%, #111412 100%);
+  }
+  .hm-hero-app-anchor {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    transform: none;
+    margin-top: -18px;
+    padding-inline: 16px;
+  }
+  .hm-hero-app-img {
+    object-fit: contain;
+    background: #0c0e10;
+  }
+  .hm-hero-copy {
+    padding-top: 40px;
   }
   .hm-frame-img {
     object-fit: contain;
