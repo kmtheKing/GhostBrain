@@ -169,15 +169,7 @@ const RealAppFrame: React.FC<{
   const [failed, setFailed] = useState(false);
 
   return (
-    <figure className={`hm-frame ${tone === 'light' ? 'is-light' : ''}`}>
-      <div className="hm-frame-chrome">
-        <div className="hm-frame-dots" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
-        <span className="hm-frame-label">{label}</span>
-      </div>
+    <figure className={`hm-frame ${tone === 'light' ? 'is-light' : ''}`} aria-label={label}>
       {failed ? (
         <div className="hm-frame-fallback">
           <img
