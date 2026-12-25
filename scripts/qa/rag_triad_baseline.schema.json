@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ghostbrain.local/qa/rag-triad-baseline.schema.json",
+  "title": "GhostBrain fixture-backed RAG evaluation history",
+  "type": "object",
+  "required": ["schemaVersion", "rubricVersion", "runs", "routingPatterns", "contextWindowObservations"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "rubricVersion": { "const": "fixture-proxy-v1" },
+    "runs": { "type": "array", "items": { "$ref": "#/$defs/run" } },
+    "routingPatterns": { "type": "object", "additionalProperties": { "type": "object", "required": ["observedIntent", "expectedIntent", "verdict", "runId"] } },
+    "contextWindowObservations": { "type": "array", "items": { "type": "object", "required": ["runId", "mode", "factRetrieved", "factInjected", "observedCapChars"] } },
+    "lastPreservation": { "type": "object", "required": ["sourceFiles", "unchanged", "sourceFingerprint"] }
+  },
+  "$defs": {
+    "score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "case": {
+      "type": "object", "required": ["id", "gate", "verdict", "mode"],
+      "properties": {
+        "id": { "type": "string" }, "gate": { "type": "integer", "minimum": 1, "maximum": 7 },
+        "mode": { "enum": ["search", "local", "online"] },
+        "verdict": { "enum": ["PASS", "FAIL", "BLOCKED", "NOT EXERCISED"] },
+        "metrics": { "type": ["object", "null"], "properties": { "contextRelevance": { "$ref": "#/$defs/score" }, "groundedness": { "$ref": "#/$defs/score" }, "answerRelevance": { "$ref": "#/$defs/score" } } }
+      }
+    },
+    "run": {
+      "type": "object", "required": ["id", "timestamp", "mode", "cohort", "complete", "rubricVersion", "summary", "results", "sourceFingerprints", "comparison", "cleanup"],
+      "properties": {
+        "id": { "type": "string" }, "timestamp": { "type": "string", "format": "date-time" },
+        "mode": { "enum": ["search", "local", "online"] }, "cohort": { "type": "string" }, "complete": { "type": "boolean" },
+        "rubricVersion": { "const": "fixture-proxy-v1" },
+        "status": { "enum": ["COMPLETED", "BLOCKED", "ERROR"] },
+        "summary": { "type": "object", "required": ["pass", "fail", "blocked", "contextRelevance", "targetFactGroundednessProxy", "targetAnswerRelevanceProxy"], "properties": { "pass": { "type": "integer", "minimum": 0 }, "fail": { "type": "integer", "minimum": 0 }, "blocked": { "type": "integer", "minimum": 0 }, "contextRelevance": { "$ref": "#/$defs/score" }, "targetFactGroundednessProxy": { "$ref": "#/$defs/score" }, "targetAnswerRelevanceProxy": { "$ref": "#/$defs/score" } } },
+        "results": { "type": "array", "items": { "$ref": "#/$defs/case" } },
+        "sourceFingerprints": { "type": "object", "additionalProperties": { "type": "string" } },
+        "comparison": { "type": "object", "required": ["status", "previousRunId", "delta"], "properties": { "status": { "enum": ["NO_COMPARABLE_BASELINE", "COMPARABLE"] } } },
+        "cleanup": { "type": "object", "required": ["temporaryFixturesDeleted"], "properties": { "temporaryFixturesDeleted": { "type": "boolean" } } }
+      }
+    }
+  }
+}

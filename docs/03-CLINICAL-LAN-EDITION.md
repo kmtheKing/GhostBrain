@@ -1,8 +1,12 @@
 # 03 — Medical Clinic & Enterprise LAN Edition
 
-> **Project ID:** `P3-CLINIC` · **Status:** Spec locked, implementation after P1 Phase 1 + P2 L-Ch4 · **Owner Lens:** Deep R&D
+> **Project ID:** `P3-CLINIC` · **Status:** Roadmap specification / unstarted (0 lines in codebase) · **Owner Lens:** Deep R&D
 > **Depends on:** `P1` engine (`StorageDriver`, `SearchScope`, `ModelProvider`), `P2` `GB-CLINIC-*` offline activation
 > **Consumed by:** `05` compliance documentation (BAA posture, HIPAA mapping)
+
+> [!NOTE]
+> **Implementation Status Note (Phase 1 & 2 Audit):**
+> Zero lines of implementation code exist in the repository for P3-CLINIC (no Fastify LAN host server, no RBAC folder permissions, no SQLCipher encryption key enforcement, and no `audit.sqlite` tamper-evident audit logging). This document serves as a target architecture specification for post-v0.1.2 enterprise milestones.
 
 > [!CAUTION]
 > This document describes technical safeguards. It is **not legal advice** and does not by itself make any deployment HIPAA / DPDP / GDPR compliant. Compliance depends on the clinic's policies, risk analysis, and counsel review.

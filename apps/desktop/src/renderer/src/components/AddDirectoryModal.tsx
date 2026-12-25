@@ -1,47 +1,66 @@
 import React, { useState } from 'react';
 import { Folder, X } from 'lucide-react';
 import type { WatchedDirectory } from '../types';
+import { UserErrorBanner } from './UserErrorBanner';
+import { toUserSafeError, type UserSafeError } from '../errors';
 
 interface AddDirectoryModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAdd: (dir: Omit<WatchedDirectory, 'id'>) => void;
+  onAdd: (dir: Omit<WatchedDirectory, 'id'>) => Promise<void>;
 }
 
 export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, onClose, onAdd }) => {
   const [path, setPath] = useState('');
+  const [error, setError] = useState<UserSafeError | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [engine, setEngine] = useState('256-dim BLOB + FTS5 RRF');
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   if (!isOpen) return null;
 
   const handleBrowse = async () => {
+    // 1. Electron IPC: selectRagFolder (pure directory selection dialog)
     if (window.ghostbrain?.selectRagFolder) {
       try {
         const selected = await window.ghostbrain.selectRagFolder();
         if (selected) {
           setPath(selected);
+          return;
         }
       } catch (err) {
-        console.error('Failed to select folder:', err);
+        console.error('Failed to select folder via selectRagFolder:', err);
+      }
+    }
+
+    setError(toUserSafeError('EACCES', 'files'));
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      const firstFile = files[0];
+      const dirName = (firstFile as any).path || firstFile.webkitRelativePath?.split('/')[0];
+      if (dirName) {
+        setPath(dirName);
       }
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!path.trim()) return;
 
-    if (window.ghostbrain?.indexRagFolder) {
-      window.ghostbrain.indexRagFolder(path.trim()).catch(console.error);
-    }
-
-    onAdd({
+    setError(null); setIsSubmitting(true);
+    try {
+    await onAdd({
       path: path.trim(),
       status: 'Live',
       chunks: 0,
       engine,
     });
     onClose();
+    } catch (err: any) { setError(toUserSafeError(err, 'files')); } finally { setIsSubmitting(false); }
   };
 
   return (
@@ -67,6 +86,15 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+          {error && <UserErrorBanner error={error} onDismiss={() => setError(null)} />}
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileInputChange}
+            {...({ webkitdirectory: '', directory: '' } as any)}
+            className="hidden"
+            tabIndex={-1}
+          />
           <div>
             <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wide mb-1">
               Absolute Local Path
@@ -132,9 +160,10 @@ export const AddDirectoryModal: React.FC<AddDirectoryModalProps> = ({ isOpen, on
             </button>
             <button
               type="submit"
+              disabled={isSubmitting || !path.trim()}
               className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-sm transition cursor-pointer"
             >
-              Start Watching
+              {isSubmitting ? 'Indexing…' : 'Start Watching'}
             </button>
           </div>
         </form>

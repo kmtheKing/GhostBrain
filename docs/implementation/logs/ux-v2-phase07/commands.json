@@ -1,0 +1,42 @@
+[
+  {
+    "exit": 0,
+    "name": "typecheck"
+  },
+  {
+    "exit": 0,
+    "name": "web-build"
+  },
+  {
+    "exit": 0,
+    "name": "desktop-build"
+  },
+  {
+    "exit": 0,
+    "name": "harness-build"
+  },
+  {
+    "exit": 1,
+    "name": "assistant"
+  },
+  {
+    "exit": 1,
+    "name": "management"
+  },
+  {
+    "exit": 0,
+    "name": "seed"
+  },
+  {
+    "exit": 0,
+    "name": "resume"
+  },
+  {
+    "exit": 0,
+    "name": "complete"
+  },
+  {
+    "exit": 0,
+    "name": "web"
+  }
+]

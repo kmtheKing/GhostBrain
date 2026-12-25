@@ -1,6 +1,50 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { MessageSquare, Search, FileText, Terminal, X, Sparkles, Database, Check, Copy, ArrowRight, Cpu } from 'lucide-react';
-import type { SearchHit, ChatTokenPayload, ChatDonePayload } from '@ghostbrain/shared-types';
+import {
+  Search,
+  FolderPlus,
+  Check,
+  Copy,
+  ArrowRight,
+  Cpu,
+  FileText,
+  Sparkles,
+  X
+} from 'lucide-react';
+import { Brand, Button, Badge, Dialog } from '../../../../../web/src/ui';
+import { Composer } from './Composer';
+import { ModelSetupBanner } from './ModelSetupBanner';
+import {
+  MessageContent,
+  readableMessage,
+  isSearchResponse,
+  sourceName,
+  type CitationTarget,
+  type InlineCitationItem
+} from './MessageContent';
+import { UserErrorBanner } from './UserErrorBanner';
+import { toUserSafeError, type UserSafeError } from '../errors';
+import { copyTextToClipboard } from '../lib/clipboard';
+import type { RagProgressEvent } from '../env';
+import './assistant.css';
+import type { ChatTokenPayload, ChatDonePayload } from '@ghostbrain/shared-types';
+
+const OFFICE_ACTION_CHIPS = [
+  'Summarize in 5 bullets',
+  'Extract deadlines & action items',
+  'Spot risks or missing details',
+  'Draft a client email from this'
+] as const;
+
+const STARTER_PROMPTS = [
+  'Summarize my latest documents',
+  'Extract deadlines & action items',
+  'Compare key details across my files',
+  'Draft a status email from my notes'
+] as const;
+
+interface CitationItem extends InlineCitationItem {
+  score: number;
+}
 
 interface RetrievedChunk {
   filename: string;
@@ -19,95 +63,149 @@ interface ChatMessage {
   thoughts?: string[];
   toolCalls?: any[];
   sourceDocs?: string[];
+  citationItems?: CitationItem[];
   chunks?: RetrievedChunk[];
   inferenceTime?: string;
+  intent?: string;
+  confidence?: string;
+  liveProgress?: RagProgressEvent | null;
+  lastProgressTrace?: string[];
+  error?: UserSafeError;
 }
 
 interface MainSearchAreaProps {
-  onCitationClick?: (citation: string) => void;
+  onCitationClick?: (citation: CitationTarget) => void;
+  onOpenSettings?: () => void;
+  onAddFolder: () => void;
+  contextToggle?: React.ReactNode;
+  indexedChunks: number;
+  isModelOnline?: boolean;
+  modelChecked?: boolean;
 }
 
-const ThinkingAccordion: React.FC<{ thoughts: string[] }> = ({ thoughts }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const latestThought = thoughts[thoughts.length - 1];
+function mapCitations(rawCitations: any[] = []): CitationItem[] {
+  return rawCitations
+    .map((c: any, idx: number) => {
+      const relPath = String(c?.relPath || c?.docPath || '');
+      if (!relPath) return null;
+      return {
+        tag: String(c?.tag || `[S${idx + 1}]`),
+        relPath,
+        fileName: String(c?.fileName || sourceName(relPath)),
+        sectionOrPage: c?.sectionOrPage || c?.headingPath || null,
+        score: Number((c?.score || 0).toFixed(3)),
+        text: c?.text || ''
+      } as CitationItem;
+    })
+    .filter(Boolean) as CitationItem[];
+}
 
-  return (
-    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-100/60 dark:bg-zinc-950/40 overflow-hidden text-xs font-mono">
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-slate-200/50 dark:hover:bg-zinc-900/50 transition cursor-pointer"
-      >
-        <div className="flex items-center space-x-2 truncate">
-          <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse"></span>
-          <span className="font-bold text-[11px] text-slate-700 dark:text-zinc-300">
-            Thinking &amp; Actions ({thoughts.length})
-          </span>
-          <span className="text-[10px] text-slate-400 dark:text-zinc-500 truncate max-w-[280px]">
-            {latestThought}
-          </span>
-        </div>
-        <span className="text-[10px] text-slate-400 font-bold ml-2">
-          {isOpen ? '▲ Hide' : '▼ Show'}
-        </span>
-      </button>
+function isDraftMessage(msg: ChatMessage, previousUserText?: string): boolean {
+  if (msg.intent === 'DOC_DRAFT') return true;
+  if (previousUserText && /\b(draft|email|reply|message|checklist)\b/i.test(previousUserText)) return true;
+  return /^\s*(?:\*\*?)?subject:/im.test(msg.text || '');
+}
 
-      {isOpen && (
-        <div className="p-3 border-t border-slate-200 dark:border-zinc-800 space-y-1 bg-white/40 dark:bg-zinc-950/80 text-[11px] text-slate-600 dark:text-zinc-400">
-          {thoughts.map((step, idx) => (
-            <div key={idx} className="flex items-start space-x-2">
-              <span className="text-cyan-500 font-bold">•</span>
-              <span className="leading-relaxed">{step}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
+export const MainSearchArea: React.FC<MainSearchAreaProps> = ({
+  onCitationClick,
+  onOpenSettings,
+  onAddFolder,
+  contextToggle,
+  indexedChunks,
+  isModelOnline = false,
+  modelChecked = false
+}) => {
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearError, setClearError] = useState('');
+  const activeStreamCleanup = useRef<(() => void) | null>(null);
+  const streamRunIdRef = useRef(0);
+  const activeAssistantIdRef = useRef<string | null>(null);
+  useEffect(() => () => {
+    streamRunIdRef.current++;
+    activeStreamCleanup.current?.();
+  }, []);
 
-export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick }) => {
   const [promptInput, setPromptInput] = useState('');
   const [isRunning, setIsRunning] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedDraftId, setCopiedDraftId] = useState<string | null>(null);
+  const hasLocalModel = Boolean(isModelOnline);
+
+  // Open-File Focus Pinning
+  const [activeFilePath, setActiveFilePath] = useState<string | null>(
+    () => (window as any).__gbActiveFilePath || null
+  );
+  const [scope, setScope] = useState<'active_file' | 'all_folders'>(
+    () => ((window as any).__gbActiveFilePath ? 'active_file' : 'all_folders')
+  );
+
+  const [isBannerDismissed, setIsBannerDismissed] = useState<boolean>(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onActiveFileChanged = (event: Event) => {
+      const nextPath = (event as CustomEvent<{ path?: string | null }>).detail?.path || null;
+      setActiveFilePath(nextPath);
+      setScope(nextPath ? 'active_file' : 'all_folders');
+    };
+    window.addEventListener('ghostbrain:active-file-changed', onActiveFileChanged);
+    return () => window.removeEventListener('ghostbrain:active-file-changed', onActiveFileChanged);
+  }, []);
+
+  const handleOpenSettingsTab = () => {
+    if (onOpenSettings) {
+      onOpenSettings();
+    } else {
+      const btn = document.querySelector('[data-purpose="settings-trigger"]') as HTMLButtonElement | null;
+      if (btn) btn.click();
+    }
+    window.dispatchEvent(new CustomEvent('ghostbrain:open-settings', { detail: { tab: 'llm' } }));
+  };
 
   // Full continuous conversation stream loaded from SQLite
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const activeThoughtsRef = useRef<string[]>([]);
+  const activeProgressTraceRef = useRef<string[]>([]);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
   };
 
   useEffect(() => {
-    scrollToBottom();
+    if (messages.length) scrollToBottom();
   }, [messages, isRunning]);
 
   // Auto-load continuous chat timeline on app boot
   useEffect(() => {
     if (window.ghostbrain?.getChatHistory) {
-      window.ghostbrain.getChatHistory().then((history: any[]) => {
-        if (Array.isArray(history) && history.length > 0) {
-          setMessages(
-            history.map((h) => ({
-              id: h.id,
-              sender: h.role === 'user' ? 'user' : 'assistant',
-              text: h.content,
-              thoughts: h.thoughts,
-              toolCalls: h.toolCalls,
-              sourceDocs: h.citations?.map((c: any) => c.relPath || c.docPath),
-              chunks: h.citations?.map((c: any) => ({
-                filename: (c.relPath || c.docPath || 'document').split(/[/\\]/).pop(),
-                type: 'document',
-                score: Number((c.score || 0).toFixed(3)),
-                scoreMetric: `Score: ${(c.score || 0).toFixed(3)}`,
-                snippet: c.text || ''
-              }))
-            }))
-          );
-        }
-      }).catch(console.error);
+      window.ghostbrain
+        .getChatHistory()
+        .then((history: any[]) => {
+          if (Array.isArray(history) && history.length > 0) {
+            setMessages(
+              history.map((h) => {
+                const items = mapCitations(h.citations);
+                return {
+                  id: h.id,
+                  sender: h.role === 'user' ? 'user' : 'assistant',
+                  text: h.content,
+                  thoughts: h.thoughts,
+                  toolCalls: h.toolCalls,
+                  sourceDocs: items.map((c) => c.relPath),
+                  citationItems: items,
+                  chunks: items.map((c) => ({
+                    filename: c.fileName,
+                    type: 'document',
+                    score: c.score,
+                    scoreMetric: `Score: ${c.score.toFixed(3)}`,
+                    snippet: c.text || ''
+                  }))
+                };
+              })
+            );
+          }
+        })
+        .catch(console.error);
     }
   }, []);
 
@@ -123,10 +221,7 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick 
           const target = updated[lastIdx];
           const currentThoughts = target.thoughts || [];
           if (!currentThoughts.includes(step)) {
-            updated[lastIdx] = {
-              ...target,
-              thoughts: [...currentThoughts, step]
-            };
+            updated[lastIdx] = { ...target, thoughts: [...currentThoughts, step] };
           }
           return updated;
         });
@@ -135,28 +230,59 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick 
     }
   }, []);
 
-  // Listen to incoming remote messages from web remote
+  // Listen to incoming remote messages from web remote (upsert/merge to avoid stuck empty bubbles)
   useEffect(() => {
     if (window.ghostbrain?.onRemoteMessage) {
       const unsub = window.ghostbrain.onRemoteMessage((remoteMsg: any) => {
         if (!remoteMsg || !remoteMsg.id) return;
         setMessages((prev) => {
-          if (prev.some((m) => m.id === remoteMsg.id)) return prev;
+          const items = mapCitations(remoteMsg.citations);
+          const incomingText = typeof remoteMsg.content === 'string' ? remoteMsg.content : '';
+          const incomingChunks: RetrievedChunk[] = items.map((c) => ({
+            filename: c.fileName,
+            type: 'document',
+            score: c.score,
+            scoreMetric: `Score: ${c.score.toFixed(3)}`,
+            snippet: c.text || ''
+          }));
+          const existingIdx = prev.findIndex((m) => m.id === remoteMsg.id);
+
+          if (existingIdx !== -1) {
+            const existing = prev[existingIdx];
+            const nextText =
+              incomingText.length > 0 || !existing.text ? incomingText : existing.text;
+            const nextItems = items.length > 0 ? items : existing.citationItems || [];
+            const nextDocs = items.length > 0 ? items.map((c) => c.relPath) : existing.sourceDocs || [];
+            const nextChunks = incomingChunks.length > 0 ? incomingChunks : existing.chunks || [];
+            const nextThoughts =
+              Array.isArray(remoteMsg.thoughts) && remoteMsg.thoughts.length > 0
+                ? remoteMsg.thoughts
+                : existing.thoughts;
+
+            const updated = [...prev];
+            updated[existingIdx] = {
+              ...existing,
+              sender: remoteMsg.role === 'user' ? 'user' : existing.sender,
+              text: nextText,
+              thoughts: nextThoughts,
+              sourceDocs: nextDocs,
+              citationItems: nextItems,
+              chunks: nextChunks,
+              liveProgress: nextText.length > 0 ? null : existing.liveProgress
+            };
+            return updated;
+          }
+
           return [
             ...prev,
             {
               id: remoteMsg.id,
               sender: remoteMsg.role === 'user' ? 'user' : 'assistant',
-              text: remoteMsg.content,
+              text: incomingText,
               thoughts: remoteMsg.thoughts,
-              sourceDocs: remoteMsg.citations?.map((c: any) => c.relPath || c.docPath),
-              chunks: remoteMsg.citations?.map((c: any) => ({
-                filename: (c.relPath || c.docPath || 'document').split(/[/\\]/).pop(),
-                type: 'document',
-                score: Number((c.score || 0).toFixed(3)),
-                scoreMetric: `Score: ${(c.score || 0).toFixed(3)}`,
-                snippet: c.text || ''
-              }))
+              sourceDocs: items.map((c) => c.relPath),
+              citationItems: items,
+              chunks: incomingChunks
             }
           ];
         });
@@ -165,50 +291,102 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick 
     }
   }, []);
 
-  const handleCopy = (id: string, text: string) => {
-    navigator.clipboard?.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1800);
-  };
-
-  const handleClearHistory = () => {
-    if (window.ghostbrain?.clearChatHistory) {
-      window.ghostbrain.clearChatHistory().catch(console.error);
+  const handleCopy = async (id: string, text: string, isDraft = false) => {
+    const ok = await copyTextToClipboard(text);
+    if (!ok) return;
+    if (isDraft) {
+      setCopiedDraftId(id);
+      setTimeout(() => setCopiedDraftId((curr) => (curr === id ? null : curr)), 1800);
+    } else {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800);
     }
-    setMessages([]);
   };
 
-  const handleRunPrompt = async (queryText?: string) => {
+  const handleStopStream = () => {
+    streamRunIdRef.current++;
+    activeStreamCleanup.current?.();
+    activeStreamCleanup.current = null;
+    const stoppedId = activeAssistantIdRef.current;
+    activeAssistantIdRef.current = null;
+    setIsRunning(false);
+    if (stoppedId) {
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === stoppedId
+            ? {
+                ...msg,
+                text: msg.text || 'Generation stopped before a response completed.',
+                liveProgress: null
+              }
+            : msg
+        )
+      );
+    }
+  };
+
+  const handleClearHistory = async () => {
+    try {
+      if (!window.ghostbrain?.clearChatHistory) throw new Error('Bridge unavailable');
+      const cleared = await window.ghostbrain.clearChatHistory();
+      if (!cleared) throw new Error('Clear failed');
+      setMessages([]);
+      setClearError('');
+      setClearOpen(false);
+    } catch {
+      setClearError('Could not clear the saved conversation. Please try again.');
+    }
+  };
+
+  const handleRunPrompt = async (
+    queryText?: string,
+    overrideFocus?: { scope?: 'active_file' | 'all_folders'; activeFilePath?: string | null }
+  ) => {
     const textToSend = typeof queryText === 'string' ? queryText : promptInput;
     if (!textToSend.trim() || isRunning) return;
 
+    const effectiveFile =
+      overrideFocus?.activeFilePath !== undefined ? overrideFocus.activeFilePath : activeFilePath;
+    const effectiveScope: 'active_file' | 'all_folders' =
+      overrideFocus?.scope || (effectiveFile ? scope : 'all_folders');
+
+    const runId = ++streamRunIdRef.current;
     const userMsgId = `user-${Date.now()}`;
     const assistantMsgId = `assistant-${Date.now()}`;
+    activeAssistantIdRef.current = assistantMsgId;
     activeThoughtsRef.current = [];
+    activeProgressTraceRef.current = [];
 
-    // Save user message to SQLite immediately
     if (window.ghostbrain?.saveChatMessage) {
-      window.ghostbrain.saveChatMessage({
-        id: userMsgId,
-        role: 'user',
-        content: textToSend.trim(),
-        createdAt: Date.now()
-      }).catch(console.error);
+      window.ghostbrain
+        .saveChatMessage({
+          id: userMsgId,
+          role: 'user',
+          content: textToSend.trim(),
+          createdAt: Date.now()
+        })
+        .catch(console.error);
     }
 
     setMessages((prev) => [
       ...prev,
-      {
-        id: userMsgId,
-        sender: 'user',
-        text: textToSend.trim()
-      },
+      { id: userMsgId, sender: 'user', text: textToSend.trim() },
       {
         id: assistantMsgId,
         sender: 'assistant',
         text: '',
         thoughts: [],
-        chunks: []
+        chunks: [],
+        liveProgress: {
+          streamId: '',
+          stage: 'searching',
+          label:
+            effectiveScope === 'active_file' && effectiveFile
+              ? `Searching ${sourceName(effectiveFile)}…`
+              : 'Searching files…',
+          timestamp: Date.now()
+        },
+        lastProgressTrace: ['searching']
       }
     ]);
     setPromptInput('');
@@ -216,347 +394,448 @@ export const MainSearchArea: React.FC<MainSearchAreaProps> = ({ onCitationClick 
 
     const startTime = Date.now();
 
-    // 1. Fetch real hybrid search hits from SQLite FTS5 / 256-dim BLOB Vector Store
-    let retrievedChunks: RetrievedChunk[] = [];
-    if (window.ghostbrain?.ragSearch || window.ghostbrain?.search) {
-      try {
-        const rawHits = window.ghostbrain.ragSearch
-          ? await window.ghostbrain.ragSearch(textToSend.trim(), 4)
-          : await window.ghostbrain.search({ query: textToSend.trim(), limit: 4 });
-        const hits = Array.isArray(rawHits) ? rawHits : (rawHits as any)?.hits || [];
-        if (hits && hits.length > 0) {
-          retrievedChunks = hits.map((h: any) => ({
-            filename: (h.docPath || h.relPath || 'document').split(/[/\\]/).pop(),
-            type: (h.docPath || h.relPath || '').endsWith('.md') ? 'markdown' : (h.docPath || h.relPath || '').endsWith('.ts') ? 'code' : 'document',
-            score: Number((h.rrfScore || 0).toFixed(3)),
-            scoreMetric: `RRF Score: ${(h.rrfScore || 0).toFixed(3)}`,
-            lineInfo: h.headingPath ? `// Heading: ${h.headingPath}` : `// Document: ${h.docPath || h.relPath}`,
-            snippet: (h.text || '').slice(0, 260) + ((h.text || '').length > 260 ? '...' : ''),
-            highlightWords: textToSend.trim().split(/\s+/).filter((w: string) => w.length > 2)
-          }));
-
-          setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === assistantMsgId ? { ...msg, chunks: retrievedChunks, sourceDocs: hits.map((h: any) => h.docPath || h.relPath) } : msg
-            )
-          );
-        }
-      } catch (err) {
-        console.error('Hybrid search query error:', err);
-      }
-    }
-
-    // 2. Stream AI response via WorkerManager off-main-thread RAG Worker
     if (window.ghostbrain?.ask) {
       let accumulatedText = '';
 
-      const unsubToken = window.ghostbrain.onChatToken((payload: ChatTokenPayload) => {
-        accumulatedText += payload.delta;
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantMsgId ? { ...msg, text: accumulatedText } : msg
-          )
-        );
-      });
-
-      const unsubDone = window.ghostbrain.onChatDone((payload: ChatDonePayload) => {
-        const elapsed = Date.now() - startTime;
+      const unsubProgress = window.ghostbrain.onRagProgress?.((prog: RagProgressEvent) => {
+        if (runId !== streamRunIdRef.current || !prog?.stage) return;
+        const label =
+          prog.stage === 'reading_sources' && typeof prog.matchCount === 'number'
+            ? `Found ${prog.matchCount} matching section${prog.matchCount === 1 ? '' : 's'}`
+            : prog.label || (prog.stage === 'searching' ? 'Searching files…' : 'Writing answer…');
+        if (!activeProgressTraceRef.current.includes(prog.stage)) {
+          activeProgressTraceRef.current = [...activeProgressTraceRef.current, prog.stage];
+        }
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === assistantMsgId
               ? {
                   ...msg,
-                  inferenceTime: `${payload.latencyMs || elapsed}ms inference`,
-                  sourceDocs: payload.citations?.map((c: any) => c.relPath || c.docPath) || msg.sourceDocs
+                  liveProgress: { ...prog, label },
+                  lastProgressTrace: [...activeProgressTraceRef.current]
                 }
               : msg
           )
         );
+      });
+
+      const unsubToken = window.ghostbrain.onChatToken((payload: ChatTokenPayload) => {
+        if (runId !== streamRunIdRef.current) return;
+        accumulatedText += payload.delta;
+        setMessages((prev) =>
+          prev.map((msg) => (msg.id === assistantMsgId ? { ...msg, text: accumulatedText } : msg))
+        );
+      });
+
+      const unsubDone = window.ghostbrain.onChatDone((payload: ChatDonePayload & { intent?: string; confidence?: string }) => {
+        if (runId !== streamRunIdRef.current) return;
+        const elapsed = Date.now() - startTime;
+        const items = mapCitations(Array.isArray(payload.citations) ? payload.citations : []);
+        const gatedDocs = items.map((c) => c.relPath);
+        const gatedChunks: RetrievedChunk[] = items.map((c) => ({
+          filename: c.fileName,
+          type: 'document',
+          score: c.score,
+          scoreMetric: `RRF Score: ${c.score.toFixed(3)}`,
+          snippet: c.text || ''
+        }));
+
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantMsgId
+              ? {
+                  ...msg,
+                  inferenceTime: `${payload.latencyMs || elapsed}ms response time`,
+                  sourceDocs: gatedDocs,
+                  citationItems: items,
+                  chunks: gatedChunks,
+                  intent: payload.intent,
+                  confidence: payload.confidence,
+                  liveProgress: null,
+                  lastProgressTrace: [...activeProgressTraceRef.current]
+                }
+              : msg
+          )
+        );
+        activeAssistantIdRef.current = null;
+        activeStreamCleanup.current = null;
         setIsRunning(false);
 
-        // Persist completed assistant message to SQLite
         if (window.ghostbrain?.saveChatMessage) {
-          window.ghostbrain.saveChatMessage({
-            id: assistantMsgId,
-            role: 'assistant',
-            content: accumulatedText,
-            thoughts: activeThoughtsRef.current,
-            citations: payload.citations,
-            createdAt: Date.now()
-          }).catch(console.error);
+          window.ghostbrain
+            .saveChatMessage({
+              id: assistantMsgId,
+              role: 'assistant',
+              content: accumulatedText,
+              thoughts: activeThoughtsRef.current,
+              citations: payload.citations,
+              createdAt: Date.now()
+            })
+            .catch(console.error);
         }
 
+        unsubProgress?.();
         unsubToken();
         unsubDone();
       });
 
+      activeStreamCleanup.current = () => {
+        unsubProgress?.();
+        unsubToken();
+        unsubDone();
+      };
+
       try {
-        await window.ghostbrain.ask({ query: textToSend.trim() });
+        await window.ghostbrain.ask({
+          query: textToSend.trim(),
+          ...(effectiveFile ? { activeFilePath: effectiveFile } : {}),
+          scope: effectiveScope
+        } as any);
       } catch (err: any) {
+        if (runId !== streamRunIdRef.current) return;
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === assistantMsgId
               ? {
                   ...msg,
-                  text: accumulatedText || `Engine response: ${err.message || 'Worker processing completed.'}`
+                  text: accumulatedText,
+                  liveProgress: null,
+                  error: toUserSafeError(err, 'chat')
                 }
               : msg
           )
         );
+        activeAssistantIdRef.current = null;
+        activeStreamCleanup.current = null;
         setIsRunning(false);
+        unsubProgress?.();
         unsubToken();
         unsubDone();
       }
     } else {
-      // Offline fallback when running outside Electron
-      setTimeout(() => {
-        const fallbackText = retrievedChunks.length > 0
-          ? `GhostBrain unified RAG found ${retrievedChunks.length} relevant document context chunk(s) across your watched directories [S1].`
-          : `No matching indexed documents were found for "${textToSend.trim()}". Add local folders in the sidebar to enable search with citations.`;
-
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === assistantMsgId
-              ? {
-                  ...msg,
-                  text: fallbackText,
-                  inferenceTime: `${Date.now() - startTime}ms`
-                }
-              : msg
-          )
-        );
-        setIsRunning(false);
-      }, 350);
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === assistantMsgId
+            ? { ...msg, liveProgress: null, error: toUserSafeError('unavailable', 'chat') }
+            : msg
+        )
+      );
+      activeAssistantIdRef.current = null;
+      setIsRunning(false);
     }
   };
 
   return (
-    <main
-      className="flex-1 flex flex-col bg-white dark:bg-zinc-900/60 overflow-hidden relative transition-colors duration-200 select-none"
-      data-purpose="main-chat-viewport"
-    >
-      {/* Top Context Breadcrumb Bar */}
-      <div className="h-9 px-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-zinc-400 bg-slate-50/50 dark:bg-zinc-950/40 shrink-0">
-        <div className="flex items-center space-x-2">
-          <Database className="w-3.5 h-3.5 text-cyan-500" />
-          <span className="font-semibold text-slate-700 dark:text-zinc-300">Local Hybrid Search &amp; RAG Chat</span>
-          <span>•</span>
-          <span className="text-[10px]">sqlite-vec + SQLite FTS5 BM25 Fusion</span>
+    <main className="gb-assistant" data-purpose="main-chat-viewport">
+      <header className="gb-assistant-header">
+        <div>
+          <h1>Assistant</h1>
+          <p>Your private workspace</p>
         </div>
+        <div className="gb-assistant-tools">
+          <Badge tone={hasLocalModel ? 'success' : 'info'}>
+            {modelChecked ? (hasLocalModel ? 'Local AI ready' : 'Search only') : 'Checking model…'}
+          </Badge>
+          {contextToggle}
+        </div>
+      </header>
 
-        {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={handleClearHistory}
-            className="text-[10px] text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 transition cursor-pointer"
-          >
-            Clear Conversation
-          </button>
-        )}
-      </div>
-
-      {/* Conversation Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6" data-purpose="conversation-stream">
-        {messages.length === 0 ? (
-          /* Zero-Data Initial Welcome Slate */
-          <div className="h-full min-h-[380px] flex flex-col items-center justify-center text-center max-w-lg mx-auto space-y-4 animate-in fade-in">
-            <div className="w-12 h-12 rounded-2xl bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 flex items-center justify-center text-cyan-600 dark:text-cyan-400 shadow-sm">
-              <Sparkles className="w-6 h-6" />
-            </div>
-
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100 font-mono">
-                GhostBrain Local Intelligence Ready
+      <div className="gb-conversation" data-purpose="conversation-stream" aria-label="Conversation" tabIndex={0}>
+        <div className="gb-conversation-inner">
+          {messages.length === 0 ? (
+            <section className="gb-assistant-welcome">
+              <Brand />
+              <h2>
+                Good to see you <span>again.</span>
               </h2>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                Search your local files, retrieve code references, or ask questions with citations. Everything runs 100% on your device with zero cloud telemetry.
+              <p>
+                Ask a question, find something in your knowledge,
+                <br />
+                or continue where you left off.
               </p>
-            </div>
-
-            {/* On-Demand Catalog Onboarding Notice */}
-            <div className="w-full p-3.5 rounded-xl border border-cyan-500/40 bg-cyan-950/25 text-left font-mono text-xs space-y-2 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-cyan-300 flex items-center space-x-1.5">
-                  <Cpu className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>On-Demand Local Model Catalog</span>
-                </span>
-                <span className="text-[10px] text-cyan-400 bg-cyan-950/80 border border-cyan-800/80 px-1.5 py-0.5 rounded font-semibold">
-                  OpenRouter Free Fallback Active
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-300 dark:text-zinc-400 leading-relaxed">
-                Zero bloated weights are bundled by default. Fast hybrid SQLite vector search &amp; OpenRouter free recovery are ready. To install the optimal local offline model for your hardware:
-              </p>
-              <div className="pt-1 flex items-center justify-between text-[10px] text-slate-400 font-bold border-t border-cyan-500/20">
-                <span>Navigate to: Settings &rarr; Local LLM &amp; Hardware</span>
-                <span className="text-cyan-400 font-semibold">[Install Recommended Model]</span>
-              </div>
-            </div>
-
-            {/* Quick Starter Chips */}
-            <div className="flex flex-col sm:flex-row gap-2 pt-2 w-full">
-              {[
-                'Search for keyword or code identifier',
-                'Summarize my indexed documents',
-                'Find recent files in watched folder'
-              ].map((starter) => (
-                <button
-                  key={starter}
-                  type="button"
-                  onClick={() => handleRunPrompt(starter)}
-                  className="flex-1 p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/50 hover:border-cyan-500 text-[11px] font-mono text-slate-600 dark:text-zinc-300 hover:text-cyan-600 dark:hover:text-cyan-400 transition cursor-pointer text-left shadow-xs flex items-center justify-between group"
-                >
-                  <span className="truncate pr-1">{starter}</span>
-                  <ArrowRight className="w-3 h-3 text-slate-400 group-hover:text-cyan-500 shrink-0" />
+              <div className="gb-welcome-actions">
+                <button onClick={onAddFolder}>
+                  <FolderPlus size={22} />
+                  <strong>Add a folder</strong>
+                  <span>Make local files searchable</span>
                 </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`space-y-3 ${msg.sender === 'user' ? 'text-right' : 'text-left'}`}
-              data-purpose={`message-bubble-${msg.id}`}
-            >
-              {msg.sender === 'user' ? (
-                <div className="inline-block bg-cyan-600 text-white px-4 py-2.5 rounded-2xl text-xs font-mono max-w-xl text-left shadow-xs">
-                  {msg.text}
-                </div>
-              ) : (
-                <div className="space-y-4 max-w-3xl">
-                  {/* Assistant Response Card */}
-                  <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-zinc-900/80 border border-slate-200 dark:border-zinc-800 space-y-3 shadow-xs">
-                    <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 dark:text-zinc-500 pb-2 border-b border-slate-100 dark:border-zinc-800/80">
-                      <div className="flex items-center space-x-2">
-                        <span className="w-2 h-2 rounded-full bg-cyan-500"></span>
-                        <span className="font-bold text-slate-700 dark:text-zinc-300">GhostBrain Engine</span>
-                        {msg.inferenceTime && <span>• {msg.inferenceTime}</span>}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(msg.id, msg.text)}
-                        className="hover:text-slate-700 dark:hover:text-zinc-200 transition cursor-pointer flex items-center space-x-1"
-                      >
-                        {copiedId === msg.id ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                        <span>{copiedId === msg.id ? 'Copied' : 'Copy'}</span>
-                      </button>
-                    </div>
-
-                    {/* Collapsible Thinking & Actions Accordion */}
-                    {msg.thoughts && msg.thoughts.length > 0 && (
-                      <ThinkingAccordion thoughts={msg.thoughts} />
-                    )}
-
-                    {/* Text Body */}
-                    <div className="text-xs text-slate-800 dark:text-zinc-200 font-mono leading-relaxed whitespace-pre-wrap select-text">
-                      {msg.text || (
-                        <div className="flex items-center space-x-2 text-slate-400 dark:text-zinc-500 py-1">
-                          <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
-                          <span>Streaming local answer...</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Citations / Source Docs Badges */}
-                    {msg.sourceDocs && msg.sourceDocs.length > 0 && (
-                      <div className="pt-2 border-t border-slate-100 dark:border-zinc-800/80 flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
-                        <span className="text-slate-400">Sources:</span>
-                        {msg.sourceDocs.map((doc, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => onCitationClick?.(doc)}
-                            className="px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-cyan-600 dark:text-cyan-400 border border-slate-200 dark:border-zinc-700 hover:border-cyan-500 transition cursor-pointer"
-                          >
-                            [S{idx + 1}] {doc.split(/[/\\]/).pop()}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Retrieved Chunks Detail Cards */}
-                  {msg.chunks && msg.chunks.length > 0 && (
-                    <div className="space-y-2 pt-1">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 font-mono">
-                        Retrieved Context Chunks ({msg.chunks.length})
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                        {msg.chunks.map((chunk, cIdx) => (
-                          <div
-                            key={cIdx}
-                            className="p-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 space-y-1.5 shadow-xs"
-                          >
-                            <div className="flex items-center justify-between text-[10px] font-mono">
-                              <span className="font-bold text-slate-800 dark:text-zinc-200 truncate">
-                                {chunk.filename}
-                              </span>
-                              <span className="text-cyan-600 dark:text-cyan-400 font-semibold">
-                                {chunk.scoreMetric}
-                              </span>
-                            </div>
-                            {chunk.lineInfo && (
-                              <div className="text-[9px] text-slate-400 dark:text-zinc-500 font-mono truncate">
-                                {chunk.lineInfo}
-                              </div>
-                            )}
-                            <p className="text-[11px] text-slate-600 dark:text-zinc-400 font-mono leading-relaxed line-clamp-3 select-text">
-                              {chunk.snippet}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                <button
+                  onClick={() =>
+                    document.querySelector<HTMLTextAreaElement>('[aria-label="Ask GhostBrain"]')?.focus()
+                  }
+                >
+                  <Search size={22} />
+                  <strong>Search knowledge</strong>
+                  <span>Find answers in your sources</span>
+                </button>
+                <button onClick={handleOpenSettingsTab}>
+                  <Cpu size={22} />
+                  <strong>Manage your AI</strong>
+                  <span>Choose a local model</span>
+                </button>
+              </div>
+              <p className="gb-index-note">
+                {indexedChunks
+                  ? `${indexedChunks.toLocaleString()} searchable section${indexedChunks === 1 ? '' : 's'} available.`
+                  : 'No searchable sections yet. Add a folder to search your knowledge.'}
+              </p>
+              {indexedChunks > 0 && (
+                <div className="gb-starters" aria-label="Suggested prompts">
+                  {STARTER_PROMPTS.map((starter) => (
+                    <Button
+                      key={starter}
+                      variant="secondary"
+                      onClick={() => {
+                        setPromptInput(starter);
+                        document.querySelector<HTMLTextAreaElement>('[aria-label="Ask GhostBrain"]')?.focus();
+                      }}
+                    >
+                      {starter}
+                      <ArrowRight size={14} />
+                    </Button>
+                  ))}
                 </div>
               )}
-            </div>
-          ))
+            </section>
+          ) : (
+            messages.map((msg, index) => {
+              const prevUserMsg =
+                msg.sender === 'assistant'
+                  ? messages.slice(0, index).reverse().find((item) => item.sender === 'user')
+                  : undefined;
+              const showCopyDraft =
+                msg.sender === 'assistant' && Boolean(msg.text) && isDraftMessage(msg, prevUserMsg?.text);
+              const citationsToRender: CitationItem[] =
+                msg.citationItems && msg.citationItems.length > 0
+                  ? msg.citationItems.slice(0, 4)
+                  : (msg.sourceDocs || []).filter(Boolean).slice(0, 4).map((doc, idx) => ({
+                      tag: `[S${idx + 1}]`,
+                      relPath: doc,
+                      fileName: sourceName(doc),
+                      sectionOrPage: null,
+                      score: 0
+                    }));
+
+              return (
+                <article
+                  key={msg.id}
+                  className={`gb-message gb-message-${msg.sender}`}
+                  data-purpose={`message-bubble-${msg.id}`}
+                  data-last-progress={(msg.lastProgressTrace || []).join(',')}
+                >
+                  {msg.sender === 'user' ? (
+                    <div className="gb-user-message">{msg.text}</div>
+                  ) : (
+                    <div className="gb-response-card">
+                      <header>
+                        <strong>{isSearchResponse(msg.text) ? 'Search results' : 'GhostBrain'}</strong>
+                        <div className="gb-row" style={{ gap: '8px' }}>
+                          {showCopyDraft && (
+                            <Button
+                              variant="primary"
+                              data-purpose="copy-draft-btn"
+                              onClick={() => void handleCopy(msg.id, readableMessage(msg.text, msg.sourceDocs), true)}
+                            >
+                              {copiedDraftId === msg.id ? <Check size={14} /> : <Copy size={14} />}
+                              {copiedDraftId === msg.id ? 'Copied!' : 'Copy Draft'}
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            disabled={!msg.text}
+                            onClick={() => void handleCopy(msg.id, readableMessage(msg.text, msg.sourceDocs))}
+                          >
+                            {copiedId === msg.id ? <Check size={14} /> : <Copy size={14} />}
+                            {copiedId === msg.id ? 'Copied!' : 'Copy'}
+                          </Button>
+                        </div>
+                      </header>
+
+                      {msg.liveProgress && (
+                        <div
+                          className="gb-search-disclosure"
+                          role="status"
+                          data-purpose="rag-progress-status"
+                          style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                        >
+                          <Sparkles size={13} />
+                          <span>{msg.liveProgress.label}</span>
+                        </div>
+                      )}
+
+                      {isSearchResponse(msg.text) && (
+                        <p className="gb-search-disclosure">Retrieved excerpts · not an AI-generated answer</p>
+                      )}
+
+                      {msg.error && (
+                        <UserErrorBanner
+                          error={msg.error}
+                          onAction={() => {
+                            if (msg.error?.code === 'MODEL_OUT_OF_MEMORY') {
+                              handleOpenSettingsTab();
+                            } else if (prevUserMsg) {
+                              void handleRunPrompt(prevUserMsg.text);
+                            }
+                          }}
+                        />
+                      )}
+
+                      {msg.text ? (
+                        <MessageContent
+                          text={msg.text}
+                          paths={msg.sourceDocs}
+                          citations={citationsToRender}
+                          onCitationClick={onCitationClick}
+                        />
+                      ) : (
+                        !msg.error && !msg.liveProgress && (
+                          <p role="status" className="gb-muted">
+                            Working on your request…
+                          </p>
+                        )
+                      )}
+
+                      {citationsToRender.length > 0 && (
+                        <div className="gb-citations" aria-label="Sources">
+                          {citationsToRender.map((cite, idx) => (
+                            <Button
+                              key={`${cite.relPath}-${idx}`}
+                              variant="secondary"
+                              data-purpose="citation-pill"
+                              data-citation-tag={cite.tag}
+                              onClick={() =>
+                                onCitationClick?.({ path: cite.relPath, excerpt: cite.text })
+                              }
+                            >
+                              {cite.tag} {cite.fileName}
+                              {cite.sectionOrPage ? ` · ${cite.sectionOrPage}` : ''}
+                            </Button>
+                          ))}
+                        </div>
+                      )}
+
+                      {msg.chunks?.length || msg.inferenceTime ? (
+                        <details className="gb-retrieval-details">
+                          <summary>Retrieval details</summary>
+                          {msg.inferenceTime && <p>{msg.inferenceTime}</p>}
+                          {msg.chunks?.map((chunk, i) => (
+                            <p key={i}>
+                              {chunk.filename} · {chunk.scoreMetric}
+                            </p>
+                          ))}
+                        </details>
+                      ) : null}
+                    </div>
+                  )}
+                </article>
+              );
+            })
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+      </div>
+
+      <div className="gb-assistant-bottom">
+        {modelChecked && !hasLocalModel && !isBannerDismissed && (
+          <ModelSetupBanner onSetup={handleOpenSettingsTab} onDismiss={() => setIsBannerDismissed(true)} />
         )}
-        <div ref={messagesEndRef} />
-      </div>
 
-      {/* Bottom Query Bar */}
-      <div className="p-3.5 border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 shrink-0">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleRunPrompt();
-          }}
-          className="flex items-center space-x-2"
-        >
-          <div className="flex-1 relative flex items-center">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
-            <input
-              type="text"
-              value={promptInput}
-              onChange={(e) => setPromptInput(e.target.value)}
-              placeholder="Ask a question or search indexed files (e.g. 'find api tokens' or 'summarize thesis')..."
-              className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs text-slate-900 dark:text-zinc-100 font-mono focus:outline-hidden focus:ring-2 focus:ring-cyan-500 placeholder-slate-400 dark:placeholder-zinc-500"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={!promptInput.trim() || isRunning}
-            className={`px-4 py-2.5 rounded-xl font-bold font-mono text-xs flex items-center space-x-1.5 transition cursor-pointer shrink-0 ${
-              !promptInput.trim() || isRunning
-                ? 'bg-slate-200 dark:bg-zinc-800 text-slate-400 dark:text-zinc-600 cursor-not-allowed'
-                : 'bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white shadow-xs'
-            }`}
+        {/* Open-File Focus Scope Pill & Contextual Office Action Chips (hidden when no file is open) */}
+        {activeFilePath && (
+          <div
+            className="gb-composer-wrap"
+            data-purpose="focus-scope-bar"
+            style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }}
           >
-            {isRunning ? (
-              <span>Running...</span>
-            ) : (
-              <>
-                <Terminal className="w-3.5 h-3.5" />
-                <span>Run</span>
-              </>
-            )}
-          </button>
-        </form>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              {scope === 'active_file' ? (
+                <div
+                  className="gb-scope-pill"
+                  data-purpose="scope-this-file-btn"
+                  data-variant="primary"
+                >
+                  <FileText size={13} aria-hidden="true" />
+                  <span>
+                    Scoped to: <strong>{sourceName(activeFilePath)}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="gb-scope-pill-dismiss"
+                    data-purpose="scope-all-folders-btn"
+                    aria-label="Clear file scope and search all folders"
+                    title="Search all folders instead"
+                    onClick={() => setScope('all_folders')}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <Button
+                  variant="secondary"
+                  data-purpose="scope-this-file-btn"
+                  style={{ minHeight: '30px', padding: '0 10px', fontSize: '12px' }}
+                  onClick={() => setScope('active_file')}
+                >
+                  <FileText size={13} /> Focus: {sourceName(activeFilePath)}
+                </Button>
+              )}
+
+              <div
+                data-purpose="office-action-chips"
+                style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}
+              >
+                {OFFICE_ACTION_CHIPS.map((chip) => (
+                  <Button
+                    key={chip}
+                    variant="secondary"
+                    data-purpose="office-action-chip"
+                    disabled={isRunning}
+                    style={{ minHeight: '30px', padding: '0 10px', fontSize: '12px' }}
+                    onClick={() =>
+                      void handleRunPrompt(chip, { scope: 'active_file', activeFilePath })
+                    }
+                  >
+                    {chip}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <Composer
+          value={promptInput}
+          onChange={setPromptInput}
+          onSubmit={() => void handleRunPrompt()}
+          onStop={handleStopStream}
+          busy={isRunning}
+          modelReady={hasLocalModel}
+        />
+        {messages.length > 0 && (
+          <div className="gb-chat-actions">
+            <Button variant="ghost" disabled={isRunning} onClick={() => setClearOpen(true)}>
+              Clear conversation
+            </Button>
+          </div>
+        )}
       </div>
+
+      <Dialog
+        open={clearOpen}
+        onClose={() => setClearOpen(false)}
+        title="Clear this conversation?"
+        description="This archives the conversation and clears it from the timeline. Your original files are not changed."
+      >
+        <div className="gb-row">
+          <Button variant="secondary" onClick={() => setClearOpen(false)}>
+            Keep conversation
+          </Button>
+          <Button variant="danger" onClick={() => void handleClearHistory()}>
+            Clear saved conversation
+          </Button>
+        </div>
+        {clearError && <p role="alert">{clearError}</p>}
+      </Dialog>
     </main>
   );
 };

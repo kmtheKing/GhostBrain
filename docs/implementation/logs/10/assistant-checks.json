@@ -1,0 +1,10 @@
+[
+  {
+    "name": "keyboard_submit_real_query_and_citation_preview",
+    "status": "PASS",
+    "detail": {
+      "chatRows": 2,
+      "sourceBytes": 58
+    }
+  }
+]

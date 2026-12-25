@@ -1,0 +1,124 @@
+{
+  "checks": [
+    {
+      "name": "browser_version",
+      "status": "INFO",
+      "detail": "Chrome/155.0.8059.85"
+    },
+    {
+      "name": "pwa_start_route",
+      "status": "PASS",
+      "detail": {
+        "remote": true
+      }
+    },
+    {
+      "name": "unauthenticated_composer_denied",
+      "status": "PASS",
+      "detail": {
+        "denied": true
+      }
+    },
+    {
+      "name": "mobile_viewports_layout",
+      "status": "PASS",
+      "detail": [
+        {
+          "width": 320,
+          "scroll": 320,
+          "clipped": [],
+          "smallControls": 4
+        },
+        {
+          "width": 360,
+          "scroll": 360,
+          "clipped": [],
+          "smallControls": 6
+        },
+        {
+          "width": 390,
+          "scroll": 390,
+          "clipped": [],
+          "smallControls": 6
+        },
+        {
+          "width": 430,
+          "scroll": 430,
+          "clipped": [],
+          "smallControls": 6
+        },
+        {
+          "width": 768,
+          "scroll": 768,
+          "clipped": [],
+          "smallControls": 7
+        }
+      ]
+    },
+    {
+      "name": "mobile_theme_persistence",
+      "status": "PASS",
+      "detail": {
+        "theme": "light"
+      }
+    },
+    {
+      "name": "semantic_contrast_both_themes",
+      "status": "PASS",
+      "detail": [
+        {
+          "theme": "dark",
+          "primaryContrast": 18.367879320988383,
+          "mutedContrast": 9.81232951516148
+        },
+        {
+          "theme": "light",
+          "primaryContrast": 15.841802579128593,
+          "mutedContrast": 6.5440679226093055
+        }
+      ]
+    },
+    {
+      "name": "manifest_assets_and_no_sensitive_cache",
+      "status": "PASS",
+      "detail": {
+        "manifest": true,
+        "iconBytes": 531482,
+        "serviceWorkers": 0,
+        "offlineInstallCertification": false
+      }
+    },
+    {
+      "name": "marketing_responsive_and_static_claims",
+      "status": "PASS",
+      "detail": [
+        {
+          "width": 320,
+          "scroll": 320,
+          "title": "GhostBrain // The Private AI Second Brain (100% Local)",
+          "hasDescription": true,
+          "staticLatency": true
+        },
+        {
+          "width": 390,
+          "scroll": 390,
+          "title": "GhostBrain // The Private AI Second Brain (100% Local)",
+          "hasDescription": true,
+          "staticLatency": true
+        },
+        {
+          "width": 1280,
+          "scroll": 1274,
+          "title": "GhostBrain // The Private AI Second Brain (100% Local)",
+          "hasDescription": true,
+          "staticLatency": true
+        }
+      ]
+    },
+    {
+      "name": "browser_pairing_against_real_desktop",
+      "status": "FAIL",
+      "error": "Chrome/155.0.8059.85: Pairing code is invalid, expired, or already consumed"
+    }
+  ]
+}

@@ -274,6 +274,244 @@ describe('End-to-End Zero-Knowledge Simulated Relay Loop', () => {
     const parsedAnswer = JSON.parse(decryptedAnswerJson);
     expect(parsedAnswer.citations.length).toBe(2);
     expect(parsedAnswer.citations[0].docPath).toBe('Reports/2026_Q3_Forecast.pdf');
-    expect(parsedAnswer.tier).toBe('CPU_LITE');
+        expect(parsedAnswer.tier).toBe('CPU_LITE');
+  });
+
+  it('enforces MAX_CLIENTS_PER_SESSION, role validation, and fingerprint validation on upgrade', async () => {
+    const sockets: MockWebSocket[] = [];
+    const mockCtx = {
+      storage: { sql: { exec: vi.fn() } },
+      acceptWebSocket: (ws: MockWebSocket, tags: string[]) => {
+        ws.tags = tags;
+        sockets.push(ws);
+      },
+      getWebSockets: (tag?: string) => {
+        if (!tag) return sockets.filter(s => s.readyState === 1);
+        return sockets.filter(s => s.readyState === 1 && s.tags.includes(tag));
+      }
+    };
+
+    const relayDO = new RelaySessionDO(mockCtx, {
+      ENVIRONMENT: 'test',
+      MAX_CLIENTS_PER_SESSION: 2,
+      RELAY_SESSION: {} as any
+    });
+
+    const badRoleReq = new Request('https://relay.ghostbrain.local/session/room1?role=attacker&fingerprint=ABCDEFGHIJKLMNOPQRST', {
+      headers: { Upgrade: 'websocket' }
+    });
+    expect((await relayDO.fetch(badRoleReq)).status).toBe(400);
+
+    const badFpReq = new Request('https://relay.ghostbrain.local/session/room1?role=mobile&fingerprint=bad!fp', {
+      headers: { Upgrade: 'websocket' }
+    });
+    expect((await relayDO.fetch(badFpReq)).status).toBe(400);
+
+    mockCtx.acceptWebSocket(new MockWebSocket(), ['desktop', 'fp:DESKTOP_FP_1234567890']);
+    mockCtx.acceptWebSocket(new MockWebSocket(), ['mobile', 'fp:MOBILE_FP_12345678901']);
+
+    const overflowReq = new Request('https://relay.ghostbrain.local/session/room1?role=mobile&fingerprint=MOBILE_FP_OVERFLOW999', {
+      headers: { Upgrade: 'websocket' }
+    });
+    expect((await relayDO.fetch(overflowReq)).status).toBe(429);
   });
 });
+
+describe('Security Hardening: Pairing Directory & Anchored Session Routing', () => {
+  function createStorageCtx() {
+    const store = new Map<string, any>();
+    let alarmAt: number | null = null;
+    return {
+      store,
+      getAlarmAt: () => alarmAt,
+      ctx: {
+        storage: {
+          sql: { exec: vi.fn() },
+          get: vi.fn(async (key: string) => store.get(key)),
+          put: vi.fn(async (key: string, val: any) => { store.set(key, val); }),
+          delete: vi.fn(async (key: string) => { store.delete(key); }),
+          list: vi.fn(async ({ prefix }: { prefix?: string } = {}) => {
+            const out = new Map<string, any>();
+            for (const [k, v] of store.entries()) {
+              if (!prefix || k.startsWith(prefix)) out.set(k, v);
+            }
+            return out;
+          }),
+          getAlarm: vi.fn(async () => alarmAt),
+          setAlarm: vi.fn(async (ts: number) => { alarmAt = ts; })
+        },
+        acceptWebSocket: vi.fn(),
+        getWebSockets: vi.fn(() => [])
+      }
+    };
+  }
+
+  it('[H-1] rate-limits /pair/resolve and /pair/register to 10 req/60s per IP with 429 + Retry-After + CORS', async () => {
+    const { ctx } = createStorageCtx();
+    const relayDO = new RelaySessionDO(ctx, { ENVIRONMENT: 'test', RELAY_SESSION: {} as any });
+    const hash = 'a'.repeat(64);
+    const origin = 'https://ghostbrain.kamalmoayed.workers.dev';
+
+    for (let i = 0; i < 10; i++) {
+      const req = new Request(`https://relay.ghostbrain.local/pair/resolve?codeHash=${hash}`, {
+        headers: { 'CF-Connecting-IP': '203.0.113.10', Origin: origin }
+      });
+      const res = await relayDO.fetch(req);
+      expect(res.status).toBe(404);
+    }
+
+    const blocked = await relayDO.fetch(
+      new Request(`https://relay.ghostbrain.local/pair/resolve?codeHash=${hash}`, {
+        headers: { 'CF-Connecting-IP': '203.0.113.10', Origin: origin }
+      })
+    );
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('Retry-After'))).toBeGreaterThanOrEqual(1);
+    expect(blocked.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+
+    // Different IP is unaffected
+    const otherIp = await relayDO.fetch(
+      new Request(`https://relay.ghostbrain.local/pair/resolve?codeHash=${hash}`, {
+        headers: { 'CF-Connecting-IP': '203.0.113.11', Origin: origin }
+      })
+    );
+    expect(otherIp.status).toBe(404);
+
+    // /pair/register also enforces 10 req/60s per IP
+    for (let i = 0; i < 10; i++) {
+      const res = await relayDO.fetch(
+        new Request('https://relay.ghostbrain.local/pair/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.7', Origin: origin },
+          body: JSON.stringify({
+            codeHash: i.toString(16).padStart(64, 'b'),
+            sessionId: 'gb_0123456789abcdef0123456789abcdef',
+            desktopFp: 'ABCDEFGHJKLMNPQRSTUV',
+            expiresAt: Date.now() + 300_000
+          })
+        })
+      );
+      expect(res.status).toBe(200);
+    }
+    const blockedReg = await relayDO.fetch(
+      new Request('https://relay.ghostbrain.local/pair/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.7', Origin: origin },
+        body: JSON.stringify({
+          codeHash: 'c'.repeat(64),
+          sessionId: 'gb_0123456789abcdef0123456789abcdef',
+          desktopFp: 'ABCDEFGHJKLMNPQRSTUV',
+          expiresAt: Date.now() + 300_000
+        })
+      })
+    );
+    expect(blockedReg.status).toBe(429);
+    expect(blockedReg.headers.get('Retry-After')).toBeTruthy();
+  });
+
+  it('[M-2] rejects oversized /pair/register body with 413 and blocks active code overwrite with 409', async () => {
+    const { ctx } = createStorageCtx();
+    const relayDO = new RelaySessionDO(ctx, { ENVIRONMENT: 'test', RELAY_SESSION: {} as any });
+
+    const oversized = await relayDO.fetch(
+      new Request('https://relay.ghostbrain.local/pair/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.1' },
+        body: JSON.stringify({ pad: 'x'.repeat(1100) })
+      })
+    );
+    expect(oversized.status).toBe(413);
+
+    const activeHash = 'd'.repeat(64);
+    const expiresAt = Date.now() + 300_000;
+    const first = await relayDO.fetch(
+      new Request('https://relay.ghostbrain.local/pair/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.2' },
+        body: JSON.stringify({
+          codeHash: activeHash,
+          sessionId: 'gb_11111111111111111111111111111111',
+          desktopFp: 'ABCDEFGHJKLMNPQRSTUV',
+          expiresAt
+        })
+      })
+    );
+    expect(first.status).toBe(200);
+
+    const hijack = await relayDO.fetch(
+      new Request('https://relay.ghostbrain.local/pair/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.3' },
+        body: JSON.stringify({
+          codeHash: activeHash,
+          sessionId: 'gb_22222222222222222222222222222222',
+          desktopFp: 'ZZZZZZZZZZZZZZZZZZZZ',
+          expiresAt
+        })
+      })
+    );
+    expect(hijack.status).toBe(409);
+
+    // Original record remains intact
+    const resolved = await relayDO.fetch(
+      new Request(`https://relay.ghostbrain.local/pair/resolve?codeHash=${activeHash}`, {
+        headers: { 'CF-Connecting-IP': '192.0.2.4' }
+      })
+    );
+    expect(resolved.status).toBe(200);
+    const payload = await resolved.json();
+    expect(payload.sessionId).toBe('gb_11111111111111111111111111111111');
+  });
+
+  it('[M-1] schedules DO alarm() and purges expired pair:* entries automatically', async () => {
+    const { ctx, store, getAlarmAt } = createStorageCtx();
+    const relayDO = new RelaySessionDO(ctx, { ENVIRONMENT: 'test', RELAY_SESSION: {} as any });
+
+    const hash = 'e'.repeat(64);
+    const res = await relayDO.fetch(
+      new Request('https://relay.ghostbrain.local/pair/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.5' },
+        body: JSON.stringify({
+          codeHash: hash,
+          sessionId: 'gb_33333333333333333333333333333333',
+          desktopFp: 'ABCDEFGHJKLMNPQRSTUV',
+          expiresAt: Date.now() + 30_000
+        })
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(getAlarmAt()).not.toBeNull();
+    expect(store.has(`pair:${hash}`)).toBe(true);
+
+    // Simulate expiry then invoke alarm()
+    store.set(`pair:${hash}`, { ...store.get(`pair:${hash}`), expiresAt: Date.now() - 1000 });
+    await relayDO.alarm();
+    expect(store.has(`pair:${hash}`)).toBe(false);
+  });
+
+  it('[L-3] rejects unanchored /session/ paths with trailing segments', async () => {
+    const mockStub = { fetch: vi.fn().mockResolvedValue(new Response('ok')) };
+    const env = {
+      ENVIRONMENT: 'test',
+      RELAY_SESSION: {
+        idFromName: vi.fn().mockReturnValue('id_1'),
+        get: vi.fn().mockReturnValue(mockStub)
+      }
+    };
+
+    const bad1 = await worker.fetch(new Request('https://relay.ghostbrain.local/session/room1/extra'), env);
+    expect(bad1.status).toBe(404);
+    const bad2 = await worker.fetch(new Request('https://relay.ghostbrain.local/session/room1;evil'), env);
+    expect(bad2.status).toBe(404);
+    const bad3 = await worker.fetch(new Request('https://relay.ghostbrain.local/session/room1/'), env);
+    expect(bad3.status).toBe(404);
+
+    const good = await worker.fetch(new Request('https://relay.ghostbrain.local/session/room1'), env);
+    expect(good.status).toBe(200);
+    expect(env.RELAY_SESSION.idFromName).toHaveBeenCalledTimes(1);
+    expect(env.RELAY_SESSION.idFromName).toHaveBeenCalledWith('room1');
+  });
+});
+
+

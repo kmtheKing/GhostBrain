@@ -1,0 +1,157 @@
+[
+  {
+    "name": "real_bridge_no_node",
+    "status": "PASS"
+  },
+  {
+    "name": "empty_input_disabled",
+    "status": "PASS"
+  },
+  {
+    "name": "keyboard_multiline_and_real_search_stream",
+    "status": "FAIL",
+    "error": "Script failed to execute, this normally means an error was thrown. Check the renderer console for the error."
+  },
+  {
+    "name": "real_citation_preview_and_focus_return",
+    "status": "FAIL",
+    "error": "Script failed to execute, this normally means an error was thrown. Check the renderer console for the error."
+  },
+  {
+    "name": "source_clears_on_devices_and_settings",
+    "status": "FAIL",
+    "error": "Script failed to execute, this normally means an error was thrown. Check the renderer console for the error."
+  },
+  {
+    "name": "source_missing_and_authorization_real_io",
+    "status": "FAIL",
+    "error": "Script failed to execute, this normally means an error was thrown. Check the renderer console for the error."
+  },
+  {
+    "name": "history_survives_renderer_reload",
+    "status": "FAIL",
+    "error": "UI wait timed out"
+  },
+  {
+    "name": "sidebar_keyboard_and_input_shortcut_guard",
+    "status": "PASS"
+  },
+  {
+    "name": "dark_800_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 786,
+      "overflow": false,
+      "composerBottom": 622.4000244140625,
+      "streamBottom": 341.40000915527344,
+      "composerTop": 488.8000183105469,
+      "mainBottom": 630.4000396728516
+    }
+  },
+  {
+    "name": "dark_1280_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1266,
+      "overflow": false,
+      "composerBottom": 622.4000244140625,
+      "streamBottom": 394.40000915527344,
+      "composerTop": 488.8000183105469,
+      "mainBottom": 630.4000396728516
+    }
+  },
+  {
+    "name": "dark_1366_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1352,
+      "overflow": false,
+      "composerBottom": 670.3999938964844,
+      "streamBottom": 442.4000244140625,
+      "composerTop": 536.7999877929688,
+      "mainBottom": 678.4000396728516
+    }
+  },
+  {
+    "name": "dark_1920_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1906,
+      "overflow": false,
+      "composerBottom": 982.3999938964844,
+      "streamBottom": 754.3999938964844,
+      "composerTop": 848.7999877929688,
+      "mainBottom": 990.4000396728516
+    }
+  },
+  {
+    "name": "dark_zoom125",
+    "status": "PASS"
+  },
+  {
+    "name": "light_800_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 786,
+      "overflow": false,
+      "composerBottom": 622.4000244140625,
+      "streamBottom": 341.40000915527344,
+      "composerTop": 488.8000183105469,
+      "mainBottom": 630.4000396728516
+    }
+  },
+  {
+    "name": "light_1280_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1266,
+      "overflow": false,
+      "composerBottom": 622.4000244140625,
+      "streamBottom": 394.40000915527344,
+      "composerTop": 488.8000183105469,
+      "mainBottom": 630.4000396728516
+    }
+  },
+  {
+    "name": "light_1366_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1352,
+      "overflow": false,
+      "composerBottom": 670.3999938964844,
+      "streamBottom": 442.4000244140625,
+      "composerTop": 536.7999877929688,
+      "mainBottom": 678.4000396728516
+    }
+  },
+  {
+    "name": "light_1920_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1906,
+      "overflow": false,
+      "composerBottom": 982.3999938964844,
+      "streamBottom": 754.3999938964844,
+      "composerTop": 848.7999877929688,
+      "mainBottom": 990.4000396728516
+    }
+  },
+  {
+    "name": "light_zoom125",
+    "status": "PASS"
+  },
+  {
+    "name": "real_empty_index_response",
+    "status": "FAIL",
+    "error": "UI wait timed out"
+  },
+  {
+    "name": "clear_requires_confirmation_and_preserves_files",
+    "status": "FAIL",
+    "error": "History not cleared"
+  },
+  {
+    "name": "native_window_controls",
+    "status": "PASS"
+  }
+]

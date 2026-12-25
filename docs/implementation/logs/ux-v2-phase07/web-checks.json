@@ -1,0 +1,355 @@
+[
+  {
+    "name": "marketing_has_no_public_chat_or_pairing",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_navigation_and_download_truth",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_dark_320_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_dark_360_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_dark_390_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_dark_430_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_dark_768_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_dark_1280_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_light_320_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_light_360_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_light_390_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_light_430_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_light_768_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "marketing_light_1280_layout",
+    "status": "PASS"
+  },
+  {
+    "name": "official_logos_not_distorted",
+    "status": "PASS"
+  },
+  {
+    "name": "anonymous_chat_disabled_no_history",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_320_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_320_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_320_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_320_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_360_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_360_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_360_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_360_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_390_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_390_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_390_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_390_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_430_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_430_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_430_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_430_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_768_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_768_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_768_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_dark_768_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_320_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_320_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_320_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_320_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_360_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_360_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_360_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_360_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_390_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_390_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_390_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_390_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_430_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_430_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_430_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_430_More",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_768_Chat",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_768_Knowledge",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_768_Devices",
+    "status": "PASS"
+  },
+  {
+    "name": "companion_light_768_More",
+    "status": "PASS"
+  },
+  {
+    "name": "pairing_dialog_keyboard_and_invalid_code",
+    "status": "PASS"
+  },
+  {
+    "name": "authenticated_browser_chat_and_citations",
+    "status": "BLOCKED",
+    "detail": "Real invitation attempted without simulating connection. Diagnostic: {\"status\":\"error\",\"error\":\"Failed to execute 'generateKey' on 'SubtleCrypto': Algorithm: Unrecognized name\"}"
+  },
+  {
+    "name": "real_desktop_invitation_browser_failure_is_safe",
+    "status": "PASS",
+    "detail": {
+      "safeError": "Could not pairThis browser lacks required cryptography support. The desktop connection is unavailable in this browser.",
+      "diagnostic": {
+        "status": "error",
+        "error": "Failed to execute 'generateKey' on 'SubtleCrypto': Algorithm: Unrecognized name"
+      },
+      "plaintextSyncFrames": 0,
+      "localSocketConnections": 1
+    }
+  },
+  {
+    "name": "production_manifest_and_no_content_cache",
+    "status": "PASS"
+  },
+  {
+    "name": "chrome_version",
+    "status": "INFO",
+    "detail": "Chrome/155.0.8059.85"
+  },
+  {
+    "name": "chrome_mobile_viewports_and_navigation",
+    "status": "PASS",
+    "detail": {
+      "viewports": 5,
+      "sections": 4
+    }
+  },
+  {
+    "name": "chrome_authenticated_chat_streaming_citations",
+    "status": "BLOCKED",
+    "detail": {
+      "status": "error",
+      "error": "Pairing code is invalid, expired, or already consumed"
+    }
+  },
+  {
+    "name": "chrome_real_browser_pairing_blocker",
+    "status": "PASS",
+    "detail": {
+      "diagnostic": {
+        "status": "error",
+        "error": "Pairing code is invalid, expired, or already consumed"
+      },
+      "plaintextSyncFrames": 0,
+      "localSocketConnections": 2
+    }
+  },
+  {
+    "name": "chrome_production_token_contrast",
+    "status": "PASS",
+    "detail": [
+      {
+        "theme": "dark",
+        "fg": "--gb-text",
+        "bg": "--gb-bg",
+        "ratio": 18.01072557308497
+      },
+      {
+        "theme": "dark",
+        "fg": "--gb-muted",
+        "bg": "--gb-surface",
+        "ratio": 8.381790881086824
+      },
+      {
+        "theme": "dark",
+        "fg": "--gb-action",
+        "bg": "--gb-bg",
+        "ratio": 9.536921502371595
+      },
+      {
+        "theme": "dark",
+        "fg": "--gb-on-action",
+        "bg": "--gb-action",
+        "ratio": 8.083042564477376
+      },
+      {
+        "theme": "dark",
+        "fg": "--gb-warning",
+        "bg": "--gb-surface",
+        "ratio": 12.404784915693005
+      },
+      {
+        "theme": "light",
+        "fg": "--gb-text",
+        "bg": "--gb-bg",
+        "ratio": 15.841802579128593
+      },
+      {
+        "theme": "light",
+        "fg": "--gb-muted",
+        "bg": "--gb-surface",
+        "ratio": 7.151994064213005
+      },
+      {
+        "theme": "light",
+        "fg": "--gb-action",
+        "bg": "--gb-bg",
+        "ratio": 5.591818808651165
+      },
+      {
+        "theme": "light",
+        "fg": "--gb-on-action",
+        "bg": "--gb-action",
+        "ratio": 6.111283593108177
+      },
+      {
+        "theme": "light",
+        "fg": "--gb-warning",
+        "bg": "--gb-surface",
+        "ratio": 6.953856790987729
+      }
+    ]
+  },
+  {
+    "name": "web_theme_persists_reload",
+    "status": "PASS"
+  }
+]

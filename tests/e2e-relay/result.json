@@ -1,0 +1,106 @@
+{
+  "date": "2026-11-05",
+  "scope": "Live Chrome companion + isolated source-level desktop RelayClient; no desktop UI certification",
+  "checks": [
+    {
+      "name": "Live HTTP",
+      "status": "PASS",
+      "detail": {
+        "status": 200,
+        "contentType": "text/html"
+      }
+    },
+    {
+      "name": "Handshake",
+      "status": "PASS",
+      "detail": "Live deployed Chrome UI paired using fresh [REDACTED] invitation in isolated room"
+    },
+    {
+      "name": "Encrypted history hydration",
+      "status": "PASS",
+      "detail": "Synthetic persisted history rendered from actual deployed companion"
+    },
+    {
+      "name": "Device record visibility",
+      "status": "PASS",
+      "detail": "Actual isolated desktop SQLite record; desktop Connected Devices UI not exercised"
+    },
+    {
+      "name": "Q&A Sync",
+      "status": "PASS",
+      "detail": "Actual local GGUF through existing isolated source manager adapter, real deployed relay/UI; render timing is polling observation bound, not exact browser paint"
+    },
+    {
+      "name": "Replay rejection",
+      "status": "PASS",
+      "detail": "Replayed own captured encrypted browser DATA against native receiver; no new persisted message"
+    },
+    {
+      "name": "Device Revocation",
+      "status": "PASS",
+      "detail": "Native revoke plus persisted revoked record caused live browser chat lockout; desktop UI not exercised"
+    },
+    {
+      "name": "Revoked reconnect denial",
+      "status": "PASS",
+      "detail": "Reload remains unauthenticated; saved pin cleared by revocation"
+    },
+    {
+      "name": "Wire confidentiality",
+      "status": "PASS",
+      "detail": {
+        "observedFrames": 38,
+        "types": [
+          "HELLO",
+          "PEER_STATUS",
+          "HELLO_ACK",
+          "DATA"
+        ],
+        "plaintextHistorySeen": false,
+        "plaintextSyncInit": false,
+        "allDataEnvelopesHaveCiphertext": true
+      }
+    }
+  ],
+  "metrics": {
+    "liveHttpMs": 1190.7436,
+    "desktopSocketConnectMs": 868.8207,
+    "companionReadyMs": 1063.5035000000003,
+    "pairingReadyMs": 1338.9930999999997,
+    "authorizedDeviceRecordMs": 1341.1612000000005,
+    "queryDecisionMs": 179.41209999999955,
+    "firstHostTokenMs": 769.8204999999998,
+    "hostDoneMs": 776.7620999999999,
+    "renderObservedMs": 777.982,
+    "hostDoneToObservedRenderMs": 1.2212999999992462,
+    "revokeToDisabledMs": 4.634500000000116
+  },
+  "wire": {
+    "observedFrames": 38,
+    "types": [
+      "HELLO",
+      "PEER_STATUS",
+      "HELLO_ACK",
+      "DATA"
+    ],
+    "plaintextHistorySeen": false,
+    "plaintextSyncInit": false,
+    "allDataEnvelopesHaveCiphertext": true
+  },
+  "cleanup": {
+    "tempDeleted": true
+  },
+  "liveHttp": {
+    "status": 200,
+    "contentType": "text/html"
+  },
+  "liveUi": {
+    "title": "GhostBrain Companion",
+    "body": "Skip to content\nGhostBrain\nCompanion\nLight\n\nDESKTOP COMPANION\n\nChat\n\nNot paired\n\nStart from your desktop\n\nCreate an invitation in desktop Connected Devices. Scan the QR code or enter your invitation code below.\n\nEnter desktop invitation\nDesktop conversation\nClear history\nYour conversation starts on the desktop\n\nNo authenticated history has been received. Chat stays unavailable until the desktop connection succeeds.\n\nAsk your desktop\n\nEnter to send · Shift+Enter for a new line\n\nSend\n\nGeneration depends on the desktop model. Remote cancellation is unavailable in this build.\n\nChat\nKnowledge\nDevices\nMore",
+    "url": "https://ghostbrain.kamalmoayed.workers.dev/remote/"
+  },
+  "sourcePreservation": {
+    "count": 105,
+    "unchanged": true
+  }
+}

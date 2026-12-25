@@ -120,6 +120,45 @@ export function validatePairingCode(code: string, expiresAt: number): boolean {
   return /^GB-[2-9]{4}-[A-Z]{4}$/.test(code.trim().toUpperCase());
 }
 
+/**
+ * Derives RFC 8628 pairing proof using PBKDF2 + HMAC-SHA256 transcript binding:
+ * key = PBKDF2(normalizedCode, "GB2_PAIR|" + helloTranscript, 600000, 32, "sha256")
+ * proof = HMAC-SHA256(key, transcript)
+ */
+export async function computePairingProof(
+  code: string,
+  transcript: string,
+  helloTranscript = transcript
+): Promise<string> {
+  const normalizedCode = code.trim().toUpperCase();
+  const key = await new Promise<Buffer>((resolve, reject) => {
+    crypto.pbkdf2(
+      Buffer.from(normalizedCode, 'utf8'),
+      Buffer.from(`GB2_PAIR|${helloTranscript}`, 'utf8'),
+      600000,
+      32,
+      'sha256',
+      (error, derived) => (error ? reject(error) : resolve(derived))
+    );
+  });
+  return crypto.createHmac('sha256', key).update(transcript).digest('hex');
+}
+
+/**
+ * Verifies RFC 8628 pairing proof in constant time.
+ */
+export async function verifyPairingProof(
+  code: string,
+  transcript: string,
+  proof: string,
+  helloTranscript = transcript
+): Promise<boolean> {
+  if (!/^[0-9a-f]{64}$/i.test(proof)) return false;
+  const expected = await computePairingProof(code, transcript, helloTranscript);
+  return crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(proof, 'hex'));
+}
+
+
 // RFC 8410 DER prefixes for raw 32-byte key import into Node.js KeyObject
 const X25519_SPKI_PREFIX = Buffer.from('302a300506032b656e032100', 'hex');
 const X25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b656e04220420', 'hex');
@@ -241,7 +280,8 @@ export function encryptEnvelope(
 }
 
 /**
- * Decrypts AES-256-GCM envelope, enforcing monotonic counter and authentication tag check.
+ * Decrypts AES-256-GCM envelope, enforcing authentication tag verification FIRST (Nonce-After-Tag)
+ * to eliminate any unauthenticated plaintext counter or IV side-channel oracle.
  */
 export function decryptEnvelope(
   envelope: EncryptedEnvelope,
@@ -253,28 +293,33 @@ export function decryptEnvelope(
     throw new Error(`Invalid AES-256 key length: ${key.length} bytes (expected 32 bytes)`);
   }
 
-  // Replay Attack Protection: monotonic counter must strictly increase
+  const expectedNonce = buildDirectionalNonce(envelope.counter, direction);
+  const wireNonce = envelope.iv && /^[0-9a-f]{24}$/i.test(envelope.iv)
+    ? Buffer.from(envelope.iv, 'hex')
+    : expectedNonce;
+
+  let decrypted: Buffer;
+  try {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(key), wireNonce);
+    decipher.setAuthTag(Buffer.from(envelope.tag, 'hex'));
+
+    decrypted = Buffer.concat([
+      decipher.update(Buffer.from(envelope.ciphertext, 'hex')),
+      decipher.final()
+    ]);
+  } catch {
+    throw new Error('Authentication tag verification failed: invalid or tampered AES-256-GCM frame');
+  }
+
+  // Only AFTER cryptographic tag authentication succeeds do we validate directional nonce & monotonic replay state
+  if (!wireNonce.equals(expectedNonce)) {
+    throw new Error('IV verification failed: envelope IV does not match expected directional nonce');
+  }
+
   if (state) {
     if (envelope.counter <= state.lastCounter) {
       throw new Error(`Replay attack rejected: received counter ${envelope.counter} <= lastCounter ${state.lastCounter}`);
     }
-  }
-
-  const expectedNonce = buildDirectionalNonce(envelope.counter, direction);
-  if (envelope.iv && envelope.iv.toLowerCase() !== expectedNonce.toString('hex').toLowerCase()) {
-    throw new Error('IV verification failed: envelope IV does not match expected directional nonce');
-  }
-
-  const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(key), expectedNonce);
-  decipher.setAuthTag(Buffer.from(envelope.tag, 'hex'));
-
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(envelope.ciphertext, 'hex')),
-    decipher.final()
-  ]);
-
-  // Update monotonic counter state on successful authentication
-  if (state) {
     state.lastCounter = envelope.counter;
   }
 

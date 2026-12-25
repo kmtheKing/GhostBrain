@@ -1,0 +1,2415 @@
+[
+  {
+    "id": "A-01",
+    "category": "A",
+    "expected": "Official geometric G logo is used.",
+    "status": "PASS",
+    "observed": "Official G rendered on desktop and mobile; copied asset hashes match.",
+    "evidence": [
+      "brand"
+    ],
+    "issues": []
+  },
+  {
+    "id": "A-02",
+    "category": "A",
+    "expected": "Official horizontal GhostBrain lockup is used in suitable locations.",
+    "status": "PASS",
+    "observed": "Official lockup rendered in onboarding; source imports original asset.",
+    "evidence": [
+      "brand",
+      "onboard"
+    ],
+    "issues": []
+  },
+  {
+    "id": "A-03",
+    "category": "A",
+    "expected": "Logo geometry and proportions remain unchanged.",
+    "status": "PASS",
+    "observed": "Original bytes retained; contain sizing and original 1:1 / 1024:409 ratios.",
+    "evidence": [
+      "brand"
+    ],
+    "issues": []
+  },
+  {
+    "id": "A-04",
+    "category": "A",
+    "expected": "Red logo accents remain consistent.",
+    "status": "PASS",
+    "observed": "Original red pixels retained without recoloring or filter.",
+    "evidence": [
+      "brand"
+    ],
+    "issues": []
+  },
+  {
+    "id": "A-05",
+    "category": "A",
+    "expected": "No generic brain icon incorrectly replaces official branding.",
+    "status": "PASS",
+    "observed": "Headers use official G; remote Brain is empty-state illustration, not replacement identity.",
+    "evidence": [
+      "brand",
+      "mobile"
+    ],
+    "issues": []
+  },
+  {
+    "id": "A-06",
+    "category": "A",
+    "expected": "Deep black/graphite surfaces are consistent.",
+    "status": "PARTIAL",
+    "observed": "Shared graphite palette renders, but legacy hardcoded surface utilities remain.",
+    "evidence": [
+      "tokens"
+    ],
+    "issues": [
+      "R22"
+    ]
+  },
+  {
+    "id": "A-07",
+    "category": "A",
+    "expected": "White typography has an accessible hierarchy.",
+    "status": "PARTIAL",
+    "observed": "Primary token contrast passes; legacy tiny muted text not comprehensively verified.",
+    "evidence": [
+      "tokens",
+      "a11y"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "A-08",
+    "category": "A",
+    "expected": "Cyan is used purposefully for interactions, focus, and active states.",
+    "status": "PASS",
+    "observed": "Cyan action/focus/active states visible in tested desktop and mobile screenshots.",
+    "evidence": [
+      "tokens",
+      "shell"
+    ],
+    "issues": []
+  },
+  {
+    "id": "A-09",
+    "category": "A",
+    "expected": "Semantic warning, error, and success colors exist.",
+    "status": "PASS",
+    "observed": "Success/warning/error token values resolve and non-color text accompanies sampled states.",
+    "evidence": [
+      "tokens",
+      "knowledge"
+    ],
+    "issues": []
+  },
+  {
+    "id": "A-10",
+    "category": "A",
+    "expected": "Dark and light themes work correctly.",
+    "status": "PARTIAL",
+    "observed": "Both themes render and survive reload; all connected/mobile and legacy states not covered.",
+    "evidence": [
+      "tokens",
+      "mobile",
+      "settings"
+    ],
+    "issues": [
+      "R22"
+    ]
+  },
+  {
+    "id": "A-11",
+    "category": "A",
+    "expected": "Typography matches the approved design direction.",
+    "status": "PARTIAL",
+    "observed": "Shared sans stack exists; legacy settings and conversation remain heavily monospace.",
+    "evidence": [
+      "tokens",
+      "chat"
+    ],
+    "issues": [
+      "R22"
+    ]
+  },
+  {
+    "id": "A-12",
+    "category": "A",
+    "expected": "Monospaced fonts are reserved primarily for technical information.",
+    "status": "FAIL",
+    "observed": "Monospace is applied to ordinary settings labels and chat body, not primarily technical text.",
+    "evidence": [
+      "chat",
+      "settings"
+    ],
+    "issues": [
+      "R22"
+    ]
+  },
+  {
+    "id": "A-13",
+    "category": "A",
+    "expected": "Shared spacing/radius/border tokens are used consistently.",
+    "status": "PARTIAL",
+    "observed": "Shared variables used in new shell; many literal radius/spacing/color utilities remain.",
+    "evidence": [
+      "tokens",
+      "shell"
+    ],
+    "issues": [
+      "R22"
+    ]
+  },
+  {
+    "id": "A-14",
+    "category": "A",
+    "expected": "Components have appropriate hover, active, disabled, loading, and focus states.",
+    "status": "PARTIAL",
+    "observed": "Disabled submit, focus and loading presentation verified; all component state permutations not rerun.",
+    "evidence": [
+      "chat",
+      "a11y"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "A-15",
+    "category": "A",
+    "expected": "Desktop and mobile use equivalent brand tokens and terminology.",
+    "status": "PARTIAL",
+    "observed": "Shared token import and official brand verified; typography and legacy terms differ.",
+    "evidence": [
+      "brand",
+      "tokens"
+    ],
+    "issues": [
+      "R22"
+    ]
+  },
+  {
+    "id": "A-16",
+    "category": "A",
+    "expected": "Reduced-motion preferences are respected.",
+    "status": "PARTIAL",
+    "observed": "Reduced-motion CSS covers gb-ui and sidebar; JS-driven marketing motion not fully tested.",
+    "evidence": [
+      "tokens",
+      "marketing"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "B-01",
+    "category": "B",
+    "expected": "Title bar renders correctly.",
+    "status": "PASS",
+    "observed": "Title bar renders legibly in freshly captured supported desktop layouts.",
+    "evidence": [
+      "main",
+      "shell"
+    ],
+    "issues": []
+  },
+  {
+    "id": "B-02",
+    "category": "B",
+    "expected": "Official logo appears correctly.",
+    "status": "PASS",
+    "observed": "Official G visible at correct ratio in current desktop captures.",
+    "evidence": [
+      "brand"
+    ],
+    "issues": []
+  },
+  {
+    "id": "B-03",
+    "category": "B",
+    "expected": "Window controls work.",
+    "status": "NOT VERIFIED",
+    "observed": "Bridge and handlers inspected; current audit did not execute native minimize/maximize/close. Historical Task02 evidence is not current certification.",
+    "evidence": [
+      "main"
+    ],
+    "issues": [
+      "R07"
+    ]
+  },
+  {
+    "id": "B-04",
+    "category": "B",
+    "expected": "Sidebar navigation functions.",
+    "status": "PASS",
+    "observed": "Assistant, Knowledge, Activity, Devices and Settings reached in isolated Electron.",
+    "evidence": [
+      "shell"
+    ],
+    "issues": []
+  },
+  {
+    "id": "B-05",
+    "category": "B",
+    "expected": "Sidebar collapses and expands.",
+    "status": "PASS",
+    "observed": "Collapse and expand executed; controls remain present.",
+    "evidence": [
+      "shell"
+    ],
+    "issues": []
+  },
+  {
+    "id": "B-06",
+    "category": "B",
+    "expected": "Keyboard navigation works.",
+    "status": "PARTIAL",
+    "observed": "Sidebar arrow focus and composer Enter pass; Settings modal keyboard containment fails.",
+    "evidence": [
+      "shell",
+      "a11y"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "B-07",
+    "category": "B",
+    "expected": "Active navigation item is clear.",
+    "status": "PASS",
+    "observed": "Current route uses aria-current and visible cyan outline.",
+    "evidence": [
+      "shell"
+    ],
+    "issues": []
+  },
+  {
+    "id": "B-08",
+    "category": "B",
+    "expected": "Source/context panel opens and closes correctly.",
+    "status": "PASS",
+    "observed": "Real citation preview opened and close button dismissed it.",
+    "evidence": [
+      "citation"
+    ],
+    "issues": []
+  },
+  {
+    "id": "B-09",
+    "category": "B",
+    "expected": "Main content remains usable at narrow supported widths.",
+    "status": "PARTIAL",
+    "observed": "800px and required desktop sizes fit; settings is dense and broader scaling not rerun.",
+    "evidence": [
+      "shell",
+      "settings"
+    ],
+    "issues": [
+      "R22"
+    ]
+  },
+  {
+    "id": "B-10",
+    "category": "B",
+    "expected": "No unintended horizontal overflow.",
+    "status": "PASS",
+    "observed": "No page-level horizontal overflow at requested desktop sizes and narrow 800px sample.",
+    "evidence": [
+      "shell"
+    ],
+    "issues": []
+  },
+  {
+    "id": "B-11",
+    "category": "B",
+    "expected": "Application status displays actual data.",
+    "status": "PARTIAL",
+    "observed": "Local counts/status derive from services; remote initial telemetry is fabricated.",
+    "evidence": [
+      "sync",
+      "knowledge"
+    ],
+    "issues": [
+      "R06"
+    ]
+  },
+  {
+    "id": "B-12",
+    "category": "B",
+    "expected": "Detailed telemetry does not unnecessarily dominate the primary UI.",
+    "status": "PASS",
+    "observed": "Detailed CPU/RAM removed from primary sidebar/footer in current screenshots.",
+    "evidence": [
+      "shell"
+    ],
+    "issues": []
+  },
+  {
+    "id": "B-13",
+    "category": "B",
+    "expected": "Routes remain reachable after redesign.",
+    "status": "PASS",
+    "observed": "All five current destinations accessible; Settings category paths exercised.",
+    "evidence": [
+      "shell",
+      "settings"
+    ],
+    "issues": []
+  },
+  {
+    "id": "B-14",
+    "category": "B",
+    "expected": "Native desktop behavior remains intact.",
+    "status": "NOT VERIFIED",
+    "observed": "Production bootstrap/tray/single-instance and packaged behavior not safely launched against live D: profile.",
+    "evidence": [
+      "main"
+    ],
+    "issues": [
+      "R07"
+    ]
+  },
+  {
+    "id": "B-15",
+    "category": "B",
+    "expected": "Existing Electron security boundaries remain enabled.",
+    "status": "PARTIAL",
+    "observed": "Isolation and no renderer Node verified; sandbox remains disabled and broader IPC/origin controls incomplete.",
+    "evidence": [
+      "main"
+    ],
+    "issues": [
+      "R25"
+    ]
+  },
+  {
+    "id": "C-01",
+    "category": "C",
+    "expected": "Welcome state reflects actual model availability.",
+    "status": "PASS",
+    "observed": "Empty model directory produces actual no-model Search state and setup guidance.",
+    "evidence": [
+      "chat",
+      "models"
+    ],
+    "issues": []
+  },
+  {
+    "id": "C-02",
+    "category": "C",
+    "expected": "No-model state directs users to valid setup.",
+    "status": "PASS",
+    "observed": "Model setup action points to existing Settings/AI screen; no fake ready model.",
+    "evidence": [
+      "chat",
+      "settings"
+    ],
+    "issues": []
+  },
+  {
+    "id": "C-03",
+    "category": "C",
+    "expected": "No-knowledge state behaves correctly.",
+    "status": "PARTIAL",
+    "observed": "Empty-index guidance exists; successful model-ready general chat not executed.",
+    "evidence": [
+      "chat",
+      "models"
+    ],
+    "issues": [
+      "R09"
+    ]
+  },
+  {
+    "id": "C-04",
+    "category": "C",
+    "expected": "Suggested actions are relevant to current prerequisites.",
+    "status": "PARTIAL",
+    "observed": "Suggestions disabled without model; indexed search-only suggestions unnecessarily unavailable.",
+    "evidence": [
+      "chat"
+    ],
+    "issues": [
+      "R10"
+    ]
+  },
+  {
+    "id": "C-05",
+    "category": "C",
+    "expected": "Composer accepts and submits messages.",
+    "status": "PASS",
+    "observed": "Actual keyboard submission produces worker response and persisted chat rows.",
+    "evidence": [
+      "chat"
+    ],
+    "issues": []
+  },
+  {
+    "id": "C-06",
+    "category": "C",
+    "expected": "Empty messages are rejected appropriately.",
+    "status": "PASS",
+    "observed": "Empty submit disabled; handler rejects trimmed empty input.",
+    "evidence": [
+      "chat"
+    ],
+    "issues": []
+  },
+  {
+    "id": "C-07",
+    "category": "C",
+    "expected": "Enter/Shift+Enter behavior is correct.",
+    "status": "FAIL",
+    "observed": "Enter submits; single-line input cannot provide expected Shift+Enter multiline composition.",
+    "evidence": [
+      "chat"
+    ],
+    "issues": [
+      "R10"
+    ]
+  },
+  {
+    "id": "C-08",
+    "category": "C",
+    "expected": "Streaming responses render correctly if supported.",
+    "status": "PARTIAL",
+    "observed": "Real search-only stream/citations render; actual LLM streaming unverified.",
+    "evidence": [
+      "chat",
+      "models"
+    ],
+    "issues": [
+      "R09"
+    ]
+  },
+  {
+    "id": "C-09",
+    "category": "C",
+    "expected": "Generation cancellation works when supported.",
+    "status": "NOT APPLICABLE",
+    "observed": "Current preload/worker interface exposes no generation cancellation; conditional requirement does not apply. Download cancellation is different.",
+    "evidence": [
+      "chat"
+    ],
+    "issues": []
+  },
+  {
+    "id": "C-10",
+    "category": "C",
+    "expected": "Chat errors are actionable.",
+    "status": "FAIL",
+    "observed": "Error alert exists, but Retry sends assistant msg.text, not a retained failed user prompt.",
+    "evidence": [
+      "chat"
+    ],
+    "issues": [
+      "R11"
+    ]
+  },
+  {
+    "id": "C-11",
+    "category": "C",
+    "expected": "Long messages remain readable.",
+    "status": "NOT VERIFIED",
+    "observed": "Normal retrieved response observed; very long generated response not exercised.",
+    "evidence": [
+      "chat",
+      "perf"
+    ],
+    "issues": [
+      "R23"
+    ]
+  },
+  {
+    "id": "C-12",
+    "category": "C",
+    "expected": "Code blocks are readable and copyable.",
+    "status": "PARTIAL",
+    "observed": "Whitespace rendering and whole-message copy exist; dedicated code formatting/long-line and clipboard behavior not verified.",
+    "evidence": [
+      "chat"
+    ],
+    "issues": [
+      "R10"
+    ]
+  },
+  {
+    "id": "C-13",
+    "category": "C",
+    "expected": "Conversation history works if supported.",
+    "status": "PASS",
+    "observed": "Real IPC save, renderer reload and SQLite reopen preserve history.",
+    "evidence": [
+      "chat",
+      "db"
+    ],
+    "issues": []
+  },
+  {
+    "id": "C-14",
+    "category": "C",
+    "expected": "Search modes use actual backend functionality.",
+    "status": "PARTIAL",
+    "observed": "Actual hybrid search works; named mode/preset selectors are missing.",
+    "evidence": [
+      "chat",
+      "db"
+    ],
+    "issues": [
+      "R15"
+    ]
+  },
+  {
+    "id": "C-15",
+    "category": "C",
+    "expected": "File attachments use supported safe APIs.",
+    "status": "FAIL",
+    "observed": "No functional attachment picker or Add File bridge; unsupported integration is absent rather than faked.",
+    "evidence": [
+      "chat",
+      "knowledge"
+    ],
+    "issues": [
+      "R12"
+    ]
+  },
+  {
+    "id": "C-16",
+    "category": "C",
+    "expected": "@file/@folder selection works if implemented.",
+    "status": "NOT APPLICABLE",
+    "observed": "No @file/@folder selector implemented or advertised in this renderer; conditional requirement does not apply.",
+    "evidence": [
+      "chat"
+    ],
+    "issues": []
+  },
+  {
+    "id": "C-17",
+    "category": "C",
+    "expected": "Citations originate from genuine retrieval metadata.",
+    "status": "PASS",
+    "observed": "Citations originate in actual indexed fixture metadata and stream completion.",
+    "evidence": [
+      "chat",
+      "citation"
+    ],
+    "issues": []
+  },
+  {
+    "id": "C-18",
+    "category": "C",
+    "expected": "Citation navigation opens correct authorized sources.",
+    "status": "PARTIAL",
+    "observed": "Valid authorized citation opens correct file; line/page targeting absent and ingestion authorization has a separate hole.",
+    "evidence": [
+      "citation",
+      "hardlink"
+    ],
+    "issues": [
+      "R02"
+    ]
+  },
+  {
+    "id": "C-19",
+    "category": "C",
+    "expected": "Missing sources produce useful errors.",
+    "status": "PASS",
+    "observed": "Deleting isolated source then opening citation produces visible alert.",
+    "evidence": [
+      "citation"
+    ],
+    "issues": []
+  },
+  {
+    "id": "C-20",
+    "category": "C",
+    "expected": "No hardcoded AI response is presented as live inference.",
+    "status": "PASS",
+    "observed": "Current Assistant response used actual worker/source; no fixed AI answer found in production Assistant path.",
+    "evidence": [
+      "chat"
+    ],
+    "issues": []
+  },
+  {
+    "id": "D-01",
+    "category": "D",
+    "expected": "Add Folder works.",
+    "status": "PASS",
+    "observed": "Real addFolder IPC indexes disposable folder into document/vector/FTS tables.",
+    "evidence": [
+      "knowledge"
+    ],
+    "issues": []
+  },
+  {
+    "id": "D-02",
+    "category": "D",
+    "expected": "Add File works.",
+    "status": "FAIL",
+    "observed": "Add File explicitly unavailable; no secure integration implemented.",
+    "evidence": [
+      "knowledge"
+    ],
+    "issues": [
+      "R12"
+    ]
+  },
+  {
+    "id": "D-03",
+    "category": "D",
+    "expected": "Supported file formats reflect actual parser capabilities.",
+    "status": "PARTIAL",
+    "observed": "Actual parser whitelist inspected; Markdown and TypeScript exercised, all binary formats not validated.",
+    "evidence": [
+      "watch"
+    ],
+    "issues": [
+      "R12"
+    ]
+  },
+  {
+    "id": "D-04",
+    "category": "D",
+    "expected": "Source counts come from live services.",
+    "status": "PASS",
+    "observed": "Folder count comes from actual DB-backed services; one isolated folder visible.",
+    "evidence": [
+      "knowledge"
+    ],
+    "issues": []
+  },
+  {
+    "id": "D-05",
+    "category": "D",
+    "expected": "Chunk counts are accurate.",
+    "status": "PASS",
+    "observed": "Displayed three chunks correspond to physical fixture index rows in sampled screenshot.",
+    "evidence": [
+      "knowledge",
+      "db"
+    ],
+    "issues": []
+  },
+  {
+    "id": "D-06",
+    "category": "D",
+    "expected": "Indexing states reflect actual jobs.",
+    "status": "FAIL",
+    "observed": "Watcher progress lacks dependable done synchronization; UI can remain indexing and initializes watcher-active locally.",
+    "evidence": [
+      "knowledge",
+      "watch"
+    ],
+    "issues": [
+      "R13"
+    ]
+  },
+  {
+    "id": "D-07",
+    "category": "D",
+    "expected": "Indexing failures are visible.",
+    "status": "PARTIAL",
+    "observed": "Action errors are caught; complete per-file/partial ingestion failure UX not established.",
+    "evidence": [
+      "knowledge",
+      "watch"
+    ],
+    "issues": [
+      "R13"
+    ]
+  },
+  {
+    "id": "D-08",
+    "category": "D",
+    "expected": "Re-index works when supported.",
+    "status": "PARTIAL",
+    "observed": "Real worker re-index and watcher update pass; exact UI button completion-state path not fully tested.",
+    "evidence": [
+      "watch",
+      "knowledge"
+    ],
+    "issues": [
+      "R13"
+    ]
+  },
+  {
+    "id": "D-09",
+    "category": "D",
+    "expected": "Pause/Resume works when supported.",
+    "status": "NOT VERIFIED",
+    "observed": "Current pause/resume source connected; no fresh paused-write/resume UI roundtrip in this audit.",
+    "evidence": [
+      "watch",
+      "knowledge"
+    ],
+    "issues": [
+      "R13"
+    ]
+  },
+  {
+    "id": "D-10",
+    "category": "D",
+    "expected": "Open in Explorer works safely.",
+    "status": "NOT APPLICABLE",
+    "observed": "Explorer action explicitly omitted because unsupported; conditional safe-action requirement not applicable.",
+    "evidence": [
+      "knowledge"
+    ],
+    "issues": []
+  },
+  {
+    "id": "D-11",
+    "category": "D",
+    "expected": "Source removal affects the intended index, not original files.",
+    "status": "PASS",
+    "observed": "Remove-index IPC deletes registration/index while physical original source remains.",
+    "evidence": [
+      "knowledge"
+    ],
+    "issues": []
+  },
+  {
+    "id": "D-12",
+    "category": "D",
+    "expected": "Drag-and-drop functions where advertised.",
+    "status": "FAIL",
+    "observed": "Advertised drop reads File.path; Electron35 bridge has no webUtils path mapping. OS gesture not claimed passed.",
+    "evidence": [
+      "knowledge",
+      "main"
+    ],
+    "issues": [
+      "R12"
+    ]
+  },
+  {
+    "id": "D-13",
+    "category": "D",
+    "expected": "Exclusion patterns are honored.",
+    "status": "PARTIAL",
+    "observed": "Built-in dotfile/node_modules exclusions inspected; no configurable pattern management or fresh exclusion matrix.",
+    "evidence": [
+      "watch"
+    ],
+    "issues": [
+      "R12"
+    ]
+  },
+  {
+    "id": "D-14",
+    "category": "D",
+    "expected": "Sensitive excluded files are not indexed unexpectedly.",
+    "status": "FAIL",
+    "observed": "Outside hardlinked fixture content indexed despite direct read denying it.",
+    "evidence": [
+      "hardlink"
+    ],
+    "issues": [
+      "R02"
+    ]
+  },
+  {
+    "id": "D-15",
+    "category": "D",
+    "expected": "Folder/file trees remain usable for large datasets.",
+    "status": "NOT VERIFIED",
+    "observed": "No representative large source dataset performance test.",
+    "evidence": [
+      "knowledge",
+      "perf"
+    ],
+    "issues": [
+      "R23"
+    ]
+  },
+  {
+    "id": "D-16",
+    "category": "D",
+    "expected": "Existing watcher and retrieval functionality remains intact.",
+    "status": "PARTIAL",
+    "observed": "Physical watcher add/change/delete and retrieval pass; hardlink boundary and semantic claims remain failures.",
+    "evidence": [
+      "watch",
+      "hardlink",
+      "db"
+    ],
+    "issues": [
+      "R02",
+      "R24"
+    ]
+  },
+  {
+    "id": "E-01",
+    "category": "E",
+    "expected": "First launch detects incomplete setup.",
+    "status": "PASS",
+    "observed": "Fresh isolated profile shows onboarding.",
+    "evidence": [
+      "onboard"
+    ],
+    "issues": []
+  },
+  {
+    "id": "E-02",
+    "category": "E",
+    "expected": "Existing configured users are not forced through onboarding.",
+    "status": "PARTIAL",
+    "observed": "Configured folder suppresses onboarding in focused runner; other installed-model/existing-user cases not comprehensively exercised.",
+    "evidence": [
+      "onboard"
+    ],
+    "issues": [
+      "R14"
+    ]
+  },
+  {
+    "id": "E-03",
+    "category": "E",
+    "expected": "Welcome screen uses official branding.",
+    "status": "PASS",
+    "observed": "Official lockup rendered unchanged in setup rail.",
+    "evidence": [
+      "brand",
+      "onboard"
+    ],
+    "issues": []
+  },
+  {
+    "id": "E-04",
+    "category": "E",
+    "expected": "System check uses actual hardware information.",
+    "status": "PARTIAL",
+    "observed": "Actual CPU/RAM displayed; available RAM/GPU/disk information incomplete.",
+    "evidence": [
+      "onboard",
+      "models"
+    ],
+    "issues": [
+      "R14"
+    ]
+  },
+  {
+    "id": "E-05",
+    "category": "E",
+    "expected": "GPU detection and active GPU acceleration are distinguished.",
+    "status": "PARTIAL",
+    "observed": "No active model shown distinctly; GPU explicitly unavailable, not a detected/active acceleration report.",
+    "evidence": [
+      "onboard"
+    ],
+    "issues": [
+      "R14"
+    ]
+  },
+  {
+    "id": "E-06",
+    "category": "E",
+    "expected": "Model availability is checked correctly.",
+    "status": "PARTIAL",
+    "observed": "No-model state verified; installed-but-unloadable model handling incomplete.",
+    "evidence": [
+      "onboard",
+      "models"
+    ],
+    "issues": [
+      "R14"
+    ]
+  },
+  {
+    "id": "E-07",
+    "category": "E",
+    "expected": "Recommended model is compatible with verified capabilities.",
+    "status": "FAIL",
+    "observed": "Recommended fallback chooses any downloadable entry without demonstrated compatibility proof.",
+    "evidence": [
+      "onboard"
+    ],
+    "issues": [
+      "R14"
+    ]
+  },
+  {
+    "id": "E-08",
+    "category": "E",
+    "expected": "Download/install action uses a real service.",
+    "status": "NOT VERIFIED",
+    "observed": "Real installer call inspected; no new download executed.",
+    "evidence": [
+      "models",
+      "onboard"
+    ],
+    "issues": [
+      "R09"
+    ]
+  },
+  {
+    "id": "E-09",
+    "category": "E",
+    "expected": "Download progress is real.",
+    "status": "NOT VERIFIED",
+    "observed": "Subscribed to backend progress; actual current download progress not exercised.",
+    "evidence": [
+      "models",
+      "onboard"
+    ],
+    "issues": [
+      "R09"
+    ]
+  },
+  {
+    "id": "E-10",
+    "category": "E",
+    "expected": "Download errors are recoverable.",
+    "status": "NOT VERIFIED",
+    "observed": "Download interruption/storage-error recovery not safely exercised.",
+    "evidence": [
+      "models",
+      "onboard"
+    ],
+    "issues": [
+      "R09"
+    ]
+  },
+  {
+    "id": "E-11",
+    "category": "E",
+    "expected": "Knowledge setup uses existing indexing services.",
+    "status": "PARTIAL",
+    "observed": "Add-folder uses existing IPC; step-specific progress and failure journey incomplete.",
+    "evidence": [
+      "onboard",
+      "knowledge"
+    ],
+    "issues": [
+      "R14"
+    ]
+  },
+  {
+    "id": "E-12",
+    "category": "E",
+    "expected": "Optional steps can be skipped where appropriate.",
+    "status": "PASS",
+    "observed": "Skip knowledge executed and app opened in search-only mode.",
+    "evidence": [
+      "onboard"
+    ],
+    "issues": []
+  },
+  {
+    "id": "E-13",
+    "category": "E",
+    "expected": "Setup completion is persisted.",
+    "status": "PASS",
+    "observed": "Completion marker persisted and renderer reload skips setup.",
+    "evidence": [
+      "onboard"
+    ],
+    "issues": []
+  },
+  {
+    "id": "E-14",
+    "category": "E",
+    "expected": "Interrupted setup resumes correctly.",
+    "status": "PASS",
+    "observed": "System-step marker persisted and resumed after renderer reload; full process restart not included.",
+    "evidence": [
+      "onboard"
+    ],
+    "issues": []
+  },
+  {
+    "id": "E-15",
+    "category": "E",
+    "expected": "Removing a model after setup results in accurate recovery behavior.",
+    "status": "NOT VERIFIED",
+    "observed": "Model deletion/reload after completed setup not executed.",
+    "evidence": [
+      "models",
+      "onboard"
+    ],
+    "issues": [
+      "R09"
+    ]
+  },
+  {
+    "id": "E-16",
+    "category": "E",
+    "expected": "No fake readiness state exists.",
+    "status": "FAIL",
+    "observed": "Ready can claim prerequisites rechecked with no model and no knowledge; bridge check is static and no readiness gate exists.",
+    "evidence": [
+      "onboard"
+    ],
+    "issues": [
+      "R14"
+    ]
+  },
+  {
+    "id": "F-01",
+    "category": "F",
+    "expected": "Settings navigation works.",
+    "status": "PASS",
+    "observed": "Six categories clicked in supplemental run; Devices category exercised in broad run.",
+    "evidence": [
+      "settings"
+    ],
+    "issues": []
+  },
+  {
+    "id": "F-02",
+    "category": "F",
+    "expected": "Appearance settings persist.",
+    "status": "PARTIAL",
+    "observed": "Title-bar theme persists across reload; system theme and Settings-local controls unavailable.",
+    "evidence": [
+      "settings"
+    ],
+    "issues": [
+      "R15"
+    ]
+  },
+  {
+    "id": "F-03",
+    "category": "F",
+    "expected": "Autosave works where intended.",
+    "status": "PARTIAL",
+    "observed": "Theme autosave works; other ordinary preferences unsupported.",
+    "evidence": [
+      "settings"
+    ],
+    "issues": [
+      "R15"
+    ]
+  },
+  {
+    "id": "F-04",
+    "category": "F",
+    "expected": "Failed settings writes are reported.",
+    "status": "FAIL",
+    "observed": "Theme write errors only console.log/error; no user-facing failed-save rollback.",
+    "evidence": [
+      "settings"
+    ],
+    "issues": [
+      "R15"
+    ]
+  },
+  {
+    "id": "F-05",
+    "category": "F",
+    "expected": "Critical settings require appropriate confirmation.",
+    "status": "FAIL",
+    "observed": "Device revoke has no confirmation; clear-history has no confirmation.",
+    "evidence": [
+      "settings",
+      "mobile"
+    ],
+    "issues": [
+      "R16"
+    ]
+  },
+  {
+    "id": "F-06",
+    "category": "F",
+    "expected": "Active model is correct.",
+    "status": "PARTIAL",
+    "observed": "No active model accurately shown in isolated no-model runtime; loaded-model accuracy not executed.",
+    "evidence": [
+      "models",
+      "settings"
+    ],
+    "issues": [
+      "R09"
+    ]
+  },
+  {
+    "id": "F-07",
+    "category": "F",
+    "expected": "Active hardware backend is correct.",
+    "status": "PARTIAL",
+    "observed": "SEARCH ONLY observed; detected tier is not a verified active GPU/backend name in all states.",
+    "evidence": [
+      "models",
+      "settings"
+    ],
+    "issues": [
+      "R15"
+    ]
+  },
+  {
+    "id": "F-08",
+    "category": "F",
+    "expected": "Unsupported GPU acceleration is not falsely reported.",
+    "status": "PARTIAL",
+    "observed": "Tested no-model UI avoids GPU claim; relay sync explicitly fabricates GPU_HIGH.",
+    "evidence": [
+      "sync",
+      "settings"
+    ],
+    "issues": [
+      "R06"
+    ]
+  },
+  {
+    "id": "F-09",
+    "category": "F",
+    "expected": "Search Style presets map to real retrieval configuration.",
+    "status": "FAIL",
+    "observed": "Balanced/Exact Words/Meaning mapping unavailable; search section not a listed settings destination.",
+    "evidence": [
+      "settings"
+    ],
+    "issues": [
+      "R15"
+    ]
+  },
+  {
+    "id": "F-10",
+    "category": "F",
+    "expected": "Advanced retrieval settings remain available where supported.",
+    "status": "NOT APPLICABLE",
+    "observed": "No supported raw retrieval configuration API to preserve; existing diagnostics remain. Conditional configuration requirement not applicable.",
+    "evidence": [
+      "settings",
+      "db"
+    ],
+    "issues": []
+  },
+  {
+    "id": "F-11",
+    "category": "F",
+    "expected": "Watched folder options correspond to actual services.",
+    "status": "PARTIAL",
+    "observed": "Watched-folder management linked to My Knowledge; advanced timing/exclusions unavailable.",
+    "evidence": [
+      "knowledge",
+      "settings"
+    ],
+    "issues": [
+      "R12"
+    ]
+  },
+  {
+    "id": "F-12",
+    "category": "F",
+    "expected": "Encryption status is accurate.",
+    "status": "FAIL",
+    "observed": "UI says encryption status unavailable instead of reporting verified at-rest state.",
+    "evidence": [
+      "settings",
+      "db"
+    ],
+    "issues": [
+      "R15"
+    ]
+  },
+  {
+    "id": "F-13",
+    "category": "F",
+    "expected": "Device authorization state is accurate.",
+    "status": "PARTIAL",
+    "observed": "Real authorized records, but active authorization labelled Syncing is not connection proof.",
+    "evidence": [
+      "settings",
+      "pair"
+    ],
+    "issues": [
+      "R06"
+    ]
+  },
+  {
+    "id": "F-14",
+    "category": "F",
+    "expected": "No misleading Save button remains.",
+    "status": "PASS",
+    "observed": "Global misleading Save removed; Done closes. Cancel remains confusing for autosave (separate defect).",
+    "evidence": [
+      "settings"
+    ],
+    "issues": []
+  },
+  {
+    "id": "F-15",
+    "category": "F",
+    "expected": "Settings survive application restart.",
+    "status": "PARTIAL",
+    "observed": "Theme renderer reload and DB reopen verified; full process relaunch/preference rollback unverified.",
+    "evidence": [
+      "settings",
+      "db"
+    ],
+    "issues": [
+      "R15"
+    ]
+  },
+  {
+    "id": "F-16",
+    "category": "F",
+    "expected": "Advanced developer diagnostics are separated from ordinary preferences.",
+    "status": "PARTIAL",
+    "observed": "Advanced category exists; technical model/profile/RRF text still dominates ordinary AI settings.",
+    "evidence": [
+      "settings"
+    ],
+    "issues": [
+      "R22"
+    ]
+  },
+  {
+    "id": "F-17",
+    "category": "F",
+    "expected": "Existing SQLCipher/database security behavior remains unchanged.",
+    "status": "PASS",
+    "observed": "Audit changes no DB/SQLCipher source/config; source fingerprint equality and baseline show existing unencrypted limitation, not a new audit change.",
+    "evidence": [
+      "db",
+      "baseline"
+    ],
+    "issues": []
+  },
+  {
+    "id": "G-01",
+    "category": "G",
+    "expected": "Pairing interface uses real backend state.",
+    "status": "PARTIAL",
+    "observed": "Invitation and device data real; connection/telemetry presentation not entirely truthful.",
+    "evidence": [
+      "pair",
+      "settings",
+      "sync"
+    ],
+    "issues": [
+      "R06"
+    ]
+  },
+  {
+    "id": "G-02",
+    "category": "G",
+    "expected": "Nearby LAN and Cloud+ modes are distinguished.",
+    "status": "FAIL",
+    "observed": "Nearby/Cloud+ usable modes not implemented with verified endpoint/entitlement state.",
+    "evidence": [
+      "settings",
+      "license"
+    ],
+    "issues": [
+      "R17"
+    ]
+  },
+  {
+    "id": "G-03",
+    "category": "G",
+    "expected": "Product entitlement is checked by trusted services.",
+    "status": "FAIL",
+    "observed": "Trusted entitlement verifier absent; active license fabricated.",
+    "evidence": [
+      "license"
+    ],
+    "issues": [
+      "R05"
+    ]
+  },
+  {
+    "id": "G-04",
+    "category": "G",
+    "expected": "QR codes contain actual authorized pairing information.",
+    "status": "FAIL",
+    "observed": "Real invitation string exists, but QR image and authorized endpoint workflow absent.",
+    "evidence": [
+      "pair",
+      "settings"
+    ],
+    "issues": [
+      "R17"
+    ]
+  },
+  {
+    "id": "G-05",
+    "category": "G",
+    "expected": "QR codes are not static illustrations.",
+    "status": "NOT APPLICABLE",
+    "observed": "No QR image is rendered; therefore no static decorative QR used. QR functionality itself fails G-04.",
+    "evidence": [
+      "settings"
+    ],
+    "issues": []
+  },
+  {
+    "id": "G-06",
+    "category": "G",
+    "expected": "No hardcoded desktop IP address is used.",
+    "status": "PASS",
+    "observed": "Pairing payload/source uses fingerprint and session data, no hardcoded LAN IP; development localhost fallback is not a LAN address.",
+    "evidence": [
+      "pair",
+      "browser"
+    ],
+    "issues": []
+  },
+  {
+    "id": "G-07",
+    "category": "G",
+    "expected": "Pairing invitations expire as designed.",
+    "status": "PASS",
+    "observed": "Expired isolated invitation rejected by native host over real sockets.",
+    "evidence": [
+      "pair"
+    ],
+    "issues": []
+  },
+  {
+    "id": "G-08",
+    "category": "G",
+    "expected": "Pairing invitations resist replay.",
+    "status": "PASS",
+    "observed": "Consumed invitation rejected for second generated identity.",
+    "evidence": [
+      "pair"
+    ],
+    "issues": []
+  },
+  {
+    "id": "G-09",
+    "category": "G",
+    "expected": "Authorized device lists contain real records.",
+    "status": "PASS",
+    "observed": "Native authorized peer persisted to actual DB and list derives from it.",
+    "evidence": [
+      "pair"
+    ],
+    "issues": []
+  },
+  {
+    "id": "G-10",
+    "category": "G",
+    "expected": "Connection timestamps are genuine.",
+    "status": "PARTIAL",
+    "observed": "Stored timestamps are real; Syncing label confuses last activity with live connection.",
+    "evidence": [
+      "pair",
+      "settings"
+    ],
+    "issues": [
+      "R06"
+    ]
+  },
+  {
+    "id": "G-11",
+    "category": "G",
+    "expected": "Revocation is enforced by backend authorization.",
+    "status": "PASS",
+    "observed": "Real revoke IPC marks record revoked and native reconnect denied; browser-specific flow blocked separately.",
+    "evidence": [
+      "pair"
+    ],
+    "issues": []
+  },
+  {
+    "id": "G-12",
+    "category": "G",
+    "expected": "LAN connection transport uses suitable authentication and encryption.",
+    "status": "FAIL",
+    "observed": "No complete LAN HTTPS hosting/certificate-authentication implementation located.",
+    "evidence": [
+      "main",
+      "pair"
+    ],
+    "issues": [
+      "R17"
+    ]
+  },
+  {
+    "id": "G-13",
+    "category": "G",
+    "expected": "Cloud+ transport uses the actual configured security architecture.",
+    "status": "FAIL",
+    "observed": "Host relay leaks plaintext history; local courier does not validate deployed Cloudflare/WSS.",
+    "evidence": [
+      "sync"
+    ],
+    "issues": [
+      "R01"
+    ]
+  },
+  {
+    "id": "G-14",
+    "category": "G",
+    "expected": "URL fragments are not treated as sufficient E2E security by themselves.",
+    "status": "PASS",
+    "observed": "Source requires identity signatures, key exchange and AES-GCM; fragments alone are not trusted as encryption.",
+    "evidence": [
+      "browser",
+      "pair"
+    ],
+    "issues": []
+  },
+  {
+    "id": "G-15",
+    "category": "G",
+    "expected": "Connection failure and retry states are accurate.",
+    "status": "PARTIAL",
+    "observed": "Browser produces real failure text, but fresh valid code misleadingly reported invalid/expired.",
+    "evidence": [
+      "browser"
+    ],
+    "issues": [
+      "R04"
+    ]
+  },
+  {
+    "id": "G-16",
+    "category": "G",
+    "expected": "Sensitive tokens/keys are not unnecessarily exposed.",
+    "status": "PARTIAL",
+    "observed": "No keys exported in audit; same-origin localStorage private JWK and diagnostic/path exposure need review.",
+    "evidence": [
+      "browser",
+      "pwa",
+      "main"
+    ],
+    "issues": [
+      "R19",
+      "R25"
+    ]
+  },
+  {
+    "id": "G-17",
+    "category": "G",
+    "expected": "Previously authorized devices reconnect according to defined policy.",
+    "status": "PARTIAL",
+    "observed": "Native known identity reconnect succeeds; actual browser reconnect blocked by initial pairing.",
+    "evidence": [
+      "pair",
+      "browser"
+    ],
+    "issues": [
+      "R04"
+    ]
+  },
+  {
+    "id": "H-01",
+    "category": "H",
+    "expected": "Mobile UI uses the official logo.",
+    "status": "PASS",
+    "observed": "Official G rendered in mobile header and icon matches original bytes.",
+    "evidence": [
+      "brand",
+      "mobile"
+    ],
+    "issues": []
+  },
+  {
+    "id": "H-02",
+    "category": "H",
+    "expected": "Shared design tokens are consistent.",
+    "status": "PASS",
+    "observed": "Desktop and mobile import same semantic token source; actual mobile token values checked.",
+    "evidence": [
+      "tokens",
+      "mobile"
+    ],
+    "issues": []
+  },
+  {
+    "id": "H-03",
+    "category": "H",
+    "expected": "Bottom navigation functions.",
+    "status": "NOT VERIFIED",
+    "observed": "Bottom navigation lies behind pairing; authenticated interactions not reached and not simulated.",
+    "evidence": [
+      "mobile",
+      "browser"
+    ],
+    "issues": [
+      "R18"
+    ]
+  },
+  {
+    "id": "H-04",
+    "category": "H",
+    "expected": "Chat connects to the actual desktop host.",
+    "status": "FAIL",
+    "observed": "Fresh real browser pairing fails; mobile cannot reach authenticated desktop chat.",
+    "evidence": [
+      "browser"
+    ],
+    "issues": [
+      "R04"
+    ]
+  },
+  {
+    "id": "H-05",
+    "category": "H",
+    "expected": "Mobile does not silently substitute cloud inference.",
+    "status": "PASS",
+    "observed": "Source review follows browser socket to desktop; no alternate cloud inference fallback found.",
+    "evidence": [
+      "browser",
+      "mobile"
+    ],
+    "issues": []
+  },
+  {
+    "id": "H-06",
+    "category": "H",
+    "expected": "Knowledge search respects authorization.",
+    "status": "FAIL",
+    "observed": "Knowledge is citation listing only; authorized source search not implemented.",
+    "evidence": [
+      "mobile"
+    ],
+    "issues": [
+      "R18"
+    ]
+  },
+  {
+    "id": "H-07",
+    "category": "H",
+    "expected": "Citations display correctly.",
+    "status": "NOT VERIFIED",
+    "observed": "Citation rendering source exists but authenticated mobile history unavailable for live display check.",
+    "evidence": [
+      "mobile",
+      "browser"
+    ],
+    "issues": [
+      "R18"
+    ]
+  },
+  {
+    "id": "H-08",
+    "category": "H",
+    "expected": "File excerpts are authorized.",
+    "status": "FAIL",
+    "observed": "No supported mobile excerpt request/preview integration; no arbitrary file API added.",
+    "evidence": [
+      "mobile"
+    ],
+    "issues": [
+      "R18"
+    ]
+  },
+  {
+    "id": "H-09",
+    "category": "H",
+    "expected": "Composer remains usable with software keyboard open.",
+    "status": "NOT VERIFIED",
+    "observed": "Physical software keyboard not tested; viewport emulation is not keyboard evidence.",
+    "evidence": [
+      "mobile"
+    ],
+    "issues": [
+      "R19"
+    ]
+  },
+  {
+    "id": "H-10",
+    "category": "H",
+    "expected": "Connection state is accurate.",
+    "status": "PARTIAL",
+    "observed": "Unpaired/error state accurate; successful runtime state cannot be reached and host telemetry fabricated.",
+    "evidence": [
+      "mobile",
+      "sync"
+    ],
+    "issues": [
+      "R06"
+    ]
+  },
+  {
+    "id": "H-11",
+    "category": "H",
+    "expected": "Desktop-offline state is clearly shown.",
+    "status": "NOT VERIFIED",
+    "observed": "Connected phone then desktop-offline journey blocked by handshake.",
+    "evidence": [
+      "browser"
+    ],
+    "issues": [
+      "R18"
+    ]
+  },
+  {
+    "id": "H-12",
+    "category": "H",
+    "expected": "Relay-unavailable state is handled.",
+    "status": "NOT VERIFIED",
+    "observed": "Relay-unavailable recovery state inspected but outage journey not executed.",
+    "evidence": [
+      "browser"
+    ],
+    "issues": [
+      "R18"
+    ]
+  },
+  {
+    "id": "H-13",
+    "category": "H",
+    "expected": "Session expiration is handled.",
+    "status": "NOT VERIFIED",
+    "observed": "Session-expiration UI not executed on a connected browser.",
+    "evidence": [
+      "browser"
+    ],
+    "issues": [
+      "R18"
+    ]
+  },
+  {
+    "id": "H-14",
+    "category": "H",
+    "expected": "Revoked devices cannot continue accessing protected endpoints.",
+    "status": "PARTIAL",
+    "observed": "Native revoked peer denied; browser-specific active-session/reconnect scenario blocked.",
+    "evidence": [
+      "pair",
+      "browser"
+    ],
+    "issues": [
+      "R04"
+    ]
+  },
+  {
+    "id": "H-15",
+    "category": "H",
+    "expected": "No unexpected horizontal scrolling occurs.",
+    "status": "PASS",
+    "observed": "No root horizontal overflow or clipped header controls at 320/360/390/430/768 in unpaired state.",
+    "evidence": [
+      "mobile"
+    ],
+    "issues": []
+  },
+  {
+    "id": "H-16",
+    "category": "H",
+    "expected": "PWA installation works where supported.",
+    "status": "NOT VERIFIED",
+    "observed": "Manifest/icon/start URL load; actual PWA installation not performed.",
+    "evidence": [
+      "pwa"
+    ],
+    "issues": [
+      "R19"
+    ]
+  },
+  {
+    "id": "H-17",
+    "category": "H",
+    "expected": "Sensitive data is not unnecessarily cached.",
+    "status": "PARTIAL",
+    "observed": "No service worker, timeline in memory; identity key is persisted and authenticated cache lifecycle not tested.",
+    "evidence": [
+      "pwa",
+      "browser"
+    ],
+    "issues": [
+      "R19"
+    ]
+  },
+  {
+    "id": "H-18",
+    "category": "H",
+    "expected": "Mobile remains usable at small viewport sizes.",
+    "status": "PARTIAL",
+    "observed": "Unpaired shell fits requested widths; connected screens and physical touch/keyboard incomplete.",
+    "evidence": [
+      "mobile"
+    ],
+    "issues": [
+      "R18",
+      "R21"
+    ]
+  },
+  {
+    "id": "I-01",
+    "category": "I",
+    "expected": "Official logo and branding are used.",
+    "status": "PASS",
+    "observed": "Actual landing header/footer use official original assets.",
+    "evidence": [
+      "brand",
+      "marketing"
+    ],
+    "issues": []
+  },
+  {
+    "id": "I-02",
+    "category": "I",
+    "expected": "No public AI chat login clutters the navbar.",
+    "status": "PASS",
+    "observed": "Remote entry is explicit separate authenticated mode; no public AI chat form in landing navbar.",
+    "evidence": [
+      "marketing",
+      "mobile"
+    ],
+    "issues": []
+  },
+  {
+    "id": "I-03",
+    "category": "I",
+    "expected": "Product demo and explanation are clear.",
+    "status": "PARTIAL",
+    "observed": "Explanation and demo render; sample latency/citation claims can imply unverified actual performance.",
+    "evidence": [
+      "marketing"
+    ],
+    "issues": [
+      "R08"
+    ]
+  },
+  {
+    "id": "I-04",
+    "category": "I",
+    "expected": "Hardware compatibility estimator functions.",
+    "status": "PARTIAL",
+    "observed": "Planning slider present; verified hardware compatibility output not supplied.",
+    "evidence": [
+      "marketing"
+    ],
+    "issues": [
+      "R20"
+    ]
+  },
+  {
+    "id": "I-05",
+    "category": "I",
+    "expected": "Estimator results rely on verified support/benchmark data.",
+    "status": "FAIL",
+    "observed": "No benchmark/support dataset substantiates estimator performance or claims.",
+    "evidence": [
+      "marketing",
+      "models"
+    ],
+    "issues": [
+      "R20"
+    ]
+  },
+  {
+    "id": "I-06",
+    "category": "I",
+    "expected": "Comparison prices and privacy claims are supportable.",
+    "status": "FAIL",
+    "observed": "Comparison price range/performance/privacy assertions lack sourced support in implementation.",
+    "evidence": [
+      "marketing"
+    ],
+    "issues": [
+      "R08"
+    ]
+  },
+  {
+    "id": "I-07",
+    "category": "I",
+    "expected": "Security and air-gap claims reflect actual architecture.",
+    "status": "FAIL",
+    "observed": "Rendered Zero Cloud Leaks and secure mirror claims contradict actual relay confidentiality failure.",
+    "evidence": [
+      "marketing",
+      "sync"
+    ],
+    "issues": [
+      "R08"
+    ]
+  },
+  {
+    "id": "I-08",
+    "category": "I",
+    "expected": "Whitepaper exists if advertised.",
+    "status": "NOT APPLICABLE",
+    "observed": "No whitepaper link/promise located in current landing source; conditional requirement not applicable.",
+    "evidence": [
+      "marketing"
+    ],
+    "issues": []
+  },
+  {
+    "id": "I-09",
+    "category": "I",
+    "expected": "Pricing reflects approved commercial configuration.",
+    "status": "FAIL",
+    "observed": "Proposed business document is not approved operational pricing/entitlement; plan actions open pairing.",
+    "evidence": [
+      "marketing",
+      "license"
+    ],
+    "issues": [
+      "R20"
+    ]
+  },
+  {
+    "id": "I-10",
+    "category": "I",
+    "expected": "Download links point to valid releases.",
+    "status": "FAIL",
+    "observed": "Download hero leads to unavailable releases section; no verified installer destination.",
+    "evidence": [
+      "marketing"
+    ],
+    "issues": [
+      "R20"
+    ]
+  },
+  {
+    "id": "I-11",
+    "category": "I",
+    "expected": "License portal points to the actual supported provider.",
+    "status": "FAIL",
+    "observed": "No valid license portal/provider destination found.",
+    "evidence": [
+      "marketing",
+      "license"
+    ],
+    "issues": [
+      "R20"
+    ]
+  },
+  {
+    "id": "I-12",
+    "category": "I",
+    "expected": "Responsive behavior works.",
+    "status": "PARTIAL",
+    "observed": "320/390/1280 root widths fit in real browser; every section interaction not exercised.",
+    "evidence": [
+      "marketing"
+    ],
+    "issues": [
+      "R22"
+    ]
+  },
+  {
+    "id": "I-13",
+    "category": "I",
+    "expected": "Accessibility and basic SEO metadata are present.",
+    "status": "PARTIAL",
+    "observed": "Title/description present; metadata has false zero-knowledge claim; full accessibility incomplete.",
+    "evidence": [
+      "marketing",
+      "a11y"
+    ],
+    "issues": [
+      "R08",
+      "R21"
+    ]
+  },
+  {
+    "id": "I-14",
+    "category": "I",
+    "expected": "Checkout does not simulate successful purchases.",
+    "status": "PARTIAL",
+    "observed": "No fake successful purchase found, but plan/contact actions open pairing instead of commercial flow.",
+    "evidence": [
+      "marketing"
+    ],
+    "issues": [
+      "R20"
+    ]
+  },
+  {
+    "id": "J-01",
+    "category": "J",
+    "expected": "Electron startup.",
+    "status": "PARTIAL",
+    "observed": "Isolated current services/preload/renderer boot; exact production profile startup and installer not exercised.",
+    "evidence": [
+      "main",
+      "baseline"
+    ],
+    "issues": [
+      "R07"
+    ]
+  },
+  {
+    "id": "J-02",
+    "category": "J",
+    "expected": "Electron main/preload boundaries.",
+    "status": "PASS",
+    "observed": "Actual named bridge works with contextIsolation=true and renderer Node unavailable.",
+    "evidence": [
+      "main"
+    ],
+    "issues": []
+  },
+  {
+    "id": "J-03",
+    "category": "J",
+    "expected": "Secure IPC handling.",
+    "status": "PARTIAL",
+    "observed": "Direct unsafe reads denied, but incomplete sender/origin validation and ingestion authorization hole remain.",
+    "evidence": [
+      "main",
+      "hardlink"
+    ],
+    "issues": [
+      "R02",
+      "R25"
+    ]
+  },
+  {
+    "id": "J-04",
+    "category": "J",
+    "expected": "Local model loading.",
+    "status": "NOT VERIFIED",
+    "observed": "No current real model load; previous native allocation errors reviewed only as historical evidence.",
+    "evidence": [
+      "models"
+    ],
+    "issues": [
+      "R09"
+    ]
+  },
+  {
+    "id": "J-05",
+    "category": "J",
+    "expected": "Inference requests.",
+    "status": "NOT VERIFIED",
+    "observed": "Actual GGUF inference not run; source-based search response is not LLM output.",
+    "evidence": [
+      "models",
+      "chat"
+    ],
+    "issues": [
+      "R09"
+    ]
+  },
+  {
+    "id": "J-06",
+    "category": "J",
+    "expected": "Embedding generation.",
+    "status": "PARTIAL",
+    "observed": "Real vectors generated, but 256-dimensional hash projection is not claimed MiniLM semantic embedding.",
+    "evidence": [
+      "db"
+    ],
+    "issues": [
+      "R24"
+    ]
+  },
+  {
+    "id": "J-07",
+    "category": "J",
+    "expected": "File ingestion.",
+    "status": "PARTIAL",
+    "observed": "Real Markdown/code ingestion works; unauthorized hardlink ingestion fails boundary.",
+    "evidence": [
+      "watch",
+      "hardlink"
+    ],
+    "issues": [
+      "R02"
+    ]
+  },
+  {
+    "id": "J-08",
+    "category": "J",
+    "expected": "Filesystem watching.",
+    "status": "PASS",
+    "observed": "Physical add/change/delete reconciles database; baseline has no equivalent runtime sample for attribution.",
+    "evidence": [
+      "watch"
+    ],
+    "issues": []
+  },
+  {
+    "id": "J-09",
+    "category": "J",
+    "expected": "SQLite FTS5 retrieval.",
+    "status": "PASS",
+    "observed": "Physical FTS rows populated and source retrieval succeeds; existing regression tests pass.",
+    "evidence": [
+      "db",
+      "watch"
+    ],
+    "issues": []
+  },
+  {
+    "id": "J-10",
+    "category": "J",
+    "expected": "Semantic vector retrieval.",
+    "status": "FAIL",
+    "observed": "Current dense vectors are deterministic hash projection; learned semantic retrieval not established and metadata mismatches.",
+    "evidence": [
+      "db"
+    ],
+    "issues": [
+      "R24"
+    ]
+  },
+  {
+    "id": "J-11",
+    "category": "J",
+    "expected": "Hybrid search/ranking.",
+    "status": "PASS",
+    "observed": "Hybrid ranking returns actual fixtures; RRF unit tests pass. No claim about learned semantic quality.",
+    "evidence": [
+      "db",
+      "watch"
+    ],
+    "issues": []
+  },
+  {
+    "id": "J-12",
+    "category": "J",
+    "expected": "Citation resolution.",
+    "status": "PASS",
+    "observed": "Valid source read and missing-source error executed through secure bridge.",
+    "evidence": [
+      "citation"
+    ],
+    "issues": []
+  },
+  {
+    "id": "J-13",
+    "category": "J",
+    "expected": "Database persistence.",
+    "status": "PASS",
+    "observed": "Actual SQLite save/reopen/integrity and chat persistence verified.",
+    "evidence": [
+      "db"
+    ],
+    "issues": []
+  },
+  {
+    "id": "J-14",
+    "category": "J",
+    "expected": "SQLCipher encryption.",
+    "status": "FAIL",
+    "observed": "Fresh database plaintext header and no key setup; baseline already documents same gap.",
+    "evidence": [
+      "db",
+      "baseline"
+    ],
+    "issues": [
+      "R03"
+    ]
+  },
+  {
+    "id": "J-15",
+    "category": "J",
+    "expected": "LAN hosting.",
+    "status": "FAIL",
+    "observed": "Specified LAN HTTPS host implementation not located; relay is not LAN-host proof.",
+    "evidence": [
+      "main",
+      "pair"
+    ],
+    "issues": [
+      "R17"
+    ]
+  },
+  {
+    "id": "J-16",
+    "category": "J",
+    "expected": "Mobile authorization.",
+    "status": "FAIL",
+    "observed": "Native auth paths pass but actual browser pairing fails with fresh code.",
+    "evidence": [
+      "browser",
+      "pair"
+    ],
+    "issues": [
+      "R04"
+    ]
+  },
+  {
+    "id": "J-17",
+    "category": "J",
+    "expected": "Optional relay behavior.",
+    "status": "FAIL",
+    "observed": "Encrypted native query works but initial history leaks plaintext; deployed relay unverified.",
+    "evidence": [
+      "sync"
+    ],
+    "issues": [
+      "R01"
+    ]
+  },
+  {
+    "id": "J-18",
+    "category": "J",
+    "expected": "License/entitlement enforcement.",
+    "status": "FAIL",
+    "observed": "No trusted license/entitlement enforcement; active status hardcoded.",
+    "evidence": [
+      "license"
+    ],
+    "issues": [
+      "R05"
+    ]
+  },
+  {
+    "id": "J-19",
+    "category": "J",
+    "expected": "Existing user settings.",
+    "status": "NOT VERIFIED",
+    "observed": "Production user settings not touched or read for comparison; isolated theme only. No old-build fixture migration test.",
+    "evidence": [
+      "settings",
+      "baseline"
+    ],
+    "issues": [
+      "R15"
+    ]
+  },
+  {
+    "id": "J-20",
+    "category": "J",
+    "expected": "Existing indexed user data.",
+    "status": "NOT VERIFIED",
+    "observed": "Production indexed data deliberately untouched; preservation across redesign cannot be inferred from fresh-fixture tests.",
+    "evidence": [
+      "baseline"
+    ],
+    "issues": [
+      "R26"
+    ]
+  },
+  {
+    "id": "K-01",
+    "category": "K",
+    "expected": "Keyboard access to primary workflows.",
+    "status": "PARTIAL",
+    "observed": "Composer, sidebar and source keyboard workflows pass; Settings focus escape obstructs modal navigation.",
+    "evidence": [
+      "shell",
+      "a11y"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "K-02",
+    "category": "K",
+    "expected": "Visible focus indication.",
+    "status": "PARTIAL",
+    "observed": "Cyan focus visible in composer/nav; full legacy controls not audited.",
+    "evidence": [
+      "a11y"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "K-03",
+    "category": "K",
+    "expected": "Appropriate text contrast.",
+    "status": "PARTIAL",
+    "observed": "Primary/muted semantic ratios pass; legacy text/border/action combinations not comprehensively measured.",
+    "evidence": [
+      "tokens",
+      "a11y"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "K-04",
+    "category": "K",
+    "expected": "Accessible labels.",
+    "status": "PARTIAL",
+    "observed": "Sample DOM reports no unnamed buttons/dialogs; full authenticated and assistive-tree coverage absent.",
+    "evidence": [
+      "a11y",
+      "mobile"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "K-05",
+    "category": "K",
+    "expected": "Dialog focus handling.",
+    "status": "FAIL",
+    "observed": "Fresh Shift+Tab test escapes Settings; onboarding trap passes.",
+    "evidence": [
+      "a11y",
+      "settings"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "K-06",
+    "category": "K",
+    "expected": "Screen reader status announcements.",
+    "status": "FAIL",
+    "observed": "Main streaming message updates have no live-region/status announcement semantics; screen reader not run.",
+    "evidence": [
+      "chat",
+      "a11y"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "K-07",
+    "category": "K",
+    "expected": "Reduced-motion support.",
+    "status": "PARTIAL",
+    "observed": "CSS reduced motion scoped correctly for shared UI; JS/legacy animation behavior not fully executed.",
+    "evidence": [
+      "tokens"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "K-08",
+    "category": "K",
+    "expected": "Meaningful errors beyond color.",
+    "status": "PASS",
+    "observed": "Missing-source and pairing failure render text alerts; errors are not conveyed only by color.",
+    "evidence": [
+      "citation",
+      "browser"
+    ],
+    "issues": []
+  },
+  {
+    "id": "K-09",
+    "category": "K",
+    "expected": "Touch target usability.",
+    "status": "PARTIAL",
+    "observed": "4\u20137 mobile header controls under 44px; 24px/spacing exceptions not fully measured, so no blanket WCAG failure claimed.",
+    "evidence": [
+      "mobile",
+      "a11y"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "K-10",
+    "category": "K",
+    "expected": "No inaccessible icon-only controls.",
+    "status": "PARTIAL",
+    "observed": "Named IconButton primitive and sampled labels present; title-only legacy buttons need AT verification.",
+    "evidence": [
+      "a11y"
+    ],
+    "issues": [
+      "R21"
+    ]
+  },
+  {
+    "id": "K-11",
+    "category": "K",
+    "expected": "No major startup regression.",
+    "status": "NOT VERIFIED",
+    "observed": "No runtime startup baseline from Task00; 126ms worker/432ms renderer samples are not comparative startup proof.",
+    "evidence": [
+      "perf",
+      "baseline"
+    ],
+    "issues": [
+      "R23"
+    ]
+  },
+  {
+    "id": "K-12",
+    "category": "K",
+    "expected": "No unnecessary telemetry polling.",
+    "status": "FAIL",
+    "observed": "App and Assistant independently poll telemetry every 3 seconds; relay also polls.",
+    "evidence": [
+      "perf"
+    ],
+    "issues": [
+      "R23"
+    ]
+  },
+  {
+    "id": "K-13",
+    "category": "K",
+    "expected": "Large knowledge lists remain responsive.",
+    "status": "NOT VERIFIED",
+    "observed": "No large source-list fixture or responsiveness measurement.",
+    "evidence": [
+      "perf"
+    ],
+    "issues": [
+      "R23"
+    ]
+  },
+  {
+    "id": "K-14",
+    "category": "K",
+    "expected": "Long conversations do not cause severe renderer slowdown.",
+    "status": "NOT VERIFIED",
+    "observed": "No very long conversation render benchmark.",
+    "evidence": [
+      "perf"
+    ],
+    "issues": [
+      "R23"
+    ]
+  },
+  {
+    "id": "K-15",
+    "category": "K",
+    "expected": "No large avoidable frontend dependency overhead.",
+    "status": "PARTIAL",
+    "observed": "Production JS measured; full dependency treeshaking/avoidability review not completed; large official PNG assets retained.",
+    "evidence": [
+      "perf",
+      "brand"
+    ],
+    "issues": [
+      "R23"
+    ]
+  },
+  {
+    "id": "K-16",
+    "category": "K",
+    "expected": "UI does not spawn duplicate inference processes.",
+    "status": "PARTIAL",
+    "observed": "WorkerManager singleton reused; no concurrent-inference process stress proof.",
+    "evidence": [
+      "models",
+      "main"
+    ],
+    "issues": [
+      "R23"
+    ]
+  },
+  {
+    "id": "K-17",
+    "category": "K",
+    "expected": "Mobile bundle size is reasonable for its capabilities.",
+    "status": "PARTIAL",
+    "observed": "Main/shared JS totals approximately315.6KB (92.1KB gzip); no field bandwidth budget or cold-load measurement.",
+    "evidence": [
+      "perf"
+    ],
+    "issues": [
+      "R23"
+    ]
+  },
+  {
+    "id": "K-18",
+    "category": "K",
+    "expected": "Memory and CPU behavior are measured rather than guessed.",
+    "status": "PASS",
+    "observed": "Actual RSS/process working sets and point-in-time CPU captured; not claimed as sustained load or improvement.",
+    "evidence": [
+      "perf"
+    ],
+    "issues": []
+  }
+]

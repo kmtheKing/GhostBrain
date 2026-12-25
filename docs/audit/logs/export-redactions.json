@@ -1,0 +1,19 @@
+{
+  "desktop-build.log": 0,
+  "desktop-io-retry.err.log": 0,
+  "desktop-io-retry.log": 0,
+  "desktop-io.log": 0,
+  "diff-check.log": 0,
+  "harness-build.log": 0,
+  "mobile-io.err.log": 0,
+  "mobile-io.log": 0,
+  "mobile-marketing.err.log": 0,
+  "mobile-marketing.log": 0,
+  "supplemental-desktop-light.err.log": 0,
+  "supplemental-desktop-light.log": 0,
+  "supplemental-desktop.err.log": 0,
+  "supplemental-desktop.log": 0,
+  "tests.log": 0,
+  "typecheck.log": 0,
+  "web-build.log": 0
+}

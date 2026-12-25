@@ -1,0 +1,42 @@
+ M apps/desktop/src/main/index.ts
+ M apps/desktop/src/main/workers/rag-worker.js
+ M apps/desktop/src/renderer/src/App.tsx
+ M apps/desktop/src/renderer/src/components/LeftSidebar.tsx
+ M apps/desktop/src/renderer/src/components/MainSearchArea.tsx
+ M apps/desktop/src/renderer/src/components/SettingsModal.tsx
+ M apps/desktop/src/renderer/src/components/StatusBar.tsx
+ M apps/desktop/src/renderer/src/components/TitleBar.tsx
+ M apps/desktop/src/renderer/src/index.css
+ M apps/desktop/tsconfig.web.json
+ M apps/web/index.html
+ M apps/web/src/App.tsx
+ M apps/web/src/components/demo/DemoSandbox.tsx
+ M apps/web/src/components/landing/ConnectModal.tsx
+ M apps/web/src/components/landing/LandingPage.tsx
+ M apps/web/src/components/remote/MobileRemote.tsx
+ M apps/web/src/index.css
+ M apps/web/vite.config.ts
+?? AGENTS.md
+?? apps/desktop/src/renderer/src/components/Composer.tsx
+?? apps/desktop/src/renderer/src/components/ContextPanel.tsx
+?? apps/desktop/src/renderer/src/components/KnowledgeManagement.tsx
+?? apps/desktop/src/renderer/src/components/MessageContent.tsx
+?? apps/desktop/src/renderer/src/components/ModelSetupBanner.tsx
+?? apps/desktop/src/renderer/src/components/NavigationSidebar.tsx
+?? apps/desktop/src/renderer/src/components/Onboarding.tsx
+?? apps/desktop/src/renderer/src/components/RecentActivity.tsx
+?? apps/desktop/src/renderer/src/components/assistant.css
+?? apps/desktop/src/renderer/src/shell.css
+?? apps/web/design-system.html
+?? apps/web/public/assets/logo.png
+?? apps/web/public/manifest.webmanifest
+?? apps/web/src/design-system.tsx
+?? apps/web/src/ui/
+?? assets/GhostBrain_2_UI_UX_Walkthrough.mp4
+?? assets/e144534b-089e-484b-8e62-5cf340658caa.png
+?? assets/ghostbrain_before_after_1.png
+?? assets/ghostbrain_template_board_1.png
+?? assets/ghostbrain_template_board_2.png
+?? assets/ghostbrain_template_board_3.png
+?? docs/audit/
+?? docs/implementation/

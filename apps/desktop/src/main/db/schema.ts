@@ -23,21 +23,26 @@ CREATE TABLE IF NOT EXISTS watched_folders (
 
 CREATE TABLE IF NOT EXISTS documents (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
-  folder_id    INTEGER NOT NULL REFERENCES watched_folders(id) ON DELETE CASCADE,
-  rel_path     TEXT NOT NULL,
-  content_hash BLOB NOT NULL,
+  folder_id    INTEGER REFERENCES watched_folders(id) ON DELETE CASCADE,
+  rel_path     TEXT,
+  path         TEXT UNIQUE,
+  content_hash BLOB,
+  hash         TEXT,
   mime         TEXT,
-  size_bytes   INTEGER NOT NULL,
-  mtime_ms     INTEGER NOT NULL,
-  parser       TEXT NOT NULL,
-  status       TEXT NOT NULL DEFAULT 'pending'
+  size_bytes   INTEGER DEFAULT 0,
+  mtime_ms     INTEGER DEFAULT 0,
+  mtime        INTEGER DEFAULT 0,
+  parser       TEXT,
+  title        TEXT,
+  type         TEXT,
+  raw_markdown TEXT,
+  status       TEXT NOT NULL DEFAULT 'indexed'
                CHECK (status IN ('pending','parsing','embedding','indexed','error','deleted')),
   error        TEXT,
-  indexed_at   INTEGER,
-  UNIQUE (folder_id, rel_path)
+  indexed_at   INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_documents_status ON documents(status);
-CREATE INDEX IF NOT EXISTS idx_documents_hash   ON documents(content_hash);
+CREATE INDEX IF NOT EXISTS idx_documents_path   ON documents(path);
 
 CREATE TABLE IF NOT EXISTS chunks (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -99,6 +104,7 @@ CREATE TABLE IF NOT EXISTS paired_devices (
   name         TEXT NOT NULL,
   kind         TEXT NOT NULL CHECK (kind IN ('mobile','tablet','laptop')),
   fingerprint  TEXT NOT NULL UNIQUE,
+  identity_pub TEXT,
   x25519_pub   BLOB,
   connection   TEXT NOT NULL DEFAULT 'Direct Wi-Fi P2P',
   ip           TEXT,
@@ -141,4 +147,20 @@ CREATE TABLE IF NOT EXISTS vector_embeddings (
   created_at   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_vec_doc_path ON vector_embeddings(doc_path);
+
+CREATE TABLE IF NOT EXISTS user_memory_nodes (
+  id         INTEGER PRIMARY KEY,
+  fact       TEXT,
+  confidence REAL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+`;
+
+// Versioned migration: the worker owns regular FTS rows transactionally with chunks.
+// Rollback requires the pre-migration database backup and its matching application build;
+// do not recreate external-content triggers against the regular FTS table.
+export const SCHEMA_V3 = `
+DROP TRIGGER IF EXISTS chunks_ai;
+DROP TRIGGER IF EXISTS chunks_ad;
+INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('worker_fts_migration', '3');
 `;

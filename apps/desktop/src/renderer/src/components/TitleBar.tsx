@@ -1,3 +1,4 @@
+import { Brand } from '../../../../../web/src/ui/Brand';
 import React from 'react';
 import { Sun, Moon, Settings, Minus, Square, Copy, X } from 'lucide-react';
 import type { NetworkMode } from '../types';
@@ -6,6 +7,8 @@ interface TitleBarProps {
   theme: 'light' | 'dark';
   setTheme: (theme: 'light' | 'dark') => void;
   networkMode: NetworkMode;
+  relayConnected?: boolean;
+  phoneLinked?: boolean;
   isMaximized?: boolean;
   onOpenSettings: () => void;
   onMinimize?: () => void;
@@ -16,7 +19,8 @@ interface TitleBarProps {
 export const TitleBar: React.FC<TitleBarProps> = ({
   theme,
   setTheme,
-  networkMode,
+  relayConnected = false,
+  phoneLinked,
   isMaximized = false,
   onOpenSettings,
   onMinimize,
@@ -24,6 +28,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onClose,
 }) => {
   const noDragStyle = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
+  const isPhoneLinked = phoneLinked ?? relayConnected;
 
   return (
     <header
@@ -32,15 +37,32 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     >
       {/* Left: Application Brand & Identity */}
       <div className="flex items-center space-x-2.5">
-        <span className="w-2.5 h-2.5 rounded-full bg-cyan-600 dark:bg-cyan-400 animate-pulse shrink-0"></span>
+        <Brand />
         <span className="text-slate-900 dark:text-zinc-100 font-bold font-mono text-xs tracking-wider">
           GhostBrain
         </span>
         <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 font-mono border border-slate-200 dark:border-zinc-700">
-          v0.0.1
+          v0.1.2
         </span>
-        <span className="hidden sm:inline-block text-[10px] text-slate-400 dark:text-zinc-500 font-mono">
-          {networkMode === 'cloud-relay' ? '• Cloud Relay Mode' : '• AirGap LAN Mode'}
+        <span
+          className={`hidden lg:inline-flex items-center gap-1.5 text-[10px] font-medium px-2 py-0.5 rounded-full border ${
+            isPhoneLinked
+              ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+              : 'border-slate-200 dark:border-zinc-700/80 bg-slate-100/70 dark:bg-zinc-800/70 text-slate-600 dark:text-zinc-300'
+          }`}
+          data-purpose="privacy-status-pill"
+          title={
+            isPhoneLinked
+              ? 'All files stay on this computer. Your paired phone is connected over an encrypted link.'
+              : 'All files and answers stay strictly on this computer.'
+          }
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              isPhoneLinked ? 'bg-emerald-500' : 'bg-emerald-500/70'
+            }`}
+          />
+          {isPhoneLinked ? 'Private · Phone Linked' : 'Private · Offline'}
         </span>
       </div>
 

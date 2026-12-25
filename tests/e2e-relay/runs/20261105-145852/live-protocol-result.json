@@ -1,0 +1,91 @@
+{
+  "scope": "LIVE DEPLOYED RELAY with source clients;  actual native RelayClient + BrowserRelayClient in Node WebCrypto; Electron and WorkerManager entrypoints adapted; no real UI rendering",
+  "date": "2026-11-05",
+  "checks": [
+    {
+      "name": "Handshake",
+      "status": "PASS",
+      "detail": "Fresh actual PBKDF2/HMAC native/browser proof in own isolated relay room"
+    },
+    {
+      "name": "History hydration",
+      "status": "PASS",
+      "detail": "Actual SQLite history delivered and decrypted"
+    },
+    {
+      "name": "Device record",
+      "status": "PASS",
+      "detail": "Native SQLite record only, no desktop UI"
+    },
+    {
+      "name": "Q&A Sync",
+      "status": "PASS",
+      "detail": "Actual offline0.5B CPU GGUF bridged over real selected relay websocket; source manager adapter, not production IPC or DOM rendering"
+    },
+    {
+      "name": "Replay rejection",
+      "status": "PASS",
+      "detail": "Actual desktop rejection observed for duplicate captured envelope"
+    },
+    {
+      "name": "Tamper/nonce rejection",
+      "status": "PASS",
+      "detail": "Actual desktop rejection observed for modified own counter/tag envelope; nonce validation may reject before tag verification"
+    },
+    {
+      "name": "Device Revocation",
+      "status": "PASS",
+      "detail": "Actual encrypted revoked command closed browser client and removed pairing"
+    },
+    {
+      "name": "Client pin removal",
+      "status": "PASS",
+      "detail": "Pair with a desktop code first."
+    },
+    {
+      "name": "Revoked reconnect denial",
+      "status": "PASS",
+      "detail": "Device access revoked; new pairing required"
+    },
+    {
+      "name": "Wire confidentiality",
+      "status": "PASS",
+      "detail": "Synthetic sentinels absent from every captured websocket application frame; SYNC_INIT hydration observed only after decryption"
+    }
+  ],
+  "metrics": {
+    "hostSocketConnectMs": 908.8775999999999,
+    "websocketPingRttMs": 137.77819999999997,
+    "pairingMs": 1133.6294000000003,
+    "queryDecisionMs": 142.47059999999965,
+    "firstHostTokenMs": 710.4538000000002,
+    "hostDoneMs": 716.6460999999999,
+    "clientStateAnswerMs": 879.6646000000001,
+    "hostDoneToClientStateObservedMs": 163.01959999999963,
+    "revokeToUnpairedMs": 159.78730000000087,
+    "renderDelayMs": null
+  },
+  "wire": {
+    "observedFrames": 27,
+    "types": [
+      "PING",
+      "PONG",
+      "PEER_STATUS",
+      "HELLO",
+      "HELLO_ACK",
+      "DATA",
+      "ERROR"
+    ],
+    "plaintextHistorySeen": false,
+    "plaintextSyncInit": false,
+    "dataFrames": 18,
+    "allDataEncrypted": true
+  },
+  "sourcePreservation": {
+    "count": 105,
+    "unchanged": true
+  },
+  "cleanup": {
+    "tempDeleted": true
+  }
+}

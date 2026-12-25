@@ -1,0 +1,386 @@
+{
+  "profile": "D:/GhostBrain-QA-Task10-20261026/profile-GfjRdd",
+  "checks": [
+    {
+      "name": "worker_boot_real_empty_models",
+      "status": "PASS",
+      "ms": 108,
+      "detail": {
+        "bootMs": 108,
+        "tier": "CPU_LITE",
+        "modelLoaded": false
+      }
+    },
+    {
+      "name": "renderer_bridge_and_isolation",
+      "status": "PASS",
+      "ms": 2,
+      "detail": {
+        "bridge": "function",
+        "node": "undefined",
+        "process": "undefined",
+        "rendererLoadMs": 297,
+        "preferences": {
+          "allowRunningInsecureContent": false,
+          "contextIsolation": true,
+          "disableDialogs": false,
+          "disablePopups": false,
+          "enableBlinkFeatures": "",
+          "experimentalFeatures": false,
+          "javascript": true,
+          "nodeIntegration": false,
+          "nodeIntegrationInSubFrames": false,
+          "safeDialogs": false,
+          "safeDialogsMessage": "",
+          "sandbox": false,
+          "webSecurity": true,
+          "webviewTag": false
+        }
+      }
+    },
+    {
+      "name": "fresh_onboarding_resume",
+      "status": "PASS",
+      "ms": 2186,
+      "detail": {
+        "stepAfterReload": "system"
+      }
+    },
+    {
+      "name": "onboarding_keyboard_focus_contained",
+      "status": "FAIL",
+      "ms": 118,
+      "error": "Focus leaves modal and reaches underlying workstation"
+    },
+    {
+      "name": "onboarding_completion_and_reload",
+      "status": "PASS",
+      "ms": 739,
+      "detail": {
+        "persisted": true
+      }
+    },
+    {
+      "name": "unauthorized_files_denied",
+      "status": "PASS",
+      "ms": 2,
+      "detail": {
+        "denied": 2
+      }
+    },
+    {
+      "name": "secure_preload_folder_indexing",
+      "status": "PASS",
+      "ms": 17,
+      "detail": {
+        "documents": 1,
+        "vectors": 2,
+        "fts": 2
+      }
+    },
+    {
+      "name": "retrieval_and_authorized_citation",
+      "status": "PASS",
+      "ms": 3,
+      "detail": {
+        "hits": 2,
+        "authorizedSource": true
+      }
+    },
+    {
+      "name": "real_watcher_change_and_delete",
+      "status": "PASS",
+      "ms": 1212,
+      "detail": {
+        "changed": true,
+        "deleted": true
+      }
+    },
+    {
+      "name": "junction_hardlink_boundary",
+      "status": "PASS",
+      "ms": 5,
+      "detail": {
+        "junctionDenied": true,
+        "hardlinkDenied": true
+      }
+    },
+    {
+      "name": "search_only_stream_and_citations",
+      "status": "PASS",
+      "ms": 4,
+      "detail": {
+        "characters": 547,
+        "citations": 2,
+        "modelLoaded": false
+      }
+    },
+    {
+      "name": "chat_sqlite_persistence_reload",
+      "status": "PASS",
+      "ms": 306,
+      "detail": {
+        "rows": 1
+      }
+    },
+    {
+      "name": "desktop_viewports_and_routes",
+      "status": "PASS",
+      "ms": 2858,
+      "detail": [
+        {
+          "width": 1280,
+          "scroll": 1280,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 12,
+          "theme": "dark"
+        },
+        {
+          "width": 1368,
+          "scroll": 1368,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 12,
+          "theme": "dark"
+        },
+        {
+          "width": 1920,
+          "scroll": 1920,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 12,
+          "theme": "dark"
+        },
+        {
+          "width": 800,
+          "scroll": 800,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 12,
+          "theme": "dark"
+        }
+      ]
+    },
+    {
+      "name": "settings_accessibility_and_pairing",
+      "status": "FAIL",
+      "ms": 763,
+      "error": "Settings dialog lacks accessible name"
+    },
+    {
+      "name": "theme_survives_reload",
+      "status": "FAIL",
+      "ms": 650,
+      "error": "Theme lost on renderer restart: light -> dark"
+    },
+    {
+      "name": "runtime_license_truthfulness",
+      "status": "FAIL",
+      "ms": 1,
+      "error": "Active license returned without a persisted license record or verifier"
+    },
+    {
+      "name": "sqlite_encryption_at_rest",
+      "status": "FAIL",
+      "ms": 5,
+      "error": "Database is readable SQLite; SQLCipher/keying is not configured"
+    },
+    {
+      "name": "pwa_start_opens_companion",
+      "status": "FAIL",
+      "ms": 1,
+      "error": "Manifest start_url opens marketing instead of companion"
+    },
+    {
+      "name": "mobile_unauthenticated_chat_denied",
+      "status": "PASS",
+      "ms": 171,
+      "detail": {
+        "queryComposerUnavailable": true
+      }
+    },
+    {
+      "name": "mobile_responsive_dark_light",
+      "status": "PASS",
+      "ms": 1079,
+      "detail": [
+        {
+          "width": 360,
+          "scroll": 360,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 5,
+          "theme": "dark"
+        },
+        {
+          "width": 392,
+          "scroll": 392,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 5,
+          "theme": "dark"
+        },
+        {
+          "width": 432,
+          "scroll": 432,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 5,
+          "theme": "dark"
+        },
+        {
+          "width": 768,
+          "scroll": 768,
+          "unnamedButtons": 0,
+          "unnamedDialogs": 0,
+          "smallButtons": 5,
+          "theme": "dark"
+        }
+      ]
+    },
+    {
+      "name": "browser_desktop_pairing_real_socket",
+      "status": "FAIL",
+      "ms": 41,
+      "error": "Actual browser/desktop handshake: Failed to execute 'generateKey' on 'SubtleCrypto': Algorithm: Unrecognized name"
+    },
+    {
+      "name": "native_authorization_real_socket",
+      "status": "PASS",
+      "ms": 218,
+      "detail": {
+        "authorized": true,
+        "sessionConsumed": true
+      }
+    },
+    {
+      "name": "wire_has_no_plaintext_history_or_fake_runtime",
+      "status": "FAIL",
+      "ms": 0,
+      "error": "Captured 1 plaintext SYNC_INIT frame(s) containing shared history and hardcoded model-ready telemetry"
+    },
+    {
+      "name": "encrypted_native_query_roundtrip",
+      "status": "PASS",
+      "ms": 108,
+      "detail": {
+        "persistedResponse": true
+      }
+    },
+    {
+      "name": "replayed_invitation_denied",
+      "status": "PASS",
+      "ms": 110,
+      "detail": {
+        "denied": true
+      }
+    },
+    {
+      "name": "expired_and_invalid_invitation_denied",
+      "status": "PASS",
+      "ms": 264,
+      "detail": {
+        "denied": 2
+      }
+    },
+    {
+      "name": "paired_native_reconnect",
+      "status": "PASS",
+      "ms": 128,
+      "detail": {
+        "reconnected": true
+      }
+    },
+    {
+      "name": "revocation_denies_native_reconnect",
+      "status": "PASS",
+      "ms": 158,
+      "detail": {
+        "denied": true,
+        "dbStatus": "revoked"
+      }
+    },
+    {
+      "name": "desktop_model_loading_real_gguf",
+      "status": "FAIL",
+      "ms": 4337,
+      "error": "Error: Failed to load model\n    at LlamaModel._create (file:///D:/My%20Projects/GhostBrain/node_modules/.pnpm/node-llama-cpp@3.22.2_typescript@5.9.3/node_modules/node-llama-cpp/dist/evaluator/LlamaModel/LlamaModel.js:626:23)\n    at async file:///D:/My%20Projects/GhostBrain/node_modules/.pnpm/node-llama-cpp@3.22.2_typescript@5.9.3/node_modules/node-llama-cpp/dist/bindings/Llama.js:366:24\n    at async withLock (file:///D:/My%20Projects/GhostBrain/node_modules/.pnpm/lifecycle-utils@4.5.2/node_modules/lifecycle-utils/dist/withLock.js:23:16)\n    at async Llama.loadModel (file:///D:/My%20Projects/GhostBrain/node_modules/.pnpm/node-llama-cpp@3.22.2_typescript@5.9.3/node_modules/node-llama-cpp/dist/bindings/Llama.js:362:16)\n    at async hotLoadModel (file:///D:/GhostBrain-QA-Task10-20261026/workers/rag-worker.js:1528:19)\n    at async MessagePort.<anonymous> (file:///D:/GhostBrain-QA-Task10-20261026/workers/rag-worker.js:2064:22)"
+    },
+    {
+      "name": "local_llm_stream_real_inference",
+      "status": "FAIL",
+      "ms": 0,
+      "error": "No loaded model"
+    },
+    {
+      "name": "remove_index_preserves_physical_sources",
+      "status": "PASS",
+      "ms": 5,
+      "detail": {
+        "sourceBytes": 59
+      }
+    },
+    {
+      "name": "database_integrity_and_restart_reopen",
+      "status": "PASS",
+      "ms": 38,
+      "detail": {
+        "integrity": "ok",
+        "chatRows": 3
+      }
+    },
+    {
+      "name": "performance_measurements",
+      "status": "INFO",
+      "detail": {
+        "mainRssMB": 129,
+        "appMetrics": [
+          {
+            "type": "Browser",
+            "cpuPercent": 0,
+            "workingSetKB": 132588
+          },
+          {
+            "type": "GPU",
+            "cpuPercent": 0,
+            "workingSetKB": 241456
+          },
+          {
+            "type": "Utility",
+            "cpuPercent": 0,
+            "workingSetKB": 52812
+          },
+          {
+            "type": "Tab",
+            "cpuPercent": 0,
+            "workingSetKB": 143132
+          },
+          {
+            "type": "Tab",
+            "cpuPercent": 0,
+            "workingSetKB": 106536
+          }
+        ],
+        "webJS": [
+          {
+            "name": "designSystem-DDq1yTfs.js",
+            "bytes": 11085,
+            "gzipBytes": 3634
+          },
+          {
+            "name": "index-CdcFCE4F.js",
+            "bytes": 224735,
+            "gzipBytes": 69934
+          },
+          {
+            "name": "main-BjgzFxm6.js",
+            "bytes": 90442,
+            "gzipBytes": 22028
+          }
+        ],
+        "thirdPartyRequestsBlocked": 6
+      }
+    }
+  ]
+}

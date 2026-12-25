@@ -1,0 +1,7 @@
+[
+  {
+    "name": "harness",
+    "status": "FAIL",
+    "error": "Error: UI wait timed out\n    at until (C:\\Users\\kamal\\Documents\\Codex\\2026-10-25\\c-users-kamal-gemini-config-skills\\work\\ux-v2-phase07\\verify-assistant.cjs:7:92)\n    at async C:\\Users\\kamal\\Documents\\Codex\\2026-10-25\\c-users-kamal-gemini-config-skills\\work\\ux-v2-phase07\\verify-assistant.cjs:18:69"
+  }
+]

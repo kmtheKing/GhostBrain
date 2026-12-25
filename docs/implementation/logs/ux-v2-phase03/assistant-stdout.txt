@@ -1,0 +1,159 @@
+
+[WorkerManager] Worker Thread READY | DB: C:\Users\kamal\Documents\Codex\2026-10-25\c-users-kamal-gemini-config-skills\work\ux-v2-phase03/profile-Rl3Y53/brain.sqlite
+[
+  {
+    "name": "real_bridge_no_node",
+    "status": "PASS"
+  },
+  {
+    "name": "empty_input_disabled",
+    "status": "PASS"
+  },
+  {
+    "name": "keyboard_multiline_and_real_search_stream",
+    "status": "PASS",
+    "detail": {
+      "rows": 2,
+      "sourceBytes": 78
+    }
+  },
+  {
+    "name": "real_citation_preview_and_focus_return",
+    "status": "PASS"
+  },
+  {
+    "name": "source_clears_on_devices_and_settings",
+    "status": "PASS"
+  },
+  {
+    "name": "source_missing_and_authorization_real_io",
+    "status": "PASS",
+    "detail": {
+      "originalOutsideUnchanged": true
+    }
+  },
+  {
+    "name": "history_survives_renderer_reload",
+    "status": "PASS"
+  },
+  {
+    "name": "sidebar_keyboard_and_input_shortcut_guard",
+    "status": "PASS"
+  },
+  {
+    "name": "dark_800_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 786,
+      "overflow": false,
+      "composerBottom": 586.400016784668,
+      "streamBottom": 372.40000915527344,
+      "composerTop": 464.8000183105469,
+      "mainBottom": 630.4000244140625
+    }
+  },
+  {
+    "name": "dark_1280_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1266,
+      "overflow": false,
+      "composerBottom": 586.400016784668,
+      "streamBottom": 370.40000915527344,
+      "composerTop": 464.8000183105469,
+      "mainBottom": 630.4000244140625
+    }
+  },
+  {
+    "name": "dark_1366_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1352,
+      "overflow": false,
+      "composerBottom": 634.3999862670898,
+      "streamBottom": 418.40000915527344,
+      "composerTop": 512.7999877929688,
+      "mainBottom": 678.4000244140625
+    }
+  },
+  {
+    "name": "dark_1920_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1906,
+      "overflow": false,
+      "composerBottom": 946.3999938964844,
+      "streamBottom": 718.4000396728516,
+      "composerTop": 812.7999877929688,
+      "mainBottom": 990.4000244140625
+    }
+  },
+  {
+    "name": "dark_zoom125",
+    "status": "PASS"
+  },
+  {
+    "name": "light_800_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 786,
+      "overflow": false,
+      "composerBottom": 586.400016784668,
+      "streamBottom": 372.40000915527344,
+      "composerTop": 464.8000183105469,
+      "mainBottom": 630.4000244140625
+    }
+  },
+  {
+    "name": "light_1280_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1266,
+      "overflow": false,
+      "composerBottom": 586.400016784668,
+      "streamBottom": 370.40000915527344,
+      "composerTop": 464.8000183105469,
+      "mainBottom": 630.4000244140625
+    }
+  },
+  {
+    "name": "light_1366_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1352,
+      "overflow": false,
+      "composerBottom": 634.3999862670898,
+      "streamBottom": 418.40000915527344,
+      "composerTop": 512.7999877929688,
+      "mainBottom": 678.4000244140625
+    }
+  },
+  {
+    "name": "light_1920_layout",
+    "status": "PASS",
+    "detail": {
+      "width": 1906,
+      "overflow": false,
+      "composerBottom": 946.3999938964844,
+      "streamBottom": 718.4000396728516,
+      "composerTop": 812.7999877929688,
+      "mainBottom": 990.4000244140625
+    }
+  },
+  {
+    "name": "light_zoom125",
+    "status": "PASS"
+  },
+  {
+    "name": "real_empty_index_response",
+    "status": "PASS"
+  },
+  {
+    "name": "clear_requires_confirmation_and_preserves_files",
+    "status": "PASS"
+  },
+  {
+    "name": "native_window_controls",
+    "status": "PASS"
+  }
+]

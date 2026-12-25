@@ -1,23 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import { Folder, Activity, Link2, Plus, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
+import { Folder, Activity, Link2, Plus, AlertCircle, CheckCircle2, RefreshCw, HardDrive, Trash2 } from 'lucide-react';
 import type { WatchedDirectory, TelemetryState, PairedClient } from '../types';
 
 interface LeftSidebarProps {
+  onlyKnowledge?: boolean;
   directories: WatchedDirectory[];
   telemetry: TelemetryState;
   pairedClients: PairedClient[];
   onAddDirectoryClick: () => void;
   onDirectoryClick?: (directory: WatchedDirectory) => void;
+  onRemoveFolder?: (id: string, path: string) => void;
+  onReindexFolder?: (path: string) => void;
   onOpenSettings?: () => void;
+  onInstallModel?: () => void;
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
+  onlyKnowledge = false,
   directories,
   telemetry,
   pairedClients,
   onAddDirectoryClick,
   onDirectoryClick,
+  onRemoveFolder,
+  onReindexFolder,
   onOpenSettings,
+  onInstallModel,
 }) => {
   const [indexProgress, setIndexProgress] = useState<{
     current: string;
@@ -40,13 +48,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   }, []);
 
   const totalVaultChunks = directories.reduce((acc, d) => acc + (d.chunks || 0), 0);
-  const hostTotalGB = (telemetry.hostTotalRamMB ? telemetry.hostTotalRamMB / 1024 : 16.0);
-  const hostUsedGB = (telemetry.hostUsedRamMB ? telemetry.hostUsedRamMB / 1024 : 5.8);
-  const hostRamPercent = Math.min(100, Math.round((hostUsedGB / hostTotalGB) * 100));
+  const hostTotalGB = (telemetry.hostTotalRamMB ? telemetry.hostTotalRamMB / 1024 : 0);
+  const hostUsedGB = (telemetry.hostUsedRamMB ? telemetry.hostUsedRamMB / 1024 : 0);
+  const hostRamPercent = Math.min(100, Math.round(hostTotalGB > 0 ? (hostUsedGB / hostTotalGB) * 100 : 0));
 
   return (
     <aside
-      className="w-full md:w-80 lg:w-84 flex flex-col bg-slate-50/90 dark:bg-zinc-950/70 overflow-y-auto transition-colors duration-200 border-r border-slate-200 dark:border-zinc-800 shrink-0 select-none"
+      className="w-full md:w-72 lg:w-80 flex flex-col bg-slate-50/90 dark:bg-zinc-950/70 min-w-0 overflow-x-hidden overflow-y-auto transition-colors duration-200 border-r border-slate-200 dark:border-zinc-800 shrink-0 select-none"
       data-purpose="left-sidebar"
     >
       {/* Section 1: Watched Directories */}
@@ -104,33 +112,78 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </p>
             </div>
           ) : (
-            directories.map((dir) => (
-              <div
-                key={dir.id}
-                onClick={() => onDirectoryClick?.(dir)}
-                className="group p-2.5 rounded-lg border border-slate-200/90 dark:border-zinc-800 hover:border-cyan-500/60 bg-white dark:bg-zinc-900/60 shadow-xs hover:shadow-sm transition cursor-pointer relative"
-                data-purpose={`vault-card-${dir.id}`}
-                title={`Click to filter search to ${dir.path}`}
-              >
-                <div className="flex items-center justify-between font-mono font-semibold text-xs text-slate-800 dark:text-zinc-200">
-                  <span className="truncate pr-2">{dir.path}</span>
-                  {dir.status === 'Live' ? (
-                    <span className="flex items-center space-x-1 text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 px-1.5 py-0.5 rounded font-medium shrink-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                      <span>Live</span>
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-slate-600 dark:text-zinc-400 font-mono bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 px-1.5 py-0.5 rounded font-medium shrink-0">
-                      {dir.status}
-                    </span>
-                  )}
+            directories.map((dir) => {
+              const basename = dir.path.split(/[\\/]/).pop() || dir.path;
+              const isCurrentlyIndexing = Boolean(
+                indexProgress &&
+                (indexProgress.folderPath === dir.path ||
+                  (indexProgress.current && indexProgress.current.toLowerCase().startsWith(dir.path.toLowerCase())))
+              );
+              return (
+                <div
+                  key={dir.id}
+                  onClick={() => onDirectoryClick?.(dir)}
+                  className="group p-2.5 rounded-lg border border-slate-200/90 dark:border-zinc-800 hover:border-cyan-500/60 bg-white dark:bg-zinc-900/60 shadow-xs hover:shadow-sm transition cursor-pointer relative"
+                  data-purpose={`vault-card-${dir.id}`}
+                  title={`Click to filter search to ${dir.path}`}
+                >
+                  <div className="flex items-center justify-between font-mono font-semibold text-xs text-slate-800 dark:text-zinc-200">
+                    <span className="truncate pr-2 font-bold text-slate-900 dark:text-zinc-100">{basename}</span>
+                    <div className="flex items-center space-x-1 shrink-0">
+                      {isCurrentlyIndexing ? (
+                        <span className="flex items-center space-x-1 text-[10px] text-cyan-700 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800/50 px-1.5 py-0.5 rounded font-medium">
+                          <RefreshCw className="w-2.5 h-2.5 text-cyan-500 animate-spin" />
+                          <span>Indexing</span>
+                        </span>
+                      ) : dir.status === 'Live' ? (
+                        <span className="flex items-center space-x-1 text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 px-1.5 py-0.5 rounded font-medium">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                          <span>Live</span>
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-600 dark:text-zinc-400 font-mono bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 px-1.5 py-0.5 rounded font-medium">
+                          {dir.status}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-[10px] text-slate-400 dark:text-zinc-500 truncate mt-0.5 font-mono" title={dir.path}>
+                    {dir.path}
+                  </div>
+
+                  <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-zinc-800/60 text-[11px] text-slate-500 dark:text-zinc-400 font-mono flex items-center justify-between">
+                    <span className="text-cyan-700 dark:text-cyan-400 font-semibold">{dir.chunks.toLocaleString()} chunks indexed</span>
+                    <div className="flex items-center space-x-1 opacity-80 group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onReindexFolder?.(dir.path);
+                        }}
+                        className={`p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-800 transition cursor-pointer ${
+                          isCurrentlyIndexing ? 'text-cyan-500 animate-spin' : 'text-slate-400 hover:text-cyan-500'
+                        }`}
+                        title={isCurrentlyIndexing ? 'Indexing in progress...' : 'Re-index this folder'}
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRemoveFolder?.(dir.id, dir.path);
+                        }}
+                        className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/40 text-slate-400 hover:text-red-500 transition cursor-pointer"
+                        title="Remove folder from index"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400 font-mono flex items-center justify-between">
-                  <span>{dir.chunks.toLocaleString()} chunks indexed</span>
-                  <span className="text-[10px] text-slate-400">{dir.engine}</span>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -146,6 +199,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </button>
       </section>
 
+      {!onlyKnowledge && <>
       {/* Section 2: Real System Telemetry */}
       <section className="p-3.5 border-b border-slate-200 dark:border-zinc-800 flex-1" data-purpose="system-telemetry-section">
         <div className="flex items-center space-x-1.5 text-slate-800 dark:text-zinc-200 font-bold uppercase tracking-wider text-xs mb-3 font-mono">
@@ -158,13 +212,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900/80 border border-slate-200 dark:border-zinc-800/90 shadow-xs">
             <div className="text-slate-500 dark:text-zinc-400 text-[10px] font-semibold">CPU LOAD</div>
             <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400 flex items-baseline justify-between mt-0.5">
-              <span>{telemetry.cpuLoad}%</span>
+              <span>{telemetry.cpuCores > 0 ? `${telemetry.cpuLoad}%` : '—'}</span>
               <span className="text-[9px] text-slate-400 dark:text-zinc-500 font-normal">{telemetry.cpuCores} Cores</span>
             </div>
             <div className="w-full bg-slate-100 dark:bg-zinc-800 h-1.5 rounded mt-1.5 overflow-hidden">
               <div
                 className="bg-emerald-500 dark:bg-emerald-400 h-full rounded transition-all duration-500"
-                style={{ width: `${Math.min(100, Math.max(3, telemetry.cpuLoad))}%` }}
+                style={{ width: `${Math.min(100, Math.max(0, telemetry.cpuLoad))}%` }}
               ></div>
             </div>
             <div className="text-[9px] text-slate-400 dark:text-zinc-500 truncate mt-1" title={telemetry.cpuModel}>
@@ -176,8 +230,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900/80 border border-slate-200 dark:border-zinc-800/90 shadow-xs">
             <div className="text-slate-500 dark:text-zinc-400 text-[10px] font-semibold">HOST RAM</div>
             <div className="text-sm font-bold text-slate-800 dark:text-zinc-200 flex items-baseline justify-between mt-0.5">
-              <span>{hostUsedGB.toFixed(1)}GB</span>
-              <span className="text-[9px] text-slate-400 dark:text-zinc-500 font-normal">/ {hostTotalGB.toFixed(0)}GB</span>
+              <span>{hostTotalGB > 0 ? `${hostUsedGB.toFixed(1)}GB` : '—'}</span>
+              <span className="text-[9px] text-slate-400 dark:text-zinc-500 font-normal">/ {hostTotalGB > 0 ? `${hostTotalGB.toFixed(0)}GB` : '—'}</span>
             </div>
             <div className="w-full bg-slate-100 dark:bg-zinc-800 h-1.5 rounded mt-1.5 overflow-hidden">
               <div
@@ -187,36 +241,70 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </div>
             <div className="text-[9px] text-slate-400 dark:text-zinc-500 mt-1 flex justify-between">
               <span>App RSS:</span>
-              <strong className="text-slate-600 dark:text-zinc-300">{telemetry.hostRamMB}MB</strong>
+              <strong className="text-slate-600 dark:text-zinc-300">{telemetry.hostRamMB > 0 ? `${telemetry.hostRamMB}MB` : '—'}</strong>
             </div>
           </div>
 
-          {/* ACTIVE HARDWARE PROFILE BADGE (Silent 3-Tier Auto-Switcher) */}
+          {/* HARDWARE PROFILE BADGE (Honest Status: Active only when model weights are online) */}
           <div
             onClick={onOpenSettings}
             className="col-span-2 p-2.5 rounded-lg bg-white dark:bg-zinc-900/80 border border-slate-200 dark:border-zinc-800/90 shadow-xs hover:border-cyan-500/50 cursor-pointer transition-all"
           >
             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide">
               <span className="text-slate-500 dark:text-zinc-400 font-mono">HARDWARE PROFILE</span>
-              <span className="flex items-center space-x-1 text-cyan-600 dark:text-cyan-400 font-semibold bg-cyan-50 dark:bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-200 dark:border-cyan-800">
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse"></span>
-                <span>{telemetry.installedModels?.[0]?.includes('GPU') ? 'GPU_HIGH' : telemetry.installedModels?.[0]?.includes('CPU') ? 'CPU_LITE' : 'ACTIVE TIER'}</span>
-              </span>
+              {telemetry.isModelOnline ? (
+                <span className="flex items-center space-x-1 text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span>{telemetry.installedModels?.[0]?.includes('GPU') ? 'GPU_HIGH' : telemetry.installedModels?.[0]?.includes('CPU') ? 'CPU_LITE' : 'ACTIVE TIER'}</span>
+                </span>
+              ) : (
+                <span className="flex items-center space-x-1 text-slate-500 dark:text-zinc-400 font-medium bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-zinc-700">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                  <span>NO LOCAL LLM</span>
+                </span>
+              )}
             </div>
 
             <div className="mt-1.5 space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 font-mono truncate max-w-[190px]" title={telemetry.installedModels?.[0] || 'Unified RAG'}>
-                  {telemetry.installedModels?.[0] || 'node-llama-cpp + 256-dim BLOB'}
+                <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 font-mono truncate max-w-[190px]" title={telemetry.isModelOnline && telemetry.installedModels?.[0] ? telemetry.installedModels[0] : 'No local model loaded'}>
+                  {telemetry.isModelOnline && telemetry.installedModels?.[0] ? telemetry.installedModels[0] : 'No local model loaded'}
                 </span>
-                <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-700 font-mono">
-                  Worker
+                <span className={`text-[10px] px-1.5 py-0.2 rounded border font-mono ${
+                  telemetry.isModelOnline
+                    ? 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-zinc-700'
+                    : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/50'
+                }`}>
+                  {telemetry.isModelOnline ? 'Worker' : 'Offline'}
                 </span>
               </div>
               <div className="text-[10px] text-slate-500 dark:text-zinc-400 flex items-center space-x-1.5">
-                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                <span>Auto-selected for your hardware (&lt;50ms RRF)</span>
+                {telemetry.isModelOnline ? (
+                  <>
+                    <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                    <span>LLM inference active on device</span>
+                  </>
+                ) : (
+                  <span className="text-slate-400">Click to install in Settings</span>
+                )}
               </div>
+              {!telemetry.isModelOnline && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (onInstallModel) {
+                      onInstallModel();
+                    } else if (onOpenSettings) {
+                      onOpenSettings();
+                    }
+                  }}
+                  className="w-full mt-2 py-1.5 px-2 rounded-md bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white font-bold text-[10px] shadow-xs flex items-center justify-center space-x-1.5 transition cursor-pointer"
+                >
+                  <HardDrive className="w-3 h-3" />
+                  <span>⚡ 1-Click Install Model</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -254,6 +342,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           )}
         </div>
       </section>
+      </>}
     </aside>
   );
 };

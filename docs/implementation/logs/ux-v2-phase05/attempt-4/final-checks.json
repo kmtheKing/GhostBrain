@@ -1,0 +1,43 @@
+[
+  {
+    "name": "completed_setup_and_theme_survive_restart",
+    "status": "PASS"
+  },
+  {
+    "name": "no_model_state_after_restart",
+    "status": "PASS"
+  },
+  {
+    "name": "light_600_onboarding_0",
+    "status": "FAIL",
+    "error": "Onboarding overflow"
+  },
+  {
+    "name": "light_600_onboarding_1",
+    "status": "FAIL",
+    "error": "Onboarding overflow"
+  },
+  {
+    "name": "light_600_onboarding_2",
+    "status": "FAIL",
+    "error": "Onboarding overflow"
+  },
+  {
+    "name": "light_600_onboarding_3",
+    "status": "FAIL",
+    "error": "Onboarding overflow"
+  },
+  {
+    "name": "adding_real_source_keeps_setup_open",
+    "status": "PASS"
+  },
+  {
+    "name": "light_600_onboarding_4",
+    "status": "FAIL",
+    "error": "Onboarding overflow"
+  },
+  {
+    "name": "review_revalidates_physical_sources",
+    "status": "PASS"
+  }
+]

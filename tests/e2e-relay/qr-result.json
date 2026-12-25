@@ -1,0 +1,147 @@
+{
+  "date": "2026-11-05",
+  "scope": "Live Chrome companion + isolated source-level desktop RelayClient; no desktop UI certification",
+  "checks": [
+    {
+      "name": "Live HTTP",
+      "status": "PASS",
+      "detail": {
+        "status": 200,
+        "contentType": "text/html"
+      }
+    },
+    {
+      "name": "QR deep-link handshake",
+      "status": "PASS",
+      "detail": "Actual IPC-generated fragment link opened live browser companion and authenticated; URL scrubbed"
+    },
+    {
+      "name": "Handshake",
+      "status": "PASS",
+      "detail": "QR/deep-link automatic pairing through actual deployed companion; not physical camera scan"
+    },
+    {
+      "name": "IndexedDB non-extractable happy path",
+      "status": "PASS",
+      "detail": {
+        "available": true,
+        "keyExtractable": false,
+        "keyType": "private",
+        "localStorageContainsPrivate": false
+      }
+    },
+    {
+      "name": "QR matrix camera/independent decode",
+      "status": "BLOCKED",
+      "detail": "Encoded matrix generated; independent decoder and physical camera not exercised"
+    },
+    {
+      "name": "Encrypted history hydration",
+      "status": "PASS",
+      "detail": "Synthetic persisted history rendered from actual deployed companion"
+    },
+    {
+      "name": "Device record visibility",
+      "status": "PASS",
+      "detail": "Actual isolated desktop SQLite record; desktop Connected Devices UI not exercised"
+    },
+    {
+      "name": "Q&A Sync",
+      "status": "PASS",
+      "detail": "Actual local GGUF through existing isolated source manager adapter, real deployed relay/UI; render timing is polling observation bound, not exact browser paint"
+    },
+    {
+      "name": "Replay rejection",
+      "status": "PASS",
+      "detail": "Actual native receiver explicitly rejected captured duplicate counter"
+    },
+    {
+      "name": "Device Revocation",
+      "status": "PASS",
+      "detail": "Previously enabled connected UI became explicitly revoked with disabled input and removed pin; native revoke API, desktop UI not exercised"
+    },
+    {
+      "name": "Reload remains locked after revoked pin removal",
+      "status": "PASS",
+      "detail": "Reload remains unauthenticated; saved pin cleared by revocation"
+    },
+    {
+      "name": "Wire confidentiality",
+      "status": "PASS",
+      "detail": {
+        "observedFrames": 37,
+        "types": [
+          "HELLO",
+          "PEER_STATUS",
+          "HELLO_ACK",
+          "DATA"
+        ],
+        "plaintextHistorySeen": false,
+        "plaintextSyncInit": false,
+        "dataFrames": 31,
+        "allDataEnvelopesHaveCiphertext": true
+      }
+    }
+  ],
+  "metrics": {
+    "liveHttpMs": 964.5544000000001,
+    "desktopSocketConnectMs": 860.0879000000002,
+    "companionReadyMs": 1067.2944000000002,
+    "pairingReadyMs": 2313.6633999999995,
+    "authorizedDeviceRecordMs": 2319.4097999999994,
+    "queryDecisionMs": 164.57960000000094,
+    "firstHostTokenMs": 717.4940000000006,
+    "hostDoneMs": 723.2641000000003,
+    "renderObservedMs": 888.1980000000003,
+    "hostDoneToObservedRenderMs": 164.9351000000006,
+    "revokeToDisabledMs": 172.13930000000073
+  },
+  "wire": {
+    "observedFrames": 37,
+    "types": [
+      "HELLO",
+      "PEER_STATUS",
+      "HELLO_ACK",
+      "DATA"
+    ],
+    "plaintextHistorySeen": false,
+    "plaintextSyncInit": false,
+    "dataFrames": 31,
+    "allDataEnvelopesHaveCiphertext": true
+  },
+  "cleanup": {
+    "tempDeleted": true
+  },
+  "liveHttp": {
+    "status": 200,
+    "contentType": "text/html"
+  },
+  "liveUi": {
+    "title": "GhostBrain Companion",
+    "body": "Skip to content\nGhostBrain\nCompanion\nLight\n\nDESKTOP COMPANION\n\nChat\n\nNot paired\n\nStart from your desktop\n\nCreate an invitation in desktop Connected Devices. Scan the QR code or enter your invitation code below.\n\nEnter desktop invitation\nDesktop conversation\nClear history\nYour conversation starts on the desktop\n\nNo authenticated history has been received. Chat stays unavailable until the desktop connection succeeds.\n\nAsk your desktop\n\nEnter to send · Shift+Enter for a new line\n\nSend\n\nGeneration depends on the desktop model. Remote cancellation is unavailable in this build.\n\nChat\nKnowledge\nDevices\nMore",
+    "url": "https://ghostbrain.kamalmoayed.workers.dev/remote/"
+  },
+  "qr": {
+    "generatedBy": "actual extracted devices:generatePairing IPC handler; isolated dependencies",
+    "matrixSize": 45,
+    "square": true,
+    "uriContainsCode": true,
+    "uriQueryEmpty": true,
+    "fragmentScrubbed": true,
+    "independentDecoder": "BLOCKED: BarcodeDetector unavailable"
+  },
+  "browserKeyStorage": {
+    "available": true,
+    "keyExtractable": false,
+    "keyType": "private",
+    "localStorageContainsPrivate": false
+  },
+  "revocationPrecondition": {
+    "inputEnabled": true,
+    "sessionConnected": true
+  },
+  "sourcePreservation": {
+    "count": 105,
+    "unchanged": true
+  }
+}

@@ -1,7 +1,13 @@
 # 01 — GhostBrain Main Core & Cloud Relay
 
-> **Project ID:** `P1-CORE` · **Status:** Phase 1 / Chapter 1 — ACTIVE · **Owner Lens:** Deep R&D
+> **Project ID:** `P1-CORE` · **Status:** Current codebase core (v0.1.x) · ACTIVE · Architectural divergences documented · **Owner Lens:** Deep R&D
 > **Depends on:** none · **Consumed by:** `P2-LICENSE` (feature gates), `P3-CLINIC` (LAN host mode), `P4-TUNING` (model slot)
+
+> [!NOTE]
+> **Codebase Reality & Architectural Divergence Notes (Phase 1 & 2 Audit):**
+> 1. **Embedded Worker vs. External Sidecar**: The active runtime uses an embedded worker child process (`apps/desktop/src/main/workers/rag-worker.js` with `node-llama-cpp`) rather than an external sidecar process (Ollama `:11434` or `llama-server` `:8080`).
+> 2. **Polynomial Hash Projections vs. ONNX Embeddings**: Active vector embeddings are generated using deterministic 256-dimensional polynomial DJB2 hash projections (`apps/desktop/src/main/db/vector-store.js`) rather than neural ONNX embeddings (`onnxruntime-node` with `all-MiniLM-L6-v2`).
+> 3. **Database Encryption**: `better-sqlite3-multiple-ciphers` is linked, but currently opened with standard unencrypted SQLite (`PRAGMA key` is unconfigured).
 
 ---
 

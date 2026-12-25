@@ -1,0 +1,30 @@
+[
+  {
+    "name": "knowledge_real_source",
+    "pass": false
+  },
+  {
+    "name": "source_actions_truthful",
+    "pass": true
+  },
+  {
+    "name": "dropzone_present",
+    "pass": true
+  },
+  {
+    "name": "source_path_visible",
+    "pass": true
+  },
+  {
+    "name": "pause_real_ipc",
+    "pass": true
+  },
+  {
+    "name": "remove_index_preserves_source",
+    "pass": true
+  },
+  {
+    "name": "sqlite_integrity",
+    "pass": true
+  }
+]

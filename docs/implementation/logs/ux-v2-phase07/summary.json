@@ -1,0 +1,18 @@
+[
+  {
+    "Name": "BLOCKED",
+    "Count": 2
+  },
+  {
+    "Name": "INFO",
+    "Count": 1
+  },
+  {
+    "Name": "NOT EXERCISED",
+    "Count": 1
+  },
+  {
+    "Name": "PASS",
+    "Count": 168
+  }
+]

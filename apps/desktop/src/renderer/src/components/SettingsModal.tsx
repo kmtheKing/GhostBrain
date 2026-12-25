@@ -1,1225 +1,696 @@
-import React, { useState, useEffect } from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {
-  Globe,
-  Shield,
-  Cpu,
-  Search,
-  Lock,
-  ArrowLeft,
-  Check,
-  Zap,
+  ShieldCheck,
   HardDrive,
-  Activity,
-  Sliders,
-  Sparkles,
-  Key,
-  QrCode,
+  FileText,
+  MessageSquare,
+  Save,
+  EyeOff,
+  WifiOff,
   Smartphone,
+  Lock,
+  Trash2,
+  FolderOpen,
+  Database,
+  CheckCircle2,
+  Sun,
+  Moon,
+  Monitor,
+  Check,
+  ExternalLink,
+  KeyRound,
+  Info,
   Tablet,
   Laptop,
-  Copy,
-  RefreshCw,
-  Trash2,
-  Wifi,
-  ExternalLink,
-  Radio,
-  FileCheck2,
-  ShieldAlert,
-  Plus,
-  FolderOpen,
-  SlidersHorizontal,
-  Gauge,
-  Layers,
-  AlertCircle,
-  CheckCircle2,
-  Server
+  History,
+  Copy
 } from 'lucide-react';
-import type { NetworkMode } from '../types';
+import { copyTextToClipboard } from '../lib/clipboard';
+import type {NetworkMode,TelemetryState} from '../types';
+import type {LicenseStatus,PairedDeviceRecord,SystemTelemetry,WatchedFolder} from '@ghostbrain/shared-types';
+import {Alert,Badge,Button,Input} from '../../../../../web/src/ui';
+import {Brand} from '../../../../../web/src/ui/Brand';
+import {ModelSetupPanel} from './ModelSetupPanel';
+import {PrivacyDashboard} from './PrivacyDashboard';
+import {UserErrorBanner} from './UserErrorBanner';
+import {toUserSafeError,type UserSafeError} from '../errors';
+import type {HardwareProfileView} from '../env';
+import './settings.css';
 
-import type { TelemetryState } from '../types';
-
+export type SettingsSection='general'|'appearance'|'license'|'network'|'llm'|'search'|'security'|'indexing'|'advanced';
+export type ThemePreference='dark'|'light'|'system';
 interface SettingsModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  currentMode: NetworkMode;
-  currentModel: string;
-  onSave: (mode: NetworkMode, model: string) => void;
-  telemetry?: TelemetryState;
+  isOpen:boolean;onClose:()=>void;currentMode:NetworkMode;currentModel:string;
+  onSave:(mode:NetworkMode,model:string)=>void;telemetry?:TelemetryState;initialTab?:SettingsSection;
+  themePreference:ThemePreference;onThemeChange:(theme:ThemePreference)=>boolean;
+  onNavigate:(destination:'knowledge'|'devices'|'models'|'privacy'|'activity')=>void;
 }
-
-type SettingsSection = 'network' | 'llm' | 'search' | 'security' | 'indexing';
-
-interface CustomModel {
+type DeviceHistoryItem = {
   id: string;
-  name: string;
-  backend: string;
-  quant: string;
-  context: string;
-  desc: string;
-  pathOrEndpoint: string;
-  ramEstimate: string;
-  isCustom: true;
+  name?: string;
+  kind?: string;
+  type?: string;
+  status?: string;
+  connectionType?: string;
+  isOnline?: boolean;
+  revoked?: boolean;
+  createdAt?: number | string;
+  connectedAt?: number | string;
+  lastPingAt?: number | string;
+  lastSeenAt?: number | string;
+  revokedAt?: number | string;
+};
+type CapturedKnowledgeItem = {
+  id?: string;
+  filename?: string;
+  fileName?: string;
+  name?: string;
+  absPath?: string;
+  path?: string;
+  relPath?: string;
+  folder?: string;
+  timestamp?: number | string;
+  createdAt?: number | string;
+  capturedAt?: number | string;
+  deviceName?: string;
+};
+function formatTimestamp(raw?: number | string): string {
+  if (raw === undefined || raw === null || raw === '') return 'Unavailable';
+  const date = new Date(raw);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString() : 'Unavailable';
+}
+function getDeviceStatusMeta(device: DeviceHistoryItem): {
+  label: string;
+  tone: 'success' | 'warning' | undefined;
+  rank: number;
+  isRevoked: boolean;
+} {
+  if (device.revoked || device.status === 'revoked') {
+    return { label: 'Revoked / Previously Connected', tone: undefined, rank: 2, isRevoked: true };
+  }
+  const isOnline = Boolean(
+    device.isOnline ||
+    device.status === 'active' ||
+    device.status === 'syncing' ||
+    device.connectionType?.includes('Connected')
+  );
+  if (isOnline) {
+    return { label: 'Active (Online)', tone: 'success', rank: 0, isRevoked: false };
+  }
+  return { label: 'Inactive (Idle)', tone: 'warning', rank: 1, isRevoked: false };
+}
+function renderDeviceIcon(kind?: string) {
+  const k = (kind || '').toLowerCase();
+  if (k === 'tablet') return <Tablet size={18} aria-hidden="true" />;
+  if (k === 'laptop' || k === 'desktop') return <Laptop size={18} aria-hidden="true" />;
+  return <Smartphone size={18} aria-hidden="true" />;
+}
+function extractBasename(p?: string): string {
+  if (!p) return 'Captured note';
+  return p.split(/[\\/]/).filter(Boolean).pop() || p;
 }
 
-
-
-interface ConnectedDevice {
-  id: string;
-  name: string;
-  type: 'mobile' | 'tablet' | 'laptop';
-  ip: string;
-  connectionType: 'Direct Wi-Fi P2P' | 'E2E Cloud Relay';
-  fingerprint: string;
-  status: 'active' | 'syncing' | 'idle';
-  lastPing: string;
-  permissions: 'Full Query + Clip' | 'Read-Only Query';
+const REMOTE_TRUST_QUOTE =
+  'Your computer stores and processes your knowledge. Your phone is a remote window into your desktop workspace. You control which device can connect.';
+const DEFAULT_DODO_CHECKOUT_URL='https://ghostbrain.kamalmoayed.workers.dev/#pricing';
+const CLAIM_PORTAL_URL='https://ghostbrain.kamalmoayed.workers.dev/claim';
+function formatPlanTier(raw?:string|null):string{
+  if(!raw||raw==='FREE_STARTER')return 'Free Starter';
+  if(raw==='PERSONAL'||raw==='PERSONAL_PRO')return 'Personal Pro';
+  if(raw==='CLOUD+'||raw==='CLOUD_PLUS')return 'Cloud+';
+  if(raw==='CLINIC')return 'Clinic Air-Gap';
+  return raw.replace(/_/g,' ').toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
 }
+const sections: [SettingsSection,string][]=[['general','General'],['appearance','Appearance'],['license','License & Plan'],['llm','AI & Performance'],['indexing','Knowledge & Indexing'],['network','Devices & Connections'],['security','Privacy & Security'],['advanced','Advanced']];
+export function SettingsModal({isOpen,onClose,currentMode,currentModel,onSave,initialTab='general',themePreference,onThemeChange,onNavigate}:SettingsModalProps){
+  const ref=useRef<HTMLDialogElement>(null);
+  const [tab,setTab]=useState<SettingsSection>(initialTab);
+  const [system,setSystem]=useState<SystemTelemetry|null>(null);
+  const [hardware,setHardware]=useState<HardwareProfileView|null>(null);
+  const [togglingCpu,setTogglingCpu]=useState(false);
+  const [hwRefreshKey,setHwRefreshKey]=useState(0);
+  const [relay,setRelay]=useState<boolean|null>(null);
+  const [relayPeers,setRelayPeers]=useState<number>(0);
+  const [watchedFolders,setWatchedFolders]=useState<WatchedFolder[]|null>(null);
+  const [pairedDevices,setPairedDevices]=useState<PairedDeviceRecord[]|null>(null);
+  const [deviceHistory,setDeviceHistory]=useState<DeviceHistoryItem[]|null>(null);
+  const [capturedItems,setCapturedItems]=useState<CapturedKnowledgeItem[]|null>(null);
+  const [revokingId,setRevokingId]=useState<string>('');
+  const [copiedPathKey,setCopiedPathKey]=useState<string>('');
+  const [license,setLicense]=useState<(LicenseStatus&{effectiveTier?:string;email?:string;folderLimit?:number|null;checkoutUrl?:string})|null>(null);
+  const [licenseKeyInput,setLicenseKeyInput]=useState('');
+  const [activating,setActivating]=useState(false);
+  const [confirmReset,setConfirmReset]=useState(false);
+  const [resetting,setResetting]=useState(false);
+  const [error,setError]=useState<UserSafeError|null>(null);
+  const [saved,setSaved]=useState('');
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({
-  isOpen,
-  onClose,
-  currentMode,
-  currentModel,
-  onSave,
-  telemetry,
-}) => {
-  const [activeTab, setActiveTab] = useState<SettingsSection>('network');
-  const [selectedMode, setSelectedMode] = useState<NetworkMode>(currentMode);
-  const [selectedModel, setSelectedModel] = useState(currentModel);
-  const [vectorWeight, setVectorWeight] = useState(60);
-  const [sqlCipherActive, setSqlCipherActive] = useState(true);
-  const [debounceMs, setDebounceMs] = useState(500);
-  const [lowPowerGamingMode, setLowPowerGamingMode] = useState(false);
-  const [isSavedToast, setIsSavedToast] = useState(false);
-
-  // User-Centric Local LLM Performance Tier State
-  const [selectedTier, setSelectedTier] = useState<'low' | 'balanced' | 'high'>(() => {
-    return (localStorage.getItem('ghostbrain_active_tier') as any) || 'balanced';
-  });
-  const [isSettingUpTier, setIsSettingUpTier] = useState(false);
-  const [tierProgress, setTierProgress] = useState(0);
-
-  // On-Demand Recommended Model Installer State
-  const [isInstallingModel, setIsInstallingModel] = useState(false);
-  const [modelInstallProgress, setModelInstallProgress] = useState<{
-    percent: number;
-    downloadedMB: number;
-    totalMB: number;
-    modelName: string;
-  } | null>(null);
-  const [modelInstallSuccess, setModelInstallSuccess] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (window.ghostbrain?.onModelInstallProgress) {
-      const unsub = window.ghostbrain.onModelInstallProgress((prog: any) => {
-        setModelInstallProgress(prog);
-      });
-      return () => unsub?.();
+  const loadDeviceHistory=async()=>{
+    const bridge=window.ghostbrain as any;
+    let rawHistory:any=null;
+    if(bridge?.getDeviceHistory){
+      rawHistory=await bridge.getDeviceHistory().catch(()=>null);
     }
-  }, []);
-
-  const handleInstallRecommended = async () => {
-    setIsInstallingModel(true);
-    setModelInstallSuccess(null);
-    try {
-      if (window.ghostbrain?.installRecommendedModel) {
-        const res = await window.ghostbrain.installRecommendedModel();
-        if (res?.success) {
-          setModelInstallSuccess(res.modelName);
-        }
-      }
-    } catch (err) {
-      console.error('Model install error:', err);
-    } finally {
-      setIsInstallingModel(false);
-    }
-  };
-
-  // Local LLM Model Management State
-  const [modelFilter, setModelFilter] = useState<'all' | 'default' | 'custom'>('all');
-  const [isAddingModel, setIsAddingModel] = useState(false);
-  const [customModels, setCustomModels] = useState<CustomModel[]>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_custom_models');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return [];
-  });
-
-  // Custom Model Form Inputs
-  const [newModelName, setNewModelName] = useState('');
-  const [newModelPath, setNewModelPath] = useState('');
-  const [newModelBackend, setNewModelBackend] = useState('llama.cpp');
-  const [newModelQuant, setNewModelQuant] = useState('Q4_K_M');
-  const [newModelContext, setNewModelContext] = useState('16,384 tokens');
-  const [newModelDesc, setNewModelDesc] = useState('');
-  const [modelFormError, setModelFormError] = useState('');
-  const [installingModel, setInstallingModel] = useState<string | null>(null);
-  const [installedModels, setInstalledModels] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_installed_models');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return [];
-  });
-
-  const handleInstallAndConnectModel = (modelName: string) => {
-    setInstallingModel(modelName);
-    setTimeout(() => {
-      setInstallingModel(null);
-      setSelectedModel(modelName);
-      if (!installedModels.includes(modelName)) {
-        const next = [...installedModels, modelName];
-        setInstalledModels(next);
-        try {
-          localStorage.setItem('ghostbrain_installed_models', JSON.stringify(next));
-        } catch {}
-      }
-    }, 900);
-  };
-
-  // Live System RAM Allocation State
-  const hostTotalRamGB = 16.0;
-  const osReservedRamGB = 4.0;
-  const [ramBudgetGB, setRamBudgetGB] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_ram_budget_gb');
-      if (saved) return Number(saved);
-    } catch {}
-    return 6.0;
-  });
-
-  // Hardware Specifications State
-  const [gpuOffloadLayers, setGpuOffloadLayers] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_gpu_layers');
-      if (saved) return Number(saved);
-    } catch {}
-    return 28;
-  });
-  const [gpuBackend, setGpuBackend] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_gpu_backend');
-      if (saved) return saved;
-    } catch {}
-    return 'auto';
-  });
-  const [cpuThreads, setCpuThreads] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_cpu_threads');
-      if (saved) return Number(saved);
-    } catch {}
-    return 6;
-  });
-  const [kvCacheSizeMB, setKvCacheSizeMB] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_kv_cache_size');
-      if (saved) return Number(saved);
-    } catch {}
-    return 1024;
-  });
-  const [kvCacheType, setKvCacheType] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_kv_cache_type');
-      if (saved) return saved;
-    } catch {}
-    return 'q8_0';
-  });
-  const [flashAttention, setFlashAttention] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_flash_attention');
-      if (saved !== null) return saved === 'true';
-    } catch {}
-    return true;
-  });
-  const [mmapEnabled, setMmapEnabled] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('ghostbrain_mmap');
-      if (saved !== null) return saved === 'true';
-    } catch {}
-    return true;
-  });
-
-  // Mobile Pairing State
-  const [otpCode, setOtpCode] = useState('GB-8492-XQ71');
-  const [countdownSec, setCountdownSec] = useState(294); // ~5 min countdown
-  const [copiedOtp, setCopiedOtp] = useState(false);
-  const [enableMdns, setEnableMdns] = useState(true);
-  const [allowMobileClipper, setAllowMobileClipper] = useState(true);
-  const [restrictFolderScope, setRestrictFolderScope] = useState(false);
-
-  // Connected Devices List
-  const [connectedDevices, setConnectedDevices] = useState<ConnectedDevice[]>([
-    {
-      id: 'dev-1',
-      name: 'iPhone 16 Pro — Mobile Safari',
-      type: 'mobile',
-      ip: '192.168.1.42',
-      connectionType: 'Direct Wi-Fi P2P',
-      fingerprint: 'ed25519:7f84...2e91',
-      status: 'active',
-      lastPing: '2s ago',
-      permissions: 'Full Query + Clip',
-    },
-    {
-      id: 'dev-2',
-      name: 'iPad Pro 12.9" — Safari PWA',
-      type: 'tablet',
-      ip: '192.168.1.45',
-      connectionType: 'E2E Cloud Relay',
-      fingerprint: 'ed25519:3b19...99a0',
-      status: 'idle',
-      lastPing: '18m ago',
-      permissions: 'Read-Only Query',
-    },
-  ]);
-
-  useEffect(() => {
-    setSelectedMode(currentMode);
-    setSelectedModel(currentModel);
-  }, [currentMode, currentModel]);
-
-  const loadPairingAndDevices = async () => {
-    if (window.ghostbrain?.generatePairingSession) {
-      try {
-        const session = await window.ghostbrain.generatePairingSession();
-        if (session) {
-          setOtpCode(session.userCode);
-          setCountdownSec(session.expiresInSec || 300);
-        }
-      } catch (err) {
-        console.error('Failed to generate pairing session:', err);
-      }
-    }
-    if (window.ghostbrain?.listPairedDevices) {
-      try {
-        const devices = await window.ghostbrain.listPairedDevices();
-        if (devices && devices.length > 0) {
-          setConnectedDevices(devices as any);
-        }
-      } catch (err) {
-        console.error('Failed to load paired devices:', err);
-      }
-    }
-  };
-
-  // Countdown timer and live pairing session load
-  useEffect(() => {
-    if (!isOpen || activeTab !== 'network') return;
-    loadPairingAndDevices();
-
-    const interval = setInterval(() => {
-      setCountdownSec((prev) => (prev > 1 ? prev - 1 : 300));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isOpen, activeTab]);
-
-  // Handle ESC key to close full-screen settings
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
-  const handleApply = (e?: React.FormEvent) => {
-    e?.preventDefault();
-    onSave(selectedMode, selectedModel);
-    if (window.ghostbrain?.setPowerMode) {
-      window.ghostbrain.setPowerMode(lowPowerGamingMode ? 'low-power' : 'performance');
-    }
-    try {
-      localStorage.setItem('ghostbrain_ram_budget_gb', String(ramBudgetGB));
-      localStorage.setItem('ghostbrain_gpu_layers', String(gpuOffloadLayers));
-      localStorage.setItem('ghostbrain_gpu_backend', gpuBackend);
-      localStorage.setItem('ghostbrain_cpu_threads', String(cpuThreads));
-      localStorage.setItem('ghostbrain_kv_cache_size', String(kvCacheSizeMB));
-      localStorage.setItem('ghostbrain_kv_cache_type', kvCacheType);
-      localStorage.setItem('ghostbrain_flash_attention', String(flashAttention));
-      localStorage.setItem('ghostbrain_mmap', String(mmapEnabled));
-      localStorage.setItem('ghostbrain_custom_models', JSON.stringify(customModels));
-    } catch {}
-    setIsSavedToast(true);
-    setTimeout(() => {
-      setIsSavedToast(false);
-      onClose();
-    }, 600);
-  };
-
-  const handleAddCustomModel = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newModelName.trim()) {
-      setModelFormError('Please provide a descriptive model name.');
+    if(rawHistory&&typeof rawHistory==='object'&&!Array.isArray(rawHistory)){
+      const list=Array.isArray(rawHistory.devices)?rawHistory.devices:[];
+      const captured=Array.isArray(rawHistory.capturedItems)?rawHistory.capturedItems:[];
+      setDeviceHistory(list);
+      setPairedDevices(list);
+      setCapturedItems(captured);
       return;
     }
-    if (!newModelPath.trim()) {
-      setModelFormError('Please specify the local .gguf file path or server endpoint URL.');
+    if(Array.isArray(rawHistory)){
+      setDeviceHistory(rawHistory);
+      setPairedDevices(rawHistory);
+      setCapturedItems([]);
       return;
     }
-    const modelId = `custom-${Date.now()}`;
-    const newModel: CustomModel = {
-      id: modelId,
-      name: newModelName.trim(),
-      pathOrEndpoint: newModelPath.trim(),
-      backend: newModelBackend,
-      quant: newModelQuant,
-      context: newModelContext,
-      desc: newModelDesc.trim() || 'User-registered custom local inference model.',
-      ramEstimate: `${(ramBudgetGB * 0.75).toFixed(1)} GB`,
-      isCustom: true
-    };
-    const updated = [newModel, ...customModels];
-    setCustomModels(updated);
-    setSelectedModel(newModel.name);
-    try {
-      localStorage.setItem('ghostbrain_custom_models', JSON.stringify(updated));
-    } catch {}
-    setNewModelName('');
-    setNewModelPath('');
-    setNewModelDesc('');
-    setModelFormError('');
-    setIsAddingModel(false);
-  };
-
-  const handleDeleteCustomModel = (id: string, name: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const updated = customModels.filter((m) => m.id !== id);
-    setCustomModels(updated);
-    try {
-      localStorage.setItem('ghostbrain_custom_models', JSON.stringify(updated));
-    } catch {}
-    if (selectedModel === name) {
-      setSelectedModel('Gemma-2-2B');
+    const fallbackDevices=bridge?.listDevices
+      ?await bridge.listDevices().catch(()=>null)
+      :await window.ghostbrain.listPairedDevices?.().catch(()=>null);
+    if(Array.isArray(fallbackDevices)){
+      setDeviceHistory(fallbackDevices);
+      setPairedDevices(fallbackDevices);
+    }else{
+      setDeviceHistory([]);
+    }
+    const files=await window.ghostbrain.listWorkspaceFiles?.().catch(()=>null);
+    if(Array.isArray(files)){
+      const notes=files
+        .filter((f:any)=>/^Quick-Note-/i.test(String(f?.name||extractBasename(f?.path))))
+        .map((f:any)=>({
+          id:f.path,
+          fileName:f.name||extractBasename(f.path),
+          path:f.path,
+          relPath:f.relPath,
+          timestamp:f.modifiedAt||f.mtimeMs
+        }));
+      setCapturedItems(notes);
+    }else{
+      setCapturedItems([]);
     }
   };
 
-  const handleRegenerateOtp = async () => {
-    if (window.ghostbrain?.generatePairingSession) {
-      try {
-        const session = await window.ghostbrain.generatePairingSession();
-        if (session) {
-          setOtpCode(session.userCode);
-          setCountdownSec(300);
-          return;
-        }
-      } catch {}
+  useEffect(()=>{const node=ref.current!;if(isOpen){const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;setTab(initialTab);setError(null);setSaved('');if(!node.open)node.showModal();let active=true;void Promise.all([window.ghostbrain.getSystemTelemetry(),window.ghostbrain.getRelayStatus(),window.ghostbrain.getLicenseStatus().catch(()=>null),window.ghostbrain.getHardwareProfile?.().catch(()=>null),window.ghostbrain.listFolders?.().catch(()=>null)??Promise.resolve(null),loadDeviceHistory().catch(()=>null)]).then(([s,r,l,hw,folders])=>{if(active){setSystem(s);setRelay(r.connected);setRelayPeers(Number(r.peersCount||0));setLicense(l as any);if(hw)setHardware(hw);if(Array.isArray(folders))setWatchedFolders(folders)}}).catch((err)=>active&&setError(toUserSafeError(err,'system')));return()=>{active=false;if(node.open)node.close();requestAnimationFrame(()=>{if(previous?.isConnected)previous.focus();else document.querySelector<HTMLButtonElement>('[data-destination=settings]')?.focus()})}}else if(node.open)node.close()},[isOpen,initialTab]);
+
+  const handleRevokeDevice=async(deviceId:string)=>{
+    if(!window.ghostbrain?.revokePairedDevice||revokingId)return;
+    setRevokingId(deviceId);
+    setError(null);
+    setSaved('');
+    try{
+      const ok=await window.ghostbrain.revokePairedDevice(deviceId);
+      if(!ok)throw new Error('Revoke failed');
+      await loadDeviceHistory();
+      setSaved('Device access revoked immediately.');
+    }catch(err){
+      setError(toUserSafeError(err,'relay'));
+    }finally{
+      setRevokingId('');
     }
-    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-    const nums = '23456789';
-    const randPart1 = Array.from({ length: 4 }, () => nums[Math.floor(Math.random() * nums.length)]).join('');
-    const randPart2 = Array.from({ length: 4 }, () => letters[Math.floor(Math.random() * letters.length)]).join('');
-    setOtpCode(`GB-${randPart1}-${randPart2}`);
-    setCountdownSec(300);
   };
 
-  const handleCopyOtp = () => {
-    navigator.clipboard?.writeText(otpCode);
-    setCopiedOtp(true);
-    setTimeout(() => setCopiedOtp(false), 2000);
+  const handleCopyPath=async(key:string,value:string)=>{
+    if(await copyTextToClipboard(value)){
+      setCopiedPathKey(key);
+      setTimeout(()=>setCopiedPathKey(curr=>curr===key?'':curr),2000);
+    }
   };
 
-  const handleDisconnectDevice = async (id: string) => {
-    if (window.ghostbrain?.revokePairedDevice) {
-      try {
-        await window.ghostbrain.revokePairedDevice(id);
-      } catch (err) {
-        console.error('Failed to revoke device via IPC:', err);
+  const handleToggleForceCpu=async(nextEnabled:boolean)=>{
+    if(!window.ghostbrain?.setForceCpuOnly)return;
+    setTogglingCpu(true);
+    setError(null);
+    setSaved('');
+    try{
+      const updated=await window.ghostbrain.setForceCpuOnly(nextEnabled);
+      setHardware(updated);
+      setHwRefreshKey(k=>k+1);
+      setSaved(nextEnabled?'Force CPU-Only Mode enabled. Hardware recommendations recalculated.':'Force CPU-Only Mode disabled. Hardware acceleration re-evaluated.');
+    }catch(err){
+      setError(toUserSafeError(err,'system'));
+    }finally{
+      setTogglingCpu(false);
+    }
+  };
+
+  const handleActivateLicense=async()=>{
+    if(!licenseKeyInput.trim())return;
+    setActivating(true);
+    setError(null);
+    setSaved('');
+    try{
+      await window.ghostbrain.activateLicense(licenseKeyInput.trim());
+      const updated=await window.ghostbrain.getLicenseStatus();
+      setLicense(updated as any);
+      setLicenseKeyInput('');
+      setSaved(`License activated: ${formatPlanTier((updated as any).effectiveTier||updated.tier)}`);
+    }catch(err:any){
+      setError(toUserSafeError(err,'license'));
+    }finally{
+      setActivating(false);
+    }
+  };
+
+  const rawTier=license?.effectiveTier||(license?.status==='active'?license.tier:'FREE_STARTER');
+  const isFreeStarter=!rawTier||rawTier==='FREE_STARTER';
+  const activeTierLabel=formatPlanTier(rawTier);
+  const rawCheckoutUrl=license?.checkoutUrl||DEFAULT_DODO_CHECKOUT_URL;
+  const checkoutUrl=rawCheckoutUrl.includes('/buy/ghostbrain-pro')?DEFAULT_DODO_CHECKOUT_URL:rawCheckoutUrl;
+  const folderAllowanceLabel=license?.folderLimit
+    ?`${license.folderLimit} watched folder${license.folderLimit===1?'':'s'}`
+    :isFreeStarter
+    ?'1 watched folder'
+    :'Unlimited folders';
+  const totalIndexedChunks=(watchedFolders||[]).reduce((sum,f)=>sum+Number(f.chunkCount||0),0);
+  const activePairedDevices=(pairedDevices||[]).filter(d=>d.status!=='revoked');
+  const liveConnectedPeers=Math.max(relayPeers,activePairedDevices.filter(d=>d.status==='active'||d.status==='syncing'||d.connectionType?.includes('Connected')).length);
+  const workspaceRootPath=system?.platform==='darwin'
+    ?'~/Library/Application Support/GhostBrain'
+    :system?.platform==='linux'
+    ?'~/.config/GhostBrain'
+    :'%APPDATA%\\GhostBrain';
+  const localDataPath=`${workspaceRootPath}${system?.platform==='win32'||!system?.platform?'\\data':'/data'}`;
+
+  const handleOpenClaimPortal=()=>{
+    setError(null);
+    setSaved('');
+    if(typeof navigator!=='undefined'&&navigator.onLine===false){
+      setError(toUserSafeError('offline','relay'));
+      return;
+    }
+    try{
+      const opened=window.open(CLAIM_PORTAL_URL,'_blank','noopener,noreferrer');
+      if(!opened){
+        setError(toUserSafeError('popup blocked','unknown'));
+      }else{
+        setSaved('Opened GhostBrain Key Retrieval (/claim) in your browser.');
       }
+    }catch(err){
+      setError(toUserSafeError(err,'unknown'));
     }
-    setConnectedDevices((prev) => prev.filter((d) => d.id !== id));
   };
 
-  const formatCountdown = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  const handleUpgradeClick=()=>{
+    setError(null);
+    setSaved('');
+    if(typeof navigator!=='undefined'&&navigator.onLine===false){
+      setError(toUserSafeError('offline','relay'));
+      return;
+    }
+    try{
+      const opened=window.open(checkoutUrl,'_blank','noopener,noreferrer');
+      if(!opened){
+        setError(toUserSafeError('popup blocked','unknown'));
+      }else{
+        setSaved('Opened GhostBrain Pricing & Checkout in your browser. Paste your GB1 license key below once issued.');
+      }
+    }catch(err){
+      setError(toUserSafeError(err,'unknown'));
+    }
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col bg-slate-100 dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 font-mono animate-in fade-in duration-200 select-none overflow-hidden"
-      role="dialog"
-      aria-modal="true"
-    >
-      {/* Top Navigation & Action Header */}
-      <header className="h-14 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between px-6 shrink-0 shadow-xs">
-        <div className="flex items-center space-x-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex items-center space-x-2 text-xs font-bold text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-            title="Return to Main Workstation (Esc)"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Workstation</span>
-            <kbd className="text-[10px] bg-slate-200 dark:bg-zinc-800 px-1 py-0.2 rounded text-slate-500 dark:text-zinc-400">Esc</kbd>
-          </button>
+  const handleResetAppData=async()=>{
+    setResetting(true);
+    setError(null);
+    setSaved('');
+    try{
+      if(window.ghostbrain?.resetAppData){
+        await window.ghostbrain.resetAppData({keepModels:true});
+      }else{
+        await window.ghostbrain?.clearChatHistory?.();
+      }
+      try{
+        localStorage.removeItem('ghostbrain_onboarding_complete');
+        localStorage.setItem('ghostbrain_onboarding_step','welcome');
+        for(const key of Object.keys(localStorage)){
+          if(/onboarding/i.test(key)&&key!=='ghostbrain_onboarding_step'){
+            localStorage.removeItem(key);
+          }
+        }
+      }catch{}
+      setConfirmReset(false);
+      setSaved('Application data reset to clean state. Returning to Welcome Setup…');
+      setTimeout(()=>window.location.reload(),600);
+    }catch(err:any){
+      setError(toUserSafeError(err,'system'));
+    }finally{
+      setResetting(false);
+    }
+  };
 
-          <div className="h-5 w-[1px] bg-slate-200 dark:bg-zinc-800" />
-
-          <div>
-            <h1 className="text-sm font-bold text-slate-900 dark:text-zinc-100 flex items-center space-x-2">
-              <Sliders className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-              <span>GhostBrain System &amp; Network Settings</span>
-            </h1>
-            <p className="text-[10px] text-slate-500 dark:text-zinc-400">
-              Connections, mobile pairing, QR authentication, hardware allocation &amp; SQLite security
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center space-x-3">
-          {isSavedToast && (
-            <span className="flex items-center space-x-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-bold animate-in fade-in">
-              <Check className="w-4 h-4" />
-              <span>Changes Saved!</span>
-            </span>
-          )}
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-zinc-800 text-xs font-semibold text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-          >
-            Cancel
-          </button>
-
-          <button
-            type="button"
-            onClick={handleApply}
-            className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white font-bold text-xs shadow-md shadow-cyan-600/20 transition cursor-pointer flex items-center space-x-1.5"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>Save &amp; Apply Changes</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Full-Screen Layout */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left Section Navigation Sidebar */}
-        <aside className="w-64 md:w-72 bg-white/70 dark:bg-zinc-900/60 border-r border-slate-200 dark:border-zinc-800 p-4 flex flex-col shrink-0 overflow-y-auto">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 px-3 py-2">
-            Configuration Domains
-          </div>
-
-          {[
-            { id: 'network', label: 'Connections & Network', icon: Globe, desc: 'Mobile pairing, QR code & relay' },
-            { id: 'llm', label: 'Local LLM & Hardware', icon: Cpu, desc: 'Model selection & VRAM mode' },
-            { id: 'search', label: 'Hybrid RRF Search', icon: Search, desc: 'Vector vs BM25 weights' },
-            { id: 'security', label: 'Security & SQLCipher', icon: Lock, desc: 'AES-256 database keys' },
-            { id: 'indexing', label: 'File Ingestion & Watcher', icon: HardDrive, desc: 'BLAKE3 & debounce' },
-          ].map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                type="button"
-                key={item.id}
-                onClick={() => setActiveTab(item.id as SettingsSection)}
-                className={`w-full flex items-start space-x-3 p-3 rounded-xl text-left transition cursor-pointer ${
-                  isActive
-                    ? 'bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800/60 shadow-xs'
-                    : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800/60 hover:text-slate-900 dark:hover:text-zinc-200 border border-transparent'
-                }`}
-              >
-                <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${isActive ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-400'}`} />
-                <div>
-                  <div className="text-xs font-bold leading-tight">{item.label}</div>
-                  <div className="text-[10px] text-slate-400 dark:text-zinc-500 mt-0.5">{item.desc}</div>
-                </div>
-              </button>
-            );
-          })}
-
-          {/* Bottom Left: Package Tier & Engine Version Card */}
-          <div className="mt-auto pt-6">
-            <div className="p-3.5 rounded-xl bg-slate-100/90 dark:bg-zinc-900/90 border border-slate-200 dark:border-zinc-800/90 text-[11px] space-y-2 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800 dark:text-zinc-100 flex items-center space-x-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-cyan-500" />
-                  <span>GhostBrain Desktop</span>
-                </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-bold bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">
-                  v0.0.1
-                </span>
-              </div>
-
-              <div className="space-y-1 text-[10px] text-slate-500 dark:text-zinc-400 font-mono">
-                <div className="flex justify-between items-center">
-                  <span>Package Tier:</span>
-                  <strong className="text-slate-700 dark:text-zinc-200 font-semibold">Personal Edition ($49/yr)</strong>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span>Core Library:</span>
-                  <span className="text-slate-600 dark:text-zinc-400">@ghostbrain/core v0.0.1</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span>Channel:</span>
-                  <span className="text-slate-600 dark:text-zinc-400">Stable Release</span>
-                </div>
-                <div className="flex justify-between items-center pt-1 border-t border-slate-200/60 dark:border-zinc-800/60">
-                  <span>License:</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center space-x-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    <span>Perpetual Fallback Active</span>
-                  </span>
-                </div>
-              </div>
+  return <dialog ref={ref} className="gb-settings gb-ui" aria-labelledby="settings-title" onCancel={event=>{if(event.target===event.currentTarget){event.preventDefault();onClose()}}}>
+    <header className="gb-settings-header"><Brand/><div><h1 id="settings-title">Settings</h1><p className="gb-muted">Preferences and local setup</p></div><Button variant="secondary" onClick={onClose}>Back to workspace</Button></header>
+    <div className="gb-settings-body"><nav className="gb-settings-nav" aria-label="Settings sections">{sections.map(([id,label])=><Button variant="ghost" key={id} aria-current={tab===id?'page':undefined} onClick={()=>{setTab(id);setSaved('');setError(null)}}>{label}</Button>)}</nav>
+    <main className="gb-settings-content">{error&&<UserErrorBanner error={error} onAction={(err)=>{setError(null);if(err.code==='LICENSE_INVALID')setTab('license');}} onDismiss={()=>setError(null)}/>}{saved&&<Alert title="Updated" tone="success">{saved}</Alert>}
+      {tab==='general'&&<section data-purpose="settings-general-tab">
+        <div className="gb-privacy-hero">
+          <div className="gb-privacy-hero-title">
+            <span className="gb-privacy-shield is-brand" aria-hidden="true"><Info size={20}/></span>
+            <div>
+              <h2>General</h2>
+              <p>Overview of your GhostBrain Desktop workspace and local environment.</p>
             </div>
           </div>
-        </aside>
+          <Badge>v0.1.2</Badge>
+        </div>
 
-        {/* Right Settings Detail Workspace */}
-        <main className="flex-1 p-6 md:p-10 overflow-y-auto bg-slate-50 dark:bg-zinc-950">
-          <div className="max-w-4xl space-y-8">
-            {/* 1. CONNECTIONS & NETWORK (PRIMARY TAB) */}
-            {activeTab === 'network' && (
-              <section className="space-y-6 animate-in fade-in">
-                {/* Header */}
-                <div className="pb-4 border-b border-slate-200 dark:border-zinc-800">
-                  <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100 flex items-center space-x-2">
-                    <Globe className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-                    <span>Connections &amp; Mobile Interaction</span>
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-                    Pair phones, tablets and web clients to query your second brain with zero-knowledge encryption.
-                  </p>
-                </div>
+        <div className="gb-privacy-stats">
+          <div className="gb-privacy-stat">
+            <span>App version</span>
+            <strong>0.1.2</strong>
+            <small>GhostBrain Desktop</small>
+          </div>
+          <div className="gb-privacy-stat">
+            <span>Current plan</span>
+            <strong>{activeTierLabel}</strong>
+            <small>{folderAllowanceLabel}</small>
+          </div>
+          <div className="gb-privacy-stat">
+            <span>Watched folders</span>
+            <strong>{watchedFolders===null?'—':watchedFolders.length.toLocaleString()}</strong>
+            <small>{watchedFolders===null?'Checking…':`${totalIndexedChunks.toLocaleString()} searchable sections`}</small>
+          </div>
+          <div className="gb-privacy-stat">
+            <span>Local AI engine</span>
+            <strong>{system?.isModelOnline?'Ready':'Search Only'}</strong>
+            <small>{system?.isModelOnline?(system.activeModelName||'On-device model loaded'):'Download anytime in AI & Performance'}</small>
+          </div>
+        </div>
 
-                {/* THE STAR FEATURE: MOBILE PAIRING & DYNAMIC QR CODE CARD */}
-                <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-6">
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800/80">
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-zinc-100 flex items-center space-x-2">
-                        <Smartphone className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-                        <span>Pair New Mobile Device</span>
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                        Scan the dynamic cryptographic QR code or enter the 8-digit OTP on your phone.
-                      </p>
+        <div className="gb-settings-card">
+          <h3>Workspace location</h3>
+          <p>All app settings, search indexes, and conversation history stay stored on this computer.</p>
+          <div className="gb-privacy-path-bar">
+            <HardDrive size={15} aria-hidden="true"/>
+            <span>GhostBrain folder:</span>
+            <code>{workspaceRootPath}</code>
+            <button type="button" className="gb-path-copy-btn" onClick={()=>void handleCopyPath('workspace',workspaceRootPath)}>
+              {copiedPathKey==='workspace'?<><Check size={12} aria-hidden="true"/> Copied!</>:<><Copy size={12} aria-hidden="true"/> Copy</>}
+            </button>
+          </div>
+          <div className="gb-row" style={{marginTop:'0.25rem'}}>
+            <Button variant="secondary" onClick={()=>onNavigate('knowledge')}>Manage folders</Button>
+            <Button variant="secondary" onClick={()=>setTab('license')}>License &amp; Plan</Button>
+            <Button variant="secondary" onClick={()=>setTab('security')}>Privacy &amp; Security</Button>
+          </div>
+        </div>
+
+        <div className="gb-settings-card">
+          <h3>Local-first defaults</h3>
+          <p>Original documents stay right where you saved them. Editing in Document Studio saves automatic <code>.bak</code> backups, and removing a folder index never deletes your files.</p>
+        </div>
+      </section>}
+      {tab==='appearance'&&<section data-purpose="settings-appearance-tab">
+        <div>
+          <h2>Appearance</h2>
+          <p>Choose the look that feels best on your desk. Changes apply instantly and save on this computer.</p>
+        </div>
+        <div className="gb-settings-card">
+          <h3>Color theme</h3>
+          <div className="gb-theme-card-grid gb-theme-card-grid-3" role="radiogroup" aria-label="Color theme">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={themePreference==='dark'}
+              className={`gb-theme-card ${themePreference==='dark'?'is-selected':''}`}
+              onClick={()=>{if(onThemeChange('dark')){setError(null);setSaved('Dark theme saved.')}else{setSaved('');setError(toUserSafeError('EACCES','files'))}}}
+            >
+              <div className="gb-theme-preview gb-theme-preview-dark" aria-hidden="true">
+                <div className="gb-tp-bar"><span className="gb-tp-dot"/><span className="gb-tp-line"/></div>
+                <div className="gb-tp-body"><div className="gb-tp-side"/><div className="gb-tp-main"><span className="gb-tp-pill"/><span className="gb-tp-block"/></div></div>
+              </div>
+              <div className="gb-theme-card-meta">
+                <div><strong><Moon size={15} aria-hidden="true"/> Dark</strong><span>Calm obsidian canvas</span></div>
+                {themePreference==='dark'&&<span className="gb-theme-check" aria-hidden="true"><Check size={14}/></span>}
+              </div>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={themePreference==='light'}
+              className={`gb-theme-card ${themePreference==='light'?'is-selected':''}`}
+              onClick={()=>{if(onThemeChange('light')){setError(null);setSaved('Light theme saved.')}else{setSaved('');setError(toUserSafeError('EACCES','files'))}}}
+            >
+              <div className="gb-theme-preview gb-theme-preview-light" aria-hidden="true">
+                <div className="gb-tp-bar"><span className="gb-tp-dot"/><span className="gb-tp-line"/></div>
+                <div className="gb-tp-body"><div className="gb-tp-side"/><div className="gb-tp-main"><span className="gb-tp-pill"/><span className="gb-tp-block"/></div></div>
+              </div>
+              <div className="gb-theme-card-meta">
+                <div><strong><Sun size={15} aria-hidden="true"/> Light</strong><span>Clean paper surface</span></div>
+                {themePreference==='light'&&<span className="gb-theme-check" aria-hidden="true"><Check size={14}/></span>}
+              </div>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={themePreference==='system'}
+              className={`gb-theme-card ${themePreference==='system'?'is-selected':''}`}
+              onClick={()=>{if(onThemeChange('system')){setError(null);setSaved('System theme saved.')}else{setSaved('');setError(toUserSafeError('EACCES','files'))}}}
+            >
+              <div className="gb-theme-preview gb-theme-preview-split" aria-hidden="true">
+                <div className="gb-tp-split-half gb-theme-preview-dark"/>
+                <div className="gb-tp-split-half gb-theme-preview-light"/>
+              </div>
+              <div className="gb-theme-card-meta">
+                <div><strong><Monitor size={15} aria-hidden="true"/> System</strong><span>Matches your OS setting</span></div>
+                {themePreference==='system'&&<span className="gb-theme-check" aria-hidden="true"><Check size={14}/></span>}
+              </div>
+            </button>
+          </div>
+        </div>
+        <div className="gb-settings-card">
+          <h3>Comfort &amp; accessibility</h3>
+          <p>Buttons and inputs preserve clear keyboard focus outlines, and animations automatically respect your operating system’s reduced-motion setting.</p>
+        </div>
+      </section>}
+      {tab==='license'&&<section data-purpose="settings-license-tab">
+        <div>
+          <h2>License &amp; Plan</h2>
+          <p>One-time offline activation. Your license stays verified right on this computer with zero phone-home check-ins.</p>
+        </div>
+
+        <div className="gb-settings-card">
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'1rem',flexWrap:'wrap'}}>
+            <div style={{display:'grid',gap:'6px'}}>
+              <div style={{display:'flex',alignItems:'center',gap:'10px',flexWrap:'wrap'}}>
+                <h3 style={{margin:0}}>{activeTierLabel}</h3>
+                <Badge tone={isFreeStarter?undefined:'success'}>
+                  {isFreeStarter?'Free Starter':'Active'}
+                </Badge>
+              </div>
+              <p className="gb-muted" style={{margin:0}}>
+                {isFreeStarter
+                  ?'Includes 1 watched folder and full local search & editing. Upgrade anytime for unlimited folders and encrypted mobile access.'
+                  :`Licensed to ${license?.email||'Verified owner'} · ${license?.validUntil?`Valid until ${new Date(license.validUntil).toLocaleDateString()}`:'Perpetual license'}`}
+              </p>
+            </div>
+          </div>
+
+          <div className="gb-privacy-stats gb-plan-stats">
+            <div className="gb-privacy-stat">
+              <span>Plan</span>
+              <strong>{activeTierLabel}</strong>
+              <small>{isFreeStarter?'Upgradeable anytime':'Verified offline'}</small>
+            </div>
+            <div className="gb-privacy-stat">
+              <span>Folder allowance</span>
+              <strong>{folderAllowanceLabel}</strong>
+              <small>{watchedFolders===null?'Checking…':`${watchedFolders.length} currently connected`}</small>
+            </div>
+            <div className="gb-privacy-stat">
+              <span>Expiry</span>
+              <strong>{isFreeStarter?'Never':license?.validUntil?new Date(license.validUntil).toLocaleDateString():'Perpetual'}</strong>
+              <small>Works 100% offline</small>
+            </div>
+          </div>
+
+          <div className="gb-row">
+            <Button onClick={handleUpgradeClick}>
+              {isFreeStarter?'Upgrade Plan':'View Plans'} <ExternalLink size={14} aria-hidden="true"/>
+            </Button>
+          </div>
+        </div>
+
+        <div className="gb-settings-card gb-key-guide-card">
+          <h3><span className="gb-privacy-inline-heading"><KeyRound size={16} aria-hidden="true"/> Where to find your license key after purchase</span></h3>
+          <ol className="gb-key-steps">
+            <li>
+              <span className="gb-key-step-num">1</span>
+              <span>Immediately after checkout, your browser redirects to <code>ghostbrain.kamalmoayed.workers.dev/claim</code> where your key is ready to copy or download as a <code>.txt</code> backup (no waiting for email).</span>
+            </li>
+            <li>
+              <span className="gb-key-step-num">2</span>
+              <span>If you closed the browser tab, find your <strong>Payment ID</strong> in your payment receipt email and enter it at <code>ghostbrain.kamalmoayed.workers.dev/claim</code> to retrieve your key anytime.</span>
+            </li>
+            <li>
+              <span className="gb-key-step-num">3</span>
+              <span>Paste your key below and click <strong>Activate</strong> — works 100% offline.</span>
+            </li>
+          </ol>
+        </div>
+
+        <div className="gb-settings-card">
+          <h3>Activate License Key</h3>
+          <p>Paste the key you copied from checkout (starts with <code>GB1.</code>).</p>
+          <div style={{display:'grid',gap:'0.75rem',marginTop:'0.25rem'}}>
+            <Input
+              id="settings-license-key-input"
+              label="License key"
+              value={licenseKeyInput}
+              onChange={e=>setLicenseKeyInput(e.target.value)}
+              placeholder="GB1.eyJ0aWVyIjoiUEVSU09OQUwi..."
+              spellCheck={false}
+            />
+            <div className="gb-row">
+              <Button variant="primary" disabled={activating||!licenseKeyInput.trim()} onClick={()=>void handleActivateLicense()}>
+                {activating?'Activating…':'Activate'}
+              </Button>
+              <Button variant="secondary" onClick={handleOpenClaimPortal}>
+                Retrieve Key at /claim
+              </Button>
+            </div>
+          </div>
+        </div>
+      </section>}
+      {tab==='llm'&&<section><h2>AI &amp; Performance</h2><p>Choose Mid, High, or Max for local answers. Your PC’s recommended tier keeps 2.0 GB of RAM free for Windows.</p><ModelSetupPanel refreshKey={hwRefreshKey} onChanged={()=>onSave(currentMode,currentModel)}/><div className="gb-settings-grid"><div className="gb-settings-card"><h3>Detected memory</h3><p>{system?`${(system.totalRamMB/1024).toFixed(1)} GB total · ${(system.freeRamMB/1024).toFixed(1)} GB free at last check`:'Unavailable'}</p></div><div className="gb-settings-card"><h3>Compute mode</h3><p>{hardware?(hardware.isCpuOnly?(hardware.forceCpuOnly?'CPU-only (forced for testing)':'CPU-only'):`${hardware.gpu.devices[0]||'Dedicated GPU'} (${Math.round(hardware.dedicatedVramMB/1024)} GB VRAM)`):'Managed by local worker'}</p></div></div></section>}
+      {(tab==='indexing'||tab==='search')&&<section><h2>Knowledge &amp; Indexing</h2><div className="gb-settings-card"><h3>Source monitoring</h3><p>Manage real folders, re-indexing and the global watcher from Knowledge &amp; Documents.</p><Button variant="secondary" onClick={()=>onNavigate('knowledge')}>Manage knowledge</Button></div><div className="gb-settings-card"><h3>Search style</h3><p>The current search service uses hybrid retrieval. Balanced, Exact Words and Meaning presets have no verified mapping and are unavailable.</p><p>Exclusions editing and watcher timing are not exposed through the current bridge.</p></div></section>}
+      {tab==='network'&&(()=>{
+        const sortedDevices=[...(deviceHistory||[])].sort((a,b)=>getDeviceStatusMeta(a).rank-getDeviceStatusMeta(b).rank);
+        const onlineCount=sortedDevices.filter(d=>getDeviceStatusMeta(d).rank===0).length;
+        const idleCount=sortedDevices.filter(d=>getDeviceStatusMeta(d).rank===1).length;
+        const revokedCount=sortedDevices.filter(d=>getDeviceStatusMeta(d).isRevoked).length;
+        const capturedList=capturedItems||[];
+        return <section data-purpose="settings-devices-tab">
+          <div className="gb-privacy-hero">
+            <div className="gb-privacy-hero-title">
+              <span className="gb-privacy-shield is-brand" aria-hidden="true"><Smartphone size={20}/></span>
+              <div>
+                <h2>Devices &amp; Connections</h2>
+                <p>View every device ever paired with this desktop, revoke access anytime, and see notes sent from your phone.</p>
+              </div>
+            </div>
+            <Button variant="primary" onClick={()=>onNavigate('devices')}>
+              Connect My Phone
+            </Button>
+          </div>
+
+          <blockquote className="gb-remote-quote-callout" data-purpose="settings-remote-trust-quote">
+            <ShieldCheck size={18} aria-hidden="true"/>
+            <p>“{REMOTE_TRUST_QUOTE}”</p>
+          </blockquote>
+
+          <div className="gb-privacy-stats">
+            <div className="gb-privacy-stat is-accent">
+              <span>Active (Online)</span>
+              <strong>{deviceHistory===null?'—':onlineCount}</strong>
+              <small>{relay?'Remote Connectivity Service on':'Offline right now'}</small>
+            </div>
+            <div className="gb-privacy-stat">
+              <span>Inactive (Idle)</span>
+              <strong>{deviceHistory===null?'—':idleCount}</strong>
+              <small>Paired, not connected</small>
+            </div>
+            <div className="gb-privacy-stat">
+              <span>Revoked / History</span>
+              <strong>{deviceHistory===null?'—':revokedCount}</strong>
+              <small>Previously connected</small>
+            </div>
+            <div className="gb-privacy-stat">
+              <span>Added by devices</span>
+              <strong>{capturedItems===null?'—':capturedList.length}</strong>
+              <small>Notes saved locally</small>
+            </div>
+          </div>
+
+          <div className="gb-settings-card" data-purpose="device-history-card">
+            <div className="gb-row">
+              <h3><span className="gb-privacy-inline-heading"><History size={16} aria-hidden="true"/> All Connected &amp; Previously Connected Devices</span></h3>
+              <Badge tone={relay&&onlineCount>0?'success':undefined}>
+                {relay===null?'Checking link…':relay&&onlineCount>0?'Private · Phone Linked':'Private · Offline'}
+              </Badge>
+            </div>
+            {deviceHistory===null?(
+              <p className="gb-muted" role="status">Loading device history…</p>
+            ):sortedDevices.length===0?(
+              <div className="gb-empty-inline">
+                <strong>No devices paired yet</strong>
+                <p>Pair your phone from Paired Devices by scanning a QR code. Every connected and revoked device will appear here.</p>
+              </div>
+            ):(
+              <div className="gb-device-history-list">
+                {sortedDevices.map(device=>{
+                  const meta=getDeviceStatusMeta(device);
+                  const deviceType=device.kind||device.type||'device';
+                  const lastSeen=device.lastSeenAt||device.lastPingAt||device.revokedAt||device.connectedAt||device.createdAt;
+                  const connectedDate=device.connectedAt||device.createdAt;
+                  return <article key={device.id} className={`gb-device-history-row ${meta.isRevoked?'is-revoked':''}`} data-device-status={meta.isRevoked?'revoked':meta.rank===0?'active':'inactive'}>
+                    <span className="gb-privacy-item-icon" aria-hidden="true">{renderDeviceIcon(deviceType)}</span>
+                    <div className="gb-device-history-main">
+                      <div className="gb-device-history-head">
+                        <strong>{device.name||'Paired device'}</strong>
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                      </div>
+                      <div className="gb-device-history-meta">
+                        <span>Type: {String(deviceType).replace(/^\w/,c=>c.toUpperCase())}</span>
+                        <span>Connected: {formatTimestamp(connectedDate)}</span>
+                        <span>Last seen: {formatTimestamp(lastSeen)}</span>
+                      </div>
                     </div>
-
-                    <div className="flex items-center space-x-2">
-                      <button
-                        type="button"
-                        onClick={handleRegenerateOtp}
-                        className="flex items-center space-x-1.5 text-xs text-slate-600 dark:text-zinc-400 hover:text-cyan-600 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 transition cursor-pointer"
-                        title="Generate Fresh Code"
+                    {!meta.isRevoked&&(
+                      <Button
+                        variant="secondary"
+                        disabled={revokingId===device.id}
+                        onClick={()=>void handleRevokeDevice(device.id)}
                       >
-                        <RefreshCw className="w-3 h-3" />
-                        <span>Regenerate Code</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-                    {/* Stylized QR Code Visual */}
-                    <div className="md:col-span-4 flex flex-col items-center justify-center p-5 rounded-2xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 space-y-3">
-                      <div className="p-3 bg-white rounded-xl shadow-xs border border-slate-200">
-                        {/* High-Contrast Stylized Vector QR Code Matrix */}
-                        <svg className="w-36 h-36" viewBox="0 0 100 100" fill="currentColor">
-                          {/* Corner Finder Top-Left */}
-                          <rect x="5" y="5" width="28" height="28" rx="4" fill="#0f172a" />
-                          <rect x="9" y="9" width="20" height="20" rx="2" fill="#ffffff" />
-                          <rect x="13" y="13" width="12" height="12" rx="2" fill="#0284c7" />
-
-                          {/* Corner Finder Top-Right */}
-                          <rect x="67" y="5" width="28" height="28" rx="4" fill="#0f172a" />
-                          <rect x="71" y="9" width="20" height="20" rx="2" fill="#ffffff" />
-                          <rect x="75" y="13" width="12" height="12" rx="2" fill="#0284c7" />
-
-                          {/* Corner Finder Bottom-Left */}
-                          <rect x="5" y="67" width="28" height="28" rx="4" fill="#0f172a" />
-                          <rect x="9" y="71" width="20" height="20" rx="2" fill="#ffffff" />
-                          <rect x="13" y="75" width="12" height="12" rx="2" fill="#0284c7" />
-
-                          {/* Timing Tracks */}
-                          <circle cx="39" cy="18" r="3" fill="#0f172a" />
-                          <circle cx="47" cy="18" r="3" fill="#0f172a" />
-                          <circle cx="55" cy="18" r="3" fill="#0f172a" />
-                          <circle cx="18" cy="39" r="3" fill="#0f172a" />
-                          <circle cx="18" cy="47" r="3" fill="#0f172a" />
-                          <circle cx="18" cy="55" r="3" fill="#0f172a" />
-
-                          {/* Data Matrix Dots */}
-                          <rect x="36" y="36" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="46" y="36" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="56" y="36" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="36" y="46" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="46" y="46" width="8" height="8" rx="2" fill="#0284c7" />
-                          <rect x="58" y="46" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="36" y="58" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="46" y="58" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="56" y="58" width="6" height="6" rx="1" fill="#0284c7" />
-
-                          {/* Outer Data Dots */}
-                          <rect x="68" y="38" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="78" y="38" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="88" y="38" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="68" y="48" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="88" y="48" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="78" y="58" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="88" y="58" width="6" height="6" rx="1" fill="#0f172a" />
-
-                          <rect x="38" y="68" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="48" y="68" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="58" y="68" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="38" y="78" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="48" y="78" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="38" y="88" width="6" height="6" rx="1" fill="#0284c7" />
-                          <rect x="48" y="88" width="6" height="6" rx="1" fill="#0f172a" />
-                          <rect x="58" y="88" width="6" height="6" rx="1" fill="#0284c7" />
-
-                          {/* Alignment Pattern */}
-                          <rect x="72" y="72" width="18" height="18" rx="3" fill="#0f172a" />
-                          <rect x="75" y="75" width="12" height="12" rx="2" fill="#ffffff" />
-                          <rect x="78" y="78" width="6" height="6" rx="1" fill="#0284c7" />
-                        </svg>
-                      </div>
-
-                      <div className="flex items-center space-x-1.5 text-[11px] text-slate-500 font-mono">
-                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-ping" />
-                        <span>Expires in: {formatCountdown(countdownSec)}</span>
-                      </div>
-                    </div>
-
-                    {/* Pairing Details & 3-Step Walkthrough */}
-                    <div className="md:col-span-8 space-y-4">
-                      {/* One-Time Pairing Code */}
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wide mb-1">
-                          Manual Pairing Code (OTP)
-                        </label>
-                        <div className="flex items-center space-x-2">
-                          <div className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-lg md:text-xl font-bold font-mono tracking-widest text-cyan-700 dark:text-cyan-300 shadow-inner flex-1 select-text">
-                            {otpCode}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleCopyOtp}
-                            className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition cursor-pointer flex items-center space-x-1.5 shrink-0"
-                          >
-                            {copiedOtp ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                            <span>{copiedOtp ? 'Copied' : 'Copy'}</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* 3-Step Quick Guide */}
-                      <div className="space-y-2 pt-2">
-                        <div className="text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wide">
-                          How To Connect in 3 Simple Steps:
-                        </div>
-                        <div className="space-y-2 text-xs text-slate-600 dark:text-zinc-400">
-                          <div className="flex items-start space-x-2">
-                            <span className="w-5 h-5 rounded-full bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                              1
-                            </span>
-                            <span>
-                              Open your mobile phone camera or visit <strong className="text-slate-800 dark:text-zinc-200">https://192.168.1.40:8443</strong> on Mobile Safari or Chrome.
-                            </span>
-                          </div>
-
-                          <div className="flex items-start space-x-2">
-                            <span className="w-5 h-5 rounded-full bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                              2
-                            </span>
-                            <span>
-                              Scan the QR code or enter the 8-digit OTP code shown above to establish a cryptographic hand-shake.
-                            </span>
-                          </div>
-
-                          <div className="flex items-start space-x-2">
-                            <span className="w-5 h-5 rounded-full bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                              3
-                            </span>
-                            <span>
-                              Your phone and desktop exchange pinned X25519 identity keys. Query your vault and push web clippings instantly!
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* CONNECTED DEVICES MANAGER */}
-                <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800/80">
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-zinc-100 flex items-center space-x-2">
-                        <Wifi className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                        <span>Authorized Paired Devices ({connectedDevices.length})</span>
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                        Active mobile and tablet clients authorized to query or clip into this workstation.
-                      </p>
-                    </div>
-
-                    <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold font-mono bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800">
-                      P2P Zero-Knowledge Active
-                    </span>
-                  </div>
-
-                  {connectedDevices.length === 0 ? (
-                    <div className="p-8 text-center text-xs text-slate-400 dark:text-zinc-500">
-                      No devices currently connected. Scan the QR code above to pair your phone.
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {connectedDevices.map((dev) => (
-                        <div
-                          key={dev.id}
-                          className="p-4 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800/90 flex flex-col md:flex-row md:items-center justify-between gap-3 transition hover:border-slate-300"
-                        >
-                          <div className="flex items-start space-x-3">
-                            <div className="p-2 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 mt-0.5">
-                              {dev.type === 'mobile' ? <Smartphone className="w-4 h-4" /> : <Tablet className="w-4 h-4" />}
-                            </div>
-
-                            <div className="space-y-1">
-                              <div className="flex items-center space-x-2">
-                                <span className="font-bold text-xs text-slate-900 dark:text-zinc-100">{dev.name}</span>
-                                {dev.status === 'active' ? (
-                                  <span className="flex items-center space-x-1 text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 px-1.5 py-0.2 rounded font-medium">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                    <span>Syncing ({dev.lastPing})</span>
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] text-slate-500 dark:text-zinc-400 bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.2 rounded">
-                                    Idle ({dev.lastPing})
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-zinc-400">
-                                <span>IP: <strong className="text-slate-700 dark:text-zinc-300">{dev.ip}</strong></span>
-                                <span>•</span>
-                                <span>Channel: <strong className="text-slate-700 dark:text-zinc-300">{dev.connectionType}</strong></span>
-                                <span>•</span>
-                                <span>Key: <code className="text-cyan-700 dark:text-cyan-400">{dev.fingerprint}</code></span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center space-x-3 self-end md:self-center">
-                            <span className="text-[10px] px-2 py-0.5 rounded bg-slate-200/60 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 font-medium border border-slate-300/60 dark:border-zinc-700">
-                              {dev.permissions}
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDisconnectDevice(dev.id)}
-                              className="p-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 hover:border-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-slate-400 hover:text-red-600 transition cursor-pointer"
-                              title="Revoke Device Access"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* ADVANCED NETWORK & MOBILE OPTIONS */}
-                <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-zinc-100 pb-2 border-b border-slate-100 dark:border-zinc-800/80">
-                    Network Discovery &amp; Clipper Policies
-                  </h3>
-
-                  <div className="space-y-4 text-xs">
-                    {/* mDNS / Bonjour Discovery */}
-                    <div className="flex items-center justify-between">
-                      <div className="space-y-0.5">
-                        <div className="font-bold text-slate-900 dark:text-zinc-100">
-                          Local Wi-Fi Discovery (mDNS / Bonjour Broadcast)
-                        </div>
-                        <div className="text-slate-500 dark:text-zinc-400 text-[11px]">
-                          Allows mobile apps on your local network to auto-discover this desktop without typing an IP.
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={enableMdns}
-                        onChange={(e) => setEnableMdns(e.target.checked)}
-                        className="w-4 h-4 rounded text-cyan-600 accent-cyan-600 cursor-pointer"
-                      />
-                    </div>
-
-                    {/* Mobile Clipper Buffer */}
-                    <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-zinc-800/60">
-                      <div className="space-y-0.5">
-                        <div className="font-bold text-slate-900 dark:text-zinc-100">
-                          Accept Mobile Web Clippings (Sealed Buffer)
-                        </div>
-                        <div className="text-slate-500 dark:text-zinc-400 text-[11px]">
-                          Permit paired mobile devices to send web articles and screenshots into your inbox vault.
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={allowMobileClipper}
-                        onChange={(e) => setAllowMobileClipper(e.target.checked)}
-                        className="w-4 h-4 rounded text-cyan-600 accent-cyan-600 cursor-pointer"
-                      />
-                    </div>
-
-                    {/* Restrict Folder Scope */}
-                    <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-zinc-800/60">
-                      <div className="space-y-0.5">
-                        <div className="font-bold text-slate-900 dark:text-zinc-100">
-                          Restrict Mobile Search Scope
-                        </div>
-                        <div className="text-slate-500 dark:text-zinc-400 text-[11px]">
-                          Limit mobile query responses strictly to designated shared folders (e.g. ~/Projects/Docs only).
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={restrictFolderScope}
-                        onChange={(e) => setRestrictFolderScope(e.target.checked)}
-                        className="w-4 h-4 rounded text-cyan-600 accent-cyan-600 cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {/* 2. SILENT HARDWARE PROFILE & WORKER TELEMETRY (READ-ONLY) */}
-            {activeTab === 'llm' && (() => {
-              const totalRamGB = ((telemetry?.hostTotalRamMB || 16384) / 1024).toFixed(1);
-              const usedRamGB = ((telemetry?.hostUsedRamMB || 6144) / 1024).toFixed(1);
-              const freeRamGB = Math.max(0, Number(totalRamGB) - Number(usedRamGB)).toFixed(1);
-
-              const modelName = telemetry?.installedModels?.[0] || 'node-llama-cpp + 256-dim BLOB';
-              const detectedTier = modelName.includes('Qwen') || modelName.includes('GPU')
-                ? 'GPU_HIGH'
-                : modelName.includes('Llama') || Number(totalRamGB) >= 8
-                ? 'CPU_LITE'
-                : 'SEARCH_ONLY';
-
-              return (
-                <section className="space-y-6 animate-in fade-in pb-12 select-none">
-                  {/* Header */}
-                  <div className="pb-4 border-b border-slate-200 dark:border-zinc-800">
-                    <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100 flex items-center space-x-2">
-                      <Cpu className="w-5 h-5 text-cyan-500" />
-                      <span>Active Hardware Profile (Silent Auto-Switcher)</span>
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-                      GhostBrain silently profiles your machine at boot and assigns compute tiers automatically. Zero manual Ollama downloads or model-picker friction.
-                    </p>
-                  </div>
-
-                  {/* Active Hardware Profile Badge & Specifications */}
-                  <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-6 shadow-xs">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-100 dark:border-zinc-800/80">
-                      <div>
-                        <div className="text-[10px] text-slate-400 dark:text-zinc-500 uppercase font-mono font-bold tracking-wider">
-                          Active Compute Tier
-                        </div>
-                        <div className="text-xl font-bold text-slate-900 dark:text-zinc-100 font-mono mt-0.5 flex items-center space-x-2">
-                          <span>{detectedTier}</span>
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        </div>
-                        <div className="text-xs text-cyan-600 dark:text-cyan-400 font-mono mt-1">
-                          {detectedTier === 'GPU_HIGH' && 'Discrete GPU Acceleration (CUDA / Vulkan / Metal)'}
-                          {detectedTier === 'CPU_LITE' && 'Multi-Threaded CPU Engine (Host RAM >= 8GB)'}
-                          {detectedTier === 'SEARCH_ONLY' && 'Zero-LLM Instant Fallback (<50ms RRF Citation)'}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center space-x-2 bg-slate-50 dark:bg-zinc-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-zinc-700/60 font-mono text-xs">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                        <span className="text-slate-700 dark:text-zinc-300 font-bold">100% Offline Worker</span>
-                      </div>
-                    </div>
-
-                    {/* Specification Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono text-xs">
-                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-800">
-                        <div className="text-[10px] text-slate-400 dark:text-zinc-500 uppercase font-bold">Assigned Model</div>
-                        <div className="text-sm font-bold text-slate-800 dark:text-zinc-200 mt-1 truncate" title={modelName}>
-                          {modelName}
-                        </div>
-                        <div className="text-[10px] text-slate-400 mt-0.5">Quant: Q4_K_M GGUF</div>
-                      </div>
-
-                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-800">
-                        <div className="text-[10px] text-slate-400 dark:text-zinc-500 uppercase font-bold">Context &amp; Chunks</div>
-                        <div className="text-sm font-bold text-slate-800 dark:text-zinc-200 mt-1">
-                          {detectedTier === 'GPU_HIGH' ? '4096 ctx / Top-5' : detectedTier === 'CPU_LITE' ? '2048 ctx / Top-2' : 'Top-3 (<50ms)'}
-                        </div>
-                        <div className="text-[10px] text-slate-400 mt-0.5">RRF Rank Fusion: k=60</div>
-                      </div>
-
-                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-800">
-                        <div className="text-[10px] text-slate-400 dark:text-zinc-500 uppercase font-bold">Embedding Math</div>
-                        <div className="text-sm font-bold text-slate-800 dark:text-zinc-200 mt-1">256-dim BLOB</div>
-                        <div className="text-[10px] text-slate-400 mt-0.5">Matryoshka Truncation</div>
-                      </div>
-                    </div>
-
-                    {/* On-Demand Recommended Model Installer */}
-                    <div className="p-4 rounded-xl border border-cyan-500/50 bg-cyan-950/20 space-y-3 font-mono">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div>
-                          <div className="text-xs font-bold text-cyan-400 flex items-center space-x-1.5">
-                            <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                            <span>Recommended Local GGUF Model</span>
-                          </div>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
-                            Optimal architecture: <strong className="text-zinc-200">{detectedTier === 'GPU_HIGH' ? 'Qwen2.5-3B-Instruct-Q4_K_M.gguf (1.98 GB)' : 'Llama-3.2-1B-Instruct-Q4_K_M.gguf (750 MB)'}</strong>
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={isInstallingModel}
-                          onClick={handleInstallRecommended}
-                          className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white font-bold text-xs shadow-sm transition cursor-pointer flex items-center space-x-2 shrink-0 disabled:opacity-50"
-                        >
-                          {isInstallingModel ? (
-                            <>
-                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                              <span>Installing Model...</span>
-                            </>
-                          ) : (
-                            <>
-                              <HardDrive className="w-3.5 h-3.5" />
-                              <span>Analyze Hardware &amp; Install Recommended Model</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-
-                      {/* Live Download Progress Bar */}
-                      {modelInstallProgress && (
-                        <div className="space-y-1.5 pt-2 border-t border-cyan-500/30">
-                          <div className="flex justify-between text-[11px] text-cyan-300 font-bold">
-                            <span>Downloading {modelInstallProgress.modelName}...</span>
-                            <span>{modelInstallProgress.percent}% ({modelInstallProgress.downloadedMB} / {modelInstallProgress.totalMB} MB)</span>
-                          </div>
-                          <div className="w-full bg-zinc-800 h-2 rounded-full overflow-hidden">
-                            <div
-                              className="bg-cyan-400 h-full rounded-full transition-all duration-300"
-                              style={{ width: `${modelInstallProgress.percent}%` }}
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {modelInstallSuccess && (
-                        <div className="flex items-center space-x-2 text-xs text-emerald-400 font-bold animate-in fade-in">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                          <span>Model {modelInstallSuccess} installed in userData/models/ &amp; active for offline inference!</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Host Memory Overview */}
-                    <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-zinc-800/30 border border-slate-200/80 dark:border-zinc-800 space-y-3 font-mono">
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="font-bold text-slate-700 dark:text-zinc-300">Live Host RAM Usage:</span>
-                        <span className="text-slate-600 dark:text-zinc-400">
-                          {usedRamGB} GB Used / {totalRamGB} GB Total ({freeRamGB} GB Free)
-                        </span>
-                      </div>
-
-                      <div className="w-full bg-slate-200 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
-                        <div
-                          className="bg-cyan-500 h-full rounded-full transition-all duration-500"
-                          style={{ width: `${Math.min(100, Math.round((Number(usedRamGB) / Number(totalRamGB)) * 100))}%` }}
-                        />
-                      </div>
-
-                      <div className="flex justify-between text-[10px] text-slate-400 dark:text-zinc-500">
-                        <span>CPU: {telemetry?.cpuModel || 'Host System'}</span>
-                        <span>Daemon RSS: {telemetry?.hostRamMB || 180} MB</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Power User Custom Model File Loader */}
-                  <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-2.5 shadow-xs">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 font-mono">
-                          Override with Custom .gguf Model
-                        </span>
-                        <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                          Power users can point GhostBrain to any custom GGUF weights on local storage.
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (window.ghostbrain?.selectModelFile) {
-                            try {
-                              const selected = await window.ghostbrain.selectModelFile();
-                              if (selected) {
-                                const base = selected.split(/[/\\]/).pop()?.replace(/\.[^/.]+$/, '') || 'Custom Model';
-                                setSelectedModel(`Custom: ${base}`);
-                                localStorage.setItem('ghostbrain_custom_path', selected);
-                              }
-                            } catch (err) {
-                              console.error('File select error:', err);
-                            }
-                          }
-                        }}
-                        className="px-3.5 py-1.5 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-mono font-semibold hover:border-cyan-500 transition flex items-center space-x-1.5 cursor-pointer shrink-0"
-                      >
-                        <FolderOpen className="w-3.5 h-3.5 text-cyan-500" />
-                        <span>Browse .gguf File...</span>
-                      </button>
-                    </div>
-                  </div>
-                </section>
-              );
-            })()}
-
-            {/* 3. HYBRID RRF SEARCH TUNING */}
-            {activeTab === 'search' && (
-              <section className="space-y-6 animate-in fade-in">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100">
-                    Reciprocal Rank Fusion (RRF) Hybrid Search Weights
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-                    Balance semantic dense vector cosine distance with keyword-exact SQLite FTS5 BM25 scoring.
-                  </p>
-                </div>
-
-                <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-6">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700 dark:text-zinc-300">
-                      RRF Blending Balance:
-                    </span>
-                    <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400 font-mono bg-cyan-50 dark:bg-cyan-950/60 px-3 py-1 rounded-lg border border-cyan-200 dark:border-cyan-800">
-                      {vectorWeight}% Dense Vector (sqlite-vec) / {100 - vectorWeight}% BM25 (FTS5)
-                    </span>
-                  </div>
-
-                  <input
-                    type="range"
-                    min="10"
-                    max="90"
-                    value={vectorWeight}
-                    onChange={(e) => setVectorWeight(Number(e.target.value))}
-                    className="w-full accent-cyan-600 cursor-pointer h-2 bg-slate-100 dark:bg-zinc-800 rounded-lg"
-                  />
-
-                  <div className="grid grid-cols-2 gap-4 text-xs pt-2">
-                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-zinc-800">
-                      <div className="font-bold text-slate-800 dark:text-zinc-200 mb-1">SQLite FTS5 (BM25)</div>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-normal">
-                        Dominates for precise serial numbers, SQL table names, code identifiers, and exact file names.
-                      </p>
-                    </div>
-
-                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-zinc-800">
-                      <div className="font-bold text-slate-800 dark:text-zinc-200 mb-1">sqlite-vec (Cosine)</div>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-normal">
-                        Dominates for conceptual meaning, semantic paraphrasing, and cross-lingual thematic queries.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {/* 4. SECURITY & SQLCIPHER */}
-            {activeTab === 'security' && (
-              <section className="space-y-6 animate-in fade-in">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100">
-                    Security, Encryption &amp; Cryptographic Keys
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-                    Manage hardware-backed key derivation and local database encryption.
-                  </p>
-                </div>
-
-                <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="font-bold text-xs text-slate-900 dark:text-zinc-100">
-                        SQLCipher AES-256-CBC Database Encryption
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                        Encrypts local vector tables, chunk payloads, and document manifests using Argon2id key derivation.
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={sqlCipherActive}
-                      onChange={(e) => setSqlCipherActive(e.target.checked)}
-                      className="w-5 h-5 rounded text-cyan-600 accent-cyan-600 cursor-pointer"
-                    />
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between text-xs font-mono">
-                    <span className="text-slate-500">Device Identity Key:</span>
-                    <span className="text-cyan-600 dark:text-cyan-400 font-bold flex items-center space-x-1">
-                      <Key className="w-3.5 h-3.5" />
-                      <span>ed25519:7f84...2e91</span>
-                    </span>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {/* 5. INGESTION & WATCHER */}
-            {activeTab === 'indexing' && (
-              <section className="space-y-6 animate-in fade-in">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100">
-                    File Ingestion Pipeline &amp; Debounce Engine
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-                    Control file watcher sensitivity and BLAKE3 incremental hashing parameters.
-                  </p>
-                </div>
-
-                <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="font-bold text-xs text-slate-900 dark:text-zinc-100">
-                        File Write Stability Debounce Timer
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                        Prevents indexing partial writes during active editor saving.
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400 bg-slate-100 dark:bg-zinc-800 px-2 py-1 rounded">
-                      {debounceMs} ms
-                    </span>
-                  </div>
-
-                  <input
-                    type="range"
-                    min="200"
-                    max="2000"
-                    step="100"
-                    value={debounceMs}
-                    onChange={(e) => setDebounceMs(Number(e.target.value))}
-                    className="w-full accent-cyan-600 cursor-pointer"
-                  />
-                </div>
-              </section>
+                        {revokingId===device.id?'Revoking…':'Revoke'}
+                      </Button>
+                    )}
+                  </article>;
+                })}
+              </div>
             )}
           </div>
-        </main>
-      </div>
-    </div>
-  );
-};
+
+          <div className="gb-settings-card" data-purpose="device-captured-items-card">
+            <div className="gb-row">
+              <h3><span className="gb-privacy-inline-heading"><FileText size={16} aria-hidden="true"/> Added to Knowledge by Devices</span></h3>
+              <Badge>{capturedList.length} item{capturedList.length===1?'':'s'}</Badge>
+            </div>
+            {capturedItems===null?(
+              <p className="gb-muted" role="status">Loading captured notes…</p>
+            ):capturedList.length===0?(
+              <div className="gb-empty-inline">
+                <strong>No notes captured from devices yet</strong>
+                <p>Use <strong>“Send Note to PC”</strong> from your paired phone on <code>/remote</code> to save quick notes (such as <code>Quick-Note-*.md</code>) straight into your local knowledge folder.</p>
+              </div>
+            ):(
+              <div className="gb-device-history-list">
+                {capturedList.map((item,idx)=>{
+                  const fileLabel=item.filename||item.fileName||item.name||extractBasename(item.absPath||item.path||item.relPath);
+                  const pathLabel=item.folder||item.relPath||item.absPath||item.path||'Local knowledge folder';
+                  const ts=item.timestamp||item.capturedAt||item.createdAt;
+                  return <article key={item.id||item.absPath||item.path||`${fileLabel}-${idx}`} className="gb-device-history-row">
+                    <span className="gb-privacy-item-icon" aria-hidden="true"><FileText size={16}/></span>
+                    <div className="gb-device-history-main">
+                      <div className="gb-device-history-head">
+                        <strong>{fileLabel}</strong>
+                        {item.deviceName&&<Badge>{item.deviceName}</Badge>}
+                      </div>
+                      <div className="gb-device-history-meta">
+                        <span title={item.absPath||item.path||pathLabel}>{pathLabel}</span>
+                        <span>Saved: {formatTimestamp(ts)}</span>
+                      </div>
+                    </div>
+                  </article>;
+                })}
+              </div>
+            )}
+          </div>
+        </section>;
+      })()}
+      {tab==='security'&&<PrivacyDashboard active={isOpen&&tab==='security'} onManageDevices={()=>onNavigate('devices')} onOpenResetData={()=>setTab('advanced')}/>}
+      {tab==='advanced'&&<section><h2>Advanced &amp; Diagnostics</h2><div className="gb-settings-card"><h3>Detected hardware</h3><p>CPU: {system?.cpuModel||'Unavailable'}</p><p>Logical cores: {system?.cpuCores??'Unavailable'}</p><p>Platform: {system?`${system.platform} · ${system.arch}`:'Unavailable'}</p><p>Recommended tier: <strong>{hardware?hardware.recommendedTier:'MID'}</strong></p></div><div className="gb-settings-card"><h3>Developer Benchmarking</h3><label style={{display:'flex',alignItems:'center',gap:'0.65rem',cursor:togglingCpu?'wait':'pointer'}}><input type="checkbox" checked={Boolean(hardware?.forceCpuOnly)} disabled={togglingCpu||!window.ghostbrain?.setForceCpuOnly} onChange={e=>void handleToggleForceCpu(e.target.checked)}/><span><strong>Force CPU-Only Mode</strong></span></label><p className="gb-muted" style={{marginTop:'0.4rem'}}>Simulates a CPU-only office laptop by disabling GPU acceleration and recalculating your recommended model tier. Saved locally across restarts.</p></div><div className="gb-settings-card"><h3>Entitlement &amp; Support</h3><p>Current plan tier: <strong>{activeTierLabel}</strong> ({license?.folderLimit?`${license.folderLimit} watched folder limit`:'Unlimited watched folders'}).</p><Button variant="secondary" onClick={()=>setTab('license')}>Open License &amp; Plan</Button></div><div className="gb-settings-card"><h3>Reset Application Data</h3><p>Purge all chat history, indexed document chunks, and connected folder paths to return GhostBrain to a clean first-run state. Your original files on disk and downloaded GGUF models are preserved.</p>{!confirmReset?<Button variant="secondary" onClick={()=>setConfirmReset(true)}>Reset App Data…</Button>:<div style={{display:'flex',gap:'0.75rem',flexWrap:'wrap',marginTop:'0.5rem'}}><Button disabled={resetting} onClick={()=>void handleResetAppData()}>{resetting?'Resetting…':'Confirm Clean Reset'}</Button><Button variant="secondary" disabled={resetting} onClick={()=>setConfirmReset(false)}>Cancel</Button></div>}</div></section>}
+    </main></div>
+  </dialog>;
+}

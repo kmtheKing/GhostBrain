@@ -1,648 +1,1005 @@
-import React, { useState } from 'react';
-import { 
-  Shield, 
-  Zap, 
-  Lock, 
-  Cpu, 
-  HardDrive, 
-  Sliders, 
-  ArrowRight, 
-  CheckCircle2, 
-  XCircle, 
-  Download, 
-  Smartphone, 
-  Laptop, 
-  Scale, 
-  Stethoscope, 
-  Code2, 
-  DollarSign, 
-  Check, 
-  ChevronRight,
-  Terminal,
-  Search,
-  Sparkles,
-  Command,
+import React, { useEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  Download,
   FileText,
-  Clock,
-  Layers,
-  Activity
+  KeyRound,
+  Laptop,
+  Lock,
+  Menu,
+  X,
 } from 'lucide-react';
+import {
+  CHECKOUT_URLS,
+  COMPARISON_ROWS,
+  R2_INSTALLER_FILENAME,
+  R2_INSTALLER_SIZE_MB,
+  R2_INSTALLER_URL,
+  R2_INSTALLER_VERSION,
+  ROUTE_META,
+  SiteRoute,
+} from './siteData';
 
-interface LandingPageProps {
-  onOpenDemo: () => void;
-  onOpenRemote: () => void;
-  onOpenConnectModal: () => void;
+gsap.registerPlugin(ScrollTrigger);
+
+export interface LayoutProps {
+  currentRoute: SiteRoute;
+  onNavigate: (route: SiteRoute | string) => void;
+  onEnterRemote: () => void;
+  children: React.ReactNode;
 }
 
-interface SimulatedResult {
-  query: string;
-  source: string;
-  line: number;
-  snippet: string;
-  answer: string;
-  timeMs: number;
+const NAV_ITEMS = [
+  { label: 'Why', href: '/why-ghostbrain', matchRoute: '/why-ghostbrain' as SiteRoute },
+  { label: 'Use Cases', href: '/use-cases', matchRoute: '/use-cases' as SiteRoute },
+  { label: 'How It Works', href: '/how-it-works', matchRoute: '/how-it-works' as SiteRoute },
+  { label: 'Docs', href: '/docs', matchRoute: '/docs' as SiteRoute },
+  { label: 'Pricing', href: '/#pricing', matchRoute: null },
+  { label: 'Remote', href: '/remote', matchRoute: '/remote' as SiteRoute },
+] as const;
+
+const MOBILE_QUICK_ITEMS = [
+  { label: 'Docs', href: '/docs' },
+  { label: 'Pricing', href: '/#pricing' },
+  { label: 'Remote', href: '/remote' },
+] as const;
+
+const PRICING_CARDS = [
+  {
+    id: 'FREE_STARTER',
+    name: 'Free Starter',
+    badge: 'Forever Free',
+    price: '$0',
+    period: 'forever',
+    tagline: 'Try GhostBrain on one folder with no account needed.',
+    ctaLabel: 'Download Free',
+    features: [
+      '1 watched folder',
+      'Unlimited local search',
+      'Cited answers from your files',
+      'Works completely offline',
+    ],
+  },
+  {
+    id: 'PERSONAL',
+    name: 'Personal Pro',
+    badge: 'Most Popular',
+    featured: true,
+    price: '$49',
+    period: '/ year',
+    tagline: 'For everyday work across all your folders and drives.',
+    ctaLabel: 'Get Personal Pro',
+    checkoutKey: 'personal' as const,
+    features: [
+      'Unlimited folders & external drives',
+      'Edit Word & Excel files with .bak backups',
+      'Faster answers on bigger laptops',
+      'Instant offline key — zero phone-home',
+    ],
+  },
+  {
+    id: 'CLOUD_PLUS',
+    name: 'Cloud+',
+    badge: 'Phone Access',
+    price: '$4',
+    period: '/ month',
+    tagline: 'Personal Pro plus private access from your phone.',
+    ctaLabel: 'Subscribe to Cloud+',
+    checkoutKey: 'cloudPlus' as const,
+    features: [
+      'Everything in Personal Pro',
+      'Encrypted phone remote companion',
+      'Send quick notes straight to your PC',
+      'Approve or revoke phones anytime',
+    ],
+  },
+  {
+    id: 'CLINIC',
+    name: 'Clinic Air-Gap',
+    badge: 'Strict Isolation',
+    price: '$199',
+    period: '/ year',
+    tagline: 'For practices, law offices, and teams needing full offline control.',
+    ctaLabel: 'Get Clinic License',
+    checkoutKey: 'clinic' as const,
+    features: [
+      'Everything in Personal Pro',
+      'Built for strict offline environments',
+      'Local activity log for your records',
+      'Protected by Windows login & BitLocker',
+    ],
+  },
+] as const;
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-const SAMPLE_QUERIES: Record<string, SimulatedResult> = {
-  'indemnification': {
-    query: 'Find indemnification & IP liability terms',
-    source: 'Contracts/2026/TechCorp_Apex_MSA_v3.pdf',
-    line: 184,
-    snippet: 'Section 14.2: Provider shall defend, indemnify, and hold harmless Client against third-party claims arising from IP infringement...',
-    answer: 'Provider indemnifies client for IP infringement and gross negligence with 30-day written notice requirement.',
-    timeMs: 1.8
-  },
-  'mri': {
-    query: 'Patient MRI lumbar spine impression',
-    source: 'Clinical_Records/Patients/2026-PT-4091_Neuro.pdf',
-    line: 47,
-    snippet: 'Impression: Mild L4-L5 disc protrusion without significant thecal sac effacement. Patient reports bilateral radicular pain...',
-    answer: 'Mild L4-L5 protrusion detected. Recommended 6 weeks conservative physical therapy before surgical consultation.',
-    timeMs: 2.1
-  },
-  'rrf': {
-    query: 'Reciprocal Rank Fusion equation & parameters',
-    source: 'Architecture/RFC_04_Hybrid_RRF_Ranking.md',
-    line: 95,
-    snippet: 'RRF_Score(d) = sum(1 / (k + rank_bm25(d))) + sum(1 / (k + rank_vec(d))) where k = 60...',
-    answer: 'RRF merges BM25 lexical hits and dense vector similarity scores using constant k=60 to eliminate score normalization skew.',
-    timeMs: 1.6
-  },
-  'depreciation': {
-    query: 'MACRS server hardware deduction schedule',
-    source: 'Finance/Audits/2026_Q3_Tax_Depreciation.xlsx',
-    line: 214,
-    snippet: 'Line 214: Modified Accelerated Cost Recovery System (MACRS) 5-year hardware property deduction totaling $184,500...',
-    answer: '5-year MACRS schedule applied to computer hardware property with half-year convention under Section 179 limits.',
-    timeMs: 1.9
-  }
-};
+const MagneticDownloadLink: React.FC<{
+  className?: string;
+  children: React.ReactNode;
+}> = ({ className = 'ed-cream-btn', children }) => {
+  const ref = useRef<HTMLAnchorElement | null>(null);
 
-export const LandingPage: React.FC<LandingPageProps> = ({
-  onOpenDemo,
-  onOpenRemote,
-  onOpenConnectModal
-}) => {
-  const [activeQueryKey, setActiveQueryKey] = useState<string>('indemnification');
-  const [ramSliderGB, setRamSliderGB] = useState<number>(3.5);
-  const [ecoModeActive, setEcoModeActive] = useState<boolean>(false);
+  const handleMove = (e: React.PointerEvent<HTMLAnchorElement>) => {
+    const el = ref.current;
+    if (!el || prefersReducedMotion() || e.pointerType === 'touch') return;
+    const rect = el.getBoundingClientRect();
+    const dx = e.clientX - (rect.left + rect.width / 2);
+    const dy = e.clientY - (rect.top + rect.height / 2);
+    const x = Math.max(-9, Math.min(9, dx * 0.18));
+    const y = Math.max(-6, Math.min(6, dy * 0.2));
+    gsap.to(el, { x, y, duration: 0.3, ease: 'power3.out', overwrite: 'auto' });
+  };
 
-  const currentResult = SAMPLE_QUERIES[activeQueryKey];
+  const handleLeave = () => {
+    const el = ref.current;
+    if (!el || prefersReducedMotion()) return;
+    gsap.to(el, { x: 0, y: 0, duration: 0.55, ease: 'power3.out', overwrite: 'auto' });
+  };
 
   return (
-    <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-20 space-y-32 select-none">
-      
-      {/* 1. HERO SECTION (Linear / Raycast Style with Interactive Working Simulator) */}
-      <section className="text-center space-y-7 pt-4 sm:pt-10">
-        
-        {/* Release Pill */}
-        <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/[0.08] text-xs font-mono text-zinc-300">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#e5b364] animate-pulse" />
-          <span className="font-semibold text-white">GhostBrain Desktop v0.0.1</span>
-          <span className="text-zinc-600">/</span>
-          <span className="text-[#e5b364]">100% Sovereign AI Second Brain</span>
+    <a
+      ref={ref}
+      href={R2_INSTALLER_URL}
+      download={R2_INSTALLER_FILENAME}
+      className={className}
+      onPointerMove={handleMove}
+      onPointerLeave={handleLeave}
+    >
+      {children}
+    </a>
+  );
+};
+
+/* Clean real-screenshot frame (honest slot if PNG isn't captured yet) */
+const RealAppFrame: React.FC<{
+  src: string;
+  alt: string;
+  label: string;
+  tone?: 'dark' | 'light';
+  onNavigate?: (route: SiteRoute | string) => void;
+}> = ({ src, alt, label, tone = 'dark', onNavigate }) => {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <figure className={`hm-frame ${tone === 'light' ? 'is-light' : ''}`} aria-label={label}>
+      {failed ? (
+        <div className="hm-frame-fallback">
+          <img
+            src="/assets/logo.png"
+            alt=""
+            width={36}
+            height={36}
+            className="hm-fallback-glyph"
+          />
+          <p>
+            Screenshot pending at <code>public{src}</code>
+          </p>
+          {onNavigate && (
+            <button
+              type="button"
+              className="hm-fallback-link"
+              onClick={() => onNavigate('/how-it-works')}
+            >
+              See how GhostBrain works &rarr;
+            </button>
+          )}
         </div>
+      ) : (
+        <img
+          src={src}
+          alt={alt}
+          className="hm-frame-img"
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      )}
+    </figure>
+  );
+};
 
-        {/* High-Confidence Headline */}
-        <h1 className="text-4xl sm:text-6xl md:text-7xl font-sans font-bold tracking-tight text-white max-w-4xl mx-auto leading-[1.08]">
-          Your Private AI Second Brain. <br />
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#e5b364] via-[#f7d59b] to-[#e5b364]">
-            100% Local. Zero Cloud Leaks.
-          </span>
-        </h1>
+export const SiteHeader: React.FC<{
+  currentRoute: SiteRoute;
+  onNavigate: (route: SiteRoute | string) => void;
+  onEnterRemote: () => void;
+}> = ({ currentRoute, onNavigate, onEnterRemote }) => {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const firstLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const isHome = currentRoute === '/';
 
-        {/* Crisp Value Subtitle */}
-        <p className="text-base sm:text-lg text-zinc-400 max-w-2xl mx-auto leading-relaxed">
-          Index thousands of confidential documents in seconds. Query open-weights local models (Gemma, Llama, Qwen) with mathematical line citations, and mirror your workstation securely from your phone.
-        </p>
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 40);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
-        {/* Primary CTAs */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const id = window.setTimeout(() => firstLinkRef.current?.focus(), 20);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDrawerOpen(false);
+        menuBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.clearTimeout(id);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [drawerOpen]);
+
+  const handleNav = (e: React.MouseEvent, href: string) => {
+    e.preventDefault();
+    setDrawerOpen(false);
+    if (href === '/remote') {
+      onEnterRemote();
+      return;
+    }
+    onNavigate(href);
+  };
+
+  return (
+    <>
+      <header
+        className={`ed-header ${isHome ? 'is-overlay' : 'is-solid'} ${
+          scrolled ? 'is-scrolled' : ''
+        }`}
+      >
+        <div className="wrap ed-header-inner">
           <a
-            href="#download"
-            className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-[#e5b364] hover:bg-[#d4a253] text-[#08080a] font-mono text-xs font-bold transition shadow-lg shadow-[#e5b364]/20 flex items-center justify-center space-x-2 cursor-pointer"
+            href="/"
+            className="site-brand"
+            aria-label="GhostBrain Home"
+            onClick={(e) => handleNav(e, '/')}
           >
-            <Download className="w-4 h-4" />
-            <span>Download for Windows (.exe)</span>
+            <img
+              src="/assets/logo.png"
+              alt=""
+              width={28}
+              height={28}
+              className="ed-brand-glyph"
+            />
+            <span>GhostBrain</span>
           </a>
 
-          <button
-            onClick={onOpenConnectModal}
-            className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.12] text-white font-mono text-xs font-semibold transition flex items-center justify-center space-x-2 cursor-pointer hover:border-[#e5b364]/40"
-          >
-            <Smartphone className="w-4 h-4 text-[#e5b364]" />
-            <span>Link Mobile Remote</span>
-          </button>
-        </div>
-
-        {/* Trust Points */}
-        <div className="pt-2 flex flex-wrap items-center justify-center gap-6 text-xs font-mono text-zinc-500">
-          <span className="flex items-center space-x-1.5">
-            <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-            <span>100% Air-Gap Capable</span>
-          </span>
-          <span className="flex items-center space-x-1.5">
-            <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-            <span>Zero Subscription Per-Token Tolls</span>
-          </span>
-          <span className="flex items-center space-x-1.5">
-            <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-            <span>Strict Line Citations [S1], [S2]</span>
-          </span>
-        </div>
-
-        {/* 2. THE HERO INTERACTIVE COMMAND-K SIMULATOR (Raycast / Cursor Style) */}
-        <div className="pt-8 max-w-3xl mx-auto text-left">
-          <div className="rounded-2xl bg-[#0d0d12] border border-white/[0.12] shadow-2xl shadow-black/80 overflow-hidden space-y-0">
-            
-            {/* Command Input Bar */}
-            <div className="p-4 bg-zinc-900/60 border-b border-white/[0.08] flex items-center space-x-3">
-              <Command className="w-4 h-4 text-[#e5b364] shrink-0" />
-              <input
-                type="text"
-                readOnly
-                value={currentResult.query}
-                className="w-full bg-transparent text-sm font-mono text-white placeholder-zinc-500 focus:outline-none"
-              />
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-400 border border-emerald-800/80 shrink-0">
-                {currentResult.timeMs} ms LATENCY
-              </span>
-            </div>
-
-            {/* Suggested Query Chips */}
-            <div className="px-4 py-2.5 bg-zinc-950/40 border-b border-white/[0.06] flex flex-wrap items-center gap-2 text-xs font-mono">
-              <span className="text-zinc-500">Try real query:</span>
-              {[
-                { key: 'indemnification', label: 'Legal Contract' },
-                { key: 'mri', label: 'Clinical Health' },
-                { key: 'rrf', label: 'Engine Spec' },
-                { key: 'depreciation', label: 'Finance MACRS' }
-              ].map((item) => (
-                <button
-                  key={item.key}
-                  onClick={() => setActiveQueryKey(item.key)}
-                  className={`px-2.5 py-1 rounded-lg text-xs transition cursor-pointer ${
-                    activeQueryKey === item.key
-                      ? 'bg-[#e5b364] text-[#08080a] font-bold shadow-xs'
-                      : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Live Search & Citation Result Box */}
-            <div className="p-5 space-y-4 bg-black/40 text-xs font-mono">
-              
-              {/* Cited Answer */}
-              <div className="space-y-1.5">
-                <div className="flex items-center space-x-1.5 text-[#e5b364] text-[11px] font-bold uppercase tracking-wider">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Synthesized Local Answer (Zero Cloud Call)</span>
-                </div>
-                <p className="text-zinc-200 text-sm leading-relaxed">
-                  {currentResult.answer}
-                </p>
-              </div>
-
-              {/* Exact Source Line Citation */}
-              <div className="p-3 rounded-xl bg-zinc-900/70 border border-white/[0.08] space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                  <span className="text-zinc-300 font-bold flex items-center space-x-1">
-                    <FileText className="w-3.5 h-3.5 text-[#e5b364]" />
-                    <span>{currentResult.source}</span>
-                  </span>
-                  <span className="text-[#e5b364] font-bold">Line {currentResult.line}</span>
-                </div>
-                <p className="text-zinc-400 text-[11px] leading-relaxed italic border-l-2 border-[#e5b364] pl-2.5 py-0.5">
-                  "{currentResult.snippet}"
-                </p>
-              </div>
-
-              {/* Bottom Verification Status */}
-              <div className="pt-2 flex items-center justify-between text-[10px] text-zinc-500 border-t border-white/[0.06]">
-                <span className="flex items-center space-x-1 text-emerald-400 font-semibold">
-                  <CheckCircle2 className="w-3 h-3" />
-                  <span>Verified 100% Grounded in Local Documents</span>
-                </span>
-                <span>Hybrid RRF Rank: 1.000</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. THE PROBLEM VS THE SOLUTION (Linear-Style High Contrast) */}
-      <section className="space-y-8">
-        <div className="text-center space-y-2">
-          <span className="text-xs font-mono uppercase tracking-widest text-[#e5b364]">The Paradigm Shift</span>
-          <h2 className="text-3xl sm:text-4xl font-sans font-bold text-white tracking-tight">
-            Why Teams Are Quitting Cloud AI
-          </h2>
-          <p className="text-sm text-zinc-400 max-w-xl mx-auto">
-            Traditional SaaS AI forces you to upload your trade secrets to third-party data centers. GhostBrain keeps 100% of the intelligence on your hardware.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Cloud AI Box */}
-          <div className="p-6 rounded-2xl bg-[#0d0d12]/60 border border-red-500/20 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
-              <span className="text-xs font-mono font-bold text-red-400 uppercase tracking-wider">
-                SaaS Cloud AI Traps
-              </span>
-              <XCircle className="w-4 h-4 text-red-400" />
-            </div>
-
-            <ul className="space-y-3 text-xs text-zinc-400">
-              <li className="flex items-start space-x-2.5">
-                <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <span><strong>Data Harvesting:</strong> Files sent across the web are exposed to sub-processors, scraping, and data breaches.</span>
-              </li>
-              <li className="flex items-start space-x-2.5">
-                <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <span><strong>Per-Seat Token Subscriptions:</strong> Paying $20–$50 per person every month forever to search internal notes.</span>
-              </li>
-              <li className="flex items-start space-x-2.5">
-                <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <span><strong>Unchecked Hallucinations:</strong> Plausible-sounding answers generated without exact document line citations.</span>
-              </li>
-              <li className="flex items-start space-x-2.5">
-                <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <span><strong>Cloud Outages:</strong> Your workflow halts whenever third-party APIs experience downtime or throttle bandwidth.</span>
-              </li>
-            </ul>
-          </div>
-
-          {/* GhostBrain Box */}
-          <div className="p-6 rounded-2xl bg-[#0d0d12] border border-[#e5b364]/40 shadow-xl shadow-black space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
-              <span className="text-xs font-mono font-bold text-[#e5b364] uppercase tracking-wider">
-                The GhostBrain Sovereign Engine
-              </span>
-              <CheckCircle2 className="w-4 h-4 text-[#e5b364]" />
-            </div>
-
-            <ul className="space-y-3 text-xs text-zinc-200">
-              <li className="flex items-start space-x-2.5">
-                <CheckCircle2 className="w-4 h-4 text-[#e5b364] shrink-0 mt-0.5" />
-                <span><strong>100% Zero-Cloud Storage:</strong> All documents, vectors, and weights stay strictly on your local SSD in encrypted SQLite.</span>
-              </li>
-              <li className="flex items-start space-x-2.5">
-                <CheckCircle2 className="w-4 h-4 text-[#e5b364] shrink-0 mt-0.5" />
-                <span><strong>Zero Token Costs:</strong> Powered by your own CPU &amp; GPU. Run unlimited queries without paying a single cent in tokens.</span>
-              </li>
-              <li className="flex items-start space-x-2.5">
-                <CheckCircle2 className="w-4 h-4 text-[#e5b364] shrink-0 mt-0.5" />
-                <span><strong>Mathematical Line Citations:</strong> Clickable [S1], [S2] badges cite the exact line and file for every single assertion.</span>
-              </li>
-              <li className="flex items-start space-x-2.5">
-                <CheckCircle2 className="w-4 h-4 text-[#e5b364] shrink-0 mt-0.5" />
-                <span><strong>Air-Gapped Autonomy:</strong> Fully operational on airplanes, submarines, clinical hospitals, and secure facilities.</span>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. ASYMMETRICAL BENTO GRID (Linear Architecture Style) */}
-      <section className="space-y-8">
-        <div className="text-center space-y-2">
-          <span className="text-xs font-mono uppercase tracking-widest text-[#e5b364]">System Capabilities</span>
-          <h2 className="text-3xl sm:text-4xl font-sans font-bold text-white tracking-tight">
-            Engineered for Raw Speed &amp; Privacy
-          </h2>
-          <p className="text-sm text-zinc-400 max-w-xl mx-auto">
-            A modular local-first architecture combining native C++ indexers, open-weights neural engines, and hardware safety locks.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          
-          {/* Bento 1: Hybrid RRF Search (2 Columns Wide) */}
-          <div className="md:col-span-2 p-6 rounded-2xl bg-[#0d0d12] border border-white/[0.1] flex flex-col justify-between space-y-5">
-            <div className="space-y-2">
-              <div className="inline-flex items-center space-x-1.5 text-xs font-mono text-[#e5b364] uppercase font-bold">
-                <Zap className="w-3.5 h-3.5" />
-                <span>Sub-3ms Hybrid Search</span>
-              </div>
-              <h3 className="text-2xl font-sans font-bold text-white">
-                Reciprocal Rank Fusion (RRF)
-              </h3>
-              <p className="text-xs text-zinc-400 max-w-lg leading-relaxed">
-                Combines full-text BM25 token frequencies with dense vector semantic embeddings. While traditional Windows Search crawls for 45+ seconds with high CPU spikes, GhostBrain ranks exact clauses in under 3 milliseconds.
-              </p>
-            </div>
-
-            {/* Stopwatch Visual Comparison */}
-            <div className="grid grid-cols-2 gap-3 pt-2 font-mono text-xs">
-              <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-[#e5b364]/30 space-y-1">
-                <span className="text-zinc-400 text-[10px] block">GhostBrain Hybrid Index</span>
-                <span className="text-lg font-bold text-emerald-400">1.8 ms</span>
-                <span className="text-zinc-500 text-[10px] block">Deterministic line match</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-zinc-900/30 border border-white/[0.06] space-y-1 opacity-70">
-                <span className="text-zinc-500 text-[10px] block">Default Windows Search</span>
-                <span className="text-lg font-bold text-red-400">54.2 s</span>
-                <span className="text-zinc-500 text-[10px] block">Misses non-indexed formats</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Bento 2: 1-Click Local LLMs */}
-          <div className="p-6 rounded-2xl bg-[#0d0d12] border border-white/[0.1] flex flex-col justify-between space-y-5">
-            <div className="space-y-2">
-              <div className="inline-flex items-center space-x-1.5 text-xs font-mono text-[#e5b364] uppercase font-bold">
-                <Sliders className="w-3.5 h-3.5" />
-                <span>Pre-Flight Safety</span>
-              </div>
-              <h3 className="text-xl font-sans font-bold text-white">
-                1-Click Local LLMs
-              </h3>
-              <p className="text-xs text-zinc-400 leading-relaxed">
-                Choose between <strong>Low (Gemma 2B @ 2.0GB)</strong>, <strong>Balanced (Llama 3.2 3B @ 3.5GB)</strong>, and <strong>Full Power (Qwen 2.5 7B @ 5.5GB)</strong>. GhostBrain automatically validates your live RAM before downloading.
-              </p>
-            </div>
-
-            {/* Interactive RAM Slider Simulator */}
-            <div className="space-y-2 font-mono text-xs pt-2 border-t border-white/[0.06]">
-              <div className="flex justify-between text-[11px]">
-                <span className="text-zinc-400">Budget Slider:</span>
-                <span className="text-[#e5b364] font-bold">{ramSliderGB.toFixed(1)} GB</span>
-              </div>
-              <input
-                type="range"
-                min="1.0"
-                max="8.0"
-                step="0.5"
-                value={ramSliderGB}
-                onChange={(e) => setRamSliderGB(Number(e.target.value))}
-                className="w-full accent-[#e5b364] cursor-pointer h-1.5 bg-zinc-800 rounded-lg"
-              />
-              <span className="text-[10px] text-emerald-400 block">
-                {ramSliderGB >= 3.5 ? '✓ Balanced tier supported' : '⚠️ Insufficient for 3B model'}
-              </span>
-            </div>
-          </div>
-
-          {/* Bento 3: Silent Eco Mode */}
-          <div className="p-6 rounded-2xl bg-[#0d0d12] border border-white/[0.1] flex flex-col justify-between space-y-5">
-            <div className="space-y-2">
-              <div className="inline-flex items-center space-x-1.5 text-xs font-mono text-[#e5b364] uppercase font-bold">
-                <Cpu className="w-3.5 h-3.5" />
-                <span>Zero VRAM Impact</span>
-              </div>
-              <h3 className="text-xl font-sans font-bold text-white">
-                Eco / Low-Capacity Mode
-              </h3>
-              <p className="text-xs text-zinc-400 leading-relaxed">
-                Free your graphics card instantly for heavy 3D rendering, video export, or gaming. 1 click evacuates VRAM and shifts AI queries to silent background CPU threads.
-              </p>
-            </div>
-
-            <button
-              onClick={() => setEcoModeActive(!ecoModeActive)}
-              className={`w-full py-2.5 rounded-xl font-mono text-xs font-bold transition cursor-pointer flex items-center justify-center space-x-2 ${
-                ecoModeActive
-                  ? 'bg-amber-950/80 text-amber-300 border border-amber-800'
-                  : 'bg-white/5 border border-white/10 text-zinc-300 hover:text-white'
-              }`}
-            >
-              <Cpu className="w-3.5 h-3.5" />
-              <span>{ecoModeActive ? 'Eco Mode: ACTIVE (0 MB VRAM)' : 'Toggle Eco Mode (CPU Only)'}</span>
-            </button>
-          </div>
-
-          {/* Bento 4: Mobile Remote Relay (2 Columns Wide) */}
-          <div className="md:col-span-2 p-6 rounded-2xl bg-[#0d0d12] border border-white/[0.1] flex flex-col justify-between space-y-5">
-            <div className="space-y-2">
-              <div className="inline-flex items-center space-x-1.5 text-xs font-mono text-[#e5b364] uppercase font-bold">
-                <Smartphone className="w-3.5 h-3.5" />
-                <span>Wireless Remote</span>
-              </div>
-              <h3 className="text-2xl font-sans font-bold text-white">
-                Encrypted Mobile Remote Control
-              </h3>
-              <p className="text-xs text-zinc-400 max-w-lg leading-relaxed">
-                Command your desktop from any phone or browser worldwide without opening router ports or static IPs. All AI computations and file searches run on your home hardware; only encrypted text travels over the tunnel.
-              </p>
-            </div>
-
-            <div className="pt-2 flex flex-wrap items-center gap-3">
-              <button
-                onClick={onOpenConnectModal}
-                className="px-4 py-2.5 rounded-xl bg-[#e5b364] hover:bg-[#d4a253] text-[#08080a] font-mono text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-sm"
+          <nav className="ed-header-nav" aria-label="Primary navigation">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.label}
+                href={item.href}
+                aria-current={item.matchRoute === currentRoute ? 'page' : undefined}
+                onClick={(e) => handleNav(e, item.href)}
               >
-                <span>Pair Your Phone in 1 Click</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-              <span className="text-xs font-mono text-zinc-500">
-                Uses instant Camera QR or 8-digit OTP (GB-XXXX-XXXX)
+                {item.label}
+              </a>
+            ))}
+          </nav>
+
+          <nav className="ed-header-compact-nav" aria-label="Quick navigation">
+            {MOBILE_QUICK_ITEMS.map((item) => (
+              <a
+                key={item.label}
+                href={item.href}
+                onClick={(e) => handleNav(e, item.href)}
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+
+          <div className="ed-header-actions">
+            <a
+              href={R2_INSTALLER_URL}
+              download={R2_INSTALLER_FILENAME}
+              className="ed-header-cta"
+            >
+              <span className="cta-desktop">Download GhostBrain</span>
+              <span className="cta-mobile">Download</span>
+            </a>
+
+            <button
+              ref={menuBtnRef}
+              type="button"
+              className="ed-menu-toggle"
+              aria-label="Open navigation menu"
+              aria-expanded={drawerOpen}
+              aria-controls="mobile-nav-drawer"
+              onClick={() => setDrawerOpen((v) => !v)}
+            >
+              <Menu className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {drawerOpen && (
+        <div
+          className="ed-drawer-backdrop"
+          onClick={() => {
+            setDrawerOpen(false);
+            menuBtnRef.current?.focus();
+          }}
+        >
+          <div
+            id="mobile-nav-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation"
+            className="ed-mobile-drawer"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ed-mobile-drawer-head">
+              <span className="site-brand">
+                <img
+                  src="/assets/logo.png"
+                  alt=""
+                  width={26}
+                  height={26}
+                  className="ed-brand-glyph"
+                />
+                <span>GhostBrain</span>
               </span>
+              <button
+                type="button"
+                className="ed-menu-close"
+                aria-label="Close navigation menu"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  menuBtnRef.current?.focus();
+                }}
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <nav className="ed-mobile-drawer-nav" aria-label="Mobile site links">
+              {NAV_ITEMS.map((item, idx) => (
+                <a
+                  key={item.label}
+                  ref={idx === 0 ? firstLinkRef : undefined}
+                  href={item.href}
+                  aria-current={item.matchRoute === currentRoute ? 'page' : undefined}
+                  onClick={(e) => handleNav(e, item.href)}
+                >
+                  <span>{item.label}</span>
+                  <ArrowRight className="w-4 h-4 opacity-70" aria-hidden="true" />
+                </a>
+              ))}
+              <a href="/security" onClick={(e) => handleNav(e, '/security')}>
+                <span>Security</span>
+                <ArrowRight className="w-4 h-4 opacity-70" aria-hidden="true" />
+              </a>
+              <a href="/claim" onClick={(e) => handleNav(e, '/claim')}>
+                <span>Claim Key</span>
+                <ArrowRight className="w-4 h-4 opacity-70" aria-hidden="true" />
+              </a>
+            </nav>
+
+            <div className="ed-mobile-drawer-foot">
+              <a
+                href={R2_INSTALLER_URL}
+                download={R2_INSTALLER_FILENAME}
+                className="ed-cream-btn w-full"
+                onClick={() => setDrawerOpen(false)}
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                <span>Download for Windows</span>
+              </a>
             </div>
           </div>
         </div>
-      </section>
+      )}
+    </>
+  );
+};
 
-      {/* 5. COMMERCIAL PRICING (Linear / Raycast Transparent Tiers) */}
-      <section className="space-y-8" id="pricing">
-        <div className="text-center space-y-2">
-          <span className="text-xs font-mono uppercase tracking-widest text-[#e5b364]">Fair Economics</span>
-          <h2 className="text-3xl sm:text-4xl font-sans font-bold text-white tracking-tight">
-            Transparent, Predictable Ownership
-          </h2>
-          <p className="text-sm text-zinc-400 max-w-xl mx-auto">
-            No per-token metering. No price surges. Keep your data on your hardware forever.
+export const SiteFooter: React.FC<{
+  onNavigate: (route: SiteRoute | string) => void;
+  onEnterRemote: () => void;
+}> = ({ onNavigate }) => {
+  const link = (href: string, label: string) => (
+    <a
+      key={href}
+      href={href}
+      onClick={(e) => {
+        e.preventDefault();
+        onNavigate(href);
+      }}
+    >
+      {label}
+    </a>
+  );
+
+  return (
+    <footer className="ed-footer ft3-footer">
+      <div className="wrap ft3-grid">
+        <div className="ft3-brand">
+          <a
+            href="/"
+            className="ed-footer-logo"
+            aria-label="GhostBrain Home"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/');
+            }}
+          >
+            <img
+              src="/assets/ghostbrain-horizontal-lockup.png"
+              alt="GhostBrain"
+              className="ed-lockup"
+            />
+          </a>
+          <p className="ft3-tagline">
+            Your files. Your PC. Zero cloud uploads. Windows 10/11 (v{R2_INSTALLER_VERSION}).
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          
-          {/* Plan 1: Personal */}
-          <div className="p-6 rounded-2xl bg-[#0d0d12] border border-white/[0.1] flex flex-col justify-between space-y-6">
-            <div className="space-y-4">
-              <div className="space-y-1">
-                <span className="text-xs font-mono text-zinc-400 uppercase font-bold">Personal Edition</span>
-                <h3 className="text-xl font-sans font-bold text-white">Individual Pro</h3>
-              </div>
-
-              <div className="flex items-baseline space-x-1 font-mono">
-                <span className="text-3xl font-bold text-white">$49</span>
-                <span className="text-xs text-zinc-500">/ year fallback</span>
-              </div>
-
-              <p className="text-xs text-zinc-400">
-                For independent researchers, engineers, and lawyers running on a single primary workstation.
-              </p>
-
-              <ul className="space-y-2.5 text-xs font-mono text-zinc-300 pt-3 border-t border-white/[0.06]">
-                <li className="flex items-center space-x-2">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span>Unlimited local document indexing</span>
-                </li>
-                <li className="flex items-center space-x-2">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span>1-Click Local LLMs (Gemma, Llama, Qwen)</span>
-                </li>
-                <li className="flex items-center space-x-2">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span>1 Local Wi-Fi Paired Phone</span>
-                </li>
-                <li className="flex items-center space-x-2">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span>Perpetual offline license fallback</span>
-                </li>
-              </ul>
-            </div>
-
-            <button
-              onClick={onOpenConnectModal}
-              className="w-full py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-mono font-bold text-white transition cursor-pointer"
-            >
-              Get Personal Edition
-            </button>
+        <nav className="ft3-cols" aria-label="Footer navigation">
+          <div className="ft3-col">
+            <div className="ft3-col-head">Product</div>
+            {link('/why-ghostbrain', 'Why GhostBrain')}
+            {link('/use-cases', 'Use Cases')}
+            {link('/how-it-works', 'How It Works')}
+            {link('/#pricing', 'Pricing')}
+            {link('/hardware', 'Hardware')}
+            {link('/download', 'Download')}
+            {link('/remote', 'Remote')}
           </div>
 
-          {/* Plan 2: Cloud+ Remote (Featured) */}
-          <div className="p-6 rounded-2xl bg-[#0d0d12] border-2 border-[#e5b364] shadow-xl shadow-[#e5b364]/10 flex flex-col justify-between space-y-6 relative">
-            <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-[#e5b364] text-[#08080a] font-mono text-[10px] font-bold uppercase tracking-wider">
-              Most Popular
-            </div>
-
-            <div className="space-y-4">
-              <div className="space-y-1">
-                <span className="text-xs font-mono text-[#e5b364] uppercase font-bold">Cloud+ Remote</span>
-                <h3 className="text-xl font-sans font-bold text-white">Sovereign Remote</h3>
-              </div>
-
-              <div className="flex items-baseline space-x-1 font-mono">
-                <span className="text-3xl font-bold text-[#e5b364]">$39</span>
-                <span className="text-xs text-zinc-500">/ year (or $4/mo)</span>
-              </div>
-
-              <p className="text-xs text-zinc-400">
-                Command your home or office PC from any mobile browser worldwide with zero port forwarding.
-              </p>
-
-              <ul className="space-y-2.5 text-xs font-mono text-white pt-3 border-t border-white/[0.06]">
-                <li className="flex items-center space-x-2">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span><strong>Everything in Personal Edition</strong></span>
-                </li>
-                <li className="flex items-center space-x-2">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span><strong>Remote Relay for up to 5 mobile/web devices</strong></span>
-                </li>
-                <li className="flex items-center space-x-2">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span>Worldwide encrypted access without static IPs</span>
-                </li>
-                <li className="flex items-center space-x-2">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span>Instant mobile camera QR pairing</span>
-                </li>
-              </ul>
-            </div>
-
-            <button
-              onClick={onOpenConnectModal}
-              className="w-full py-3 rounded-xl bg-[#e5b364] hover:bg-[#d4a253] text-[#08080a] text-xs font-mono font-bold transition shadow-lg shadow-[#e5b364]/20 cursor-pointer"
-            >
-              Get Cloud+ Remote
-            </button>
+          <div className="ft3-col">
+            <div className="ft3-col-head">Documentation</div>
+            {link('/docs', 'Docs Hub')}
+            {link('/quickstart', 'Setup & Help Center')}
+            {link('/claim', 'Claim License Key')}
           </div>
 
-          {/* Plan 3: Clinic & Enterprise */}
-          <div className="p-6 rounded-2xl bg-[#0d0d12] border border-white/[0.1] flex flex-col justify-between space-y-6">
-            <div className="space-y-4">
-              <div className="space-y-1">
-                <span className="text-xs font-mono text-zinc-400 uppercase font-bold">Enterprise</span>
-                <h3 className="text-xl font-sans font-bold text-white">Clinic &amp; Firm</h3>
-              </div>
+          <div className="ft3-col">
+            <div className="ft3-col-head">Trust &amp; Legal</div>
+            {link('/security', 'Security Policy')}
+            {link('/privacy', 'Privacy Policy')}
+            {link('/terms', 'Terms of Service')}
+            {link('/refunds', '14-Day Refunds')}
+            <a href="/.well-known/security.txt">security.txt</a>
+          </div>
+        </nav>
+      </div>
+    </footer>
+  );
+};
 
-              <div className="flex items-baseline space-x-1 font-mono">
-                <span className="text-3xl font-bold text-white">$199</span>
-                <span className="text-xs text-zinc-500">/ year</span>
-              </div>
+export const SiteLayout: React.FC<LayoutProps> = ({
+  currentRoute,
+  onNavigate,
+  onEnterRemote,
+  children,
+}) => {
+  useEffect(() => {
+    const meta = ROUTE_META[currentRoute] ?? ROUTE_META['/'];
+    document.title = meta.title;
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) descEl.setAttribute('content', meta.description);
+  }, [currentRoute]);
 
-              <p className="text-xs text-zinc-400">
-                For clinics, legal practices, and multi-seat workstations requiring air-gapped network compliance.
-              </p>
+  return (
+    <div className="dark public-v4 min-h-screen flex flex-col">
+      <SiteHeader
+        currentRoute={currentRoute}
+        onNavigate={onNavigate}
+        onEnterRemote={onEnterRemote}
+      />
+      <main id="main" className="flex-1">
+        {children}
+      </main>
+      <SiteFooter onNavigate={onNavigate} onEnterRemote={onEnterRemote} />
+    </div>
+  );
+};
 
-              <ul className="space-y-2.5 text-xs font-mono text-zinc-300 pt-3 border-t border-white/[0.06]">
-                <li className="flex items-center space-x-2 text-white">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span>Air-gapped local LAN server mode</span>
-                </li>
-                <li className="flex items-center space-x-2 text-white">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span>Multi-workstation audit logging</span>
-                </li>
-                <li className="flex items-center space-x-2 text-white">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span>HIPAA &amp; GDPR compliance validation</span>
-                </li>
-                <li className="flex items-center space-x-2 text-white">
-                  <Check className="w-3.5 h-3.5 text-[#e5b364]" />
-                  <span>Priority engineering support</span>
-                </li>
-              </ul>
+export const HomePageContent: React.FC<{
+  onNavigate: (route: SiteRoute | string) => void;
+}> = ({ onNavigate }) => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const progressRef = useRef<HTMLDivElement | null>(null);
+  const heroVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [heroShotFailed, setHeroShotFailed] = useState(false);
+  const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const vid = heroVideoRef.current;
+    if (!vid) return;
+
+    // React omits syncing defaultMuted/playsInline properties reliably on some engines.
+    vid.defaultMuted = true;
+    vid.muted = true;
+    vid.loop = true;
+    vid.playsInline = true;
+
+    const tryPlay = () => {
+      vid.muted = true;
+      const p = vid.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    };
+
+    tryPlay();
+    vid.addEventListener('canplay', tryPlay);
+    vid.addEventListener('loadeddata', tryPlay);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && vid.paused) tryPlay();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      vid.removeEventListener('canplay', tryPlay);
+      vid.removeEventListener('loadeddata', tryPlay);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    const scope = rootRef.current;
+    if (!scope) return;
+
+    const ensureVisible = () => {
+      scope
+        .querySelectorAll<HTMLElement>('.gsap-reveal, .hero-stagger')
+        .forEach((el) => {
+          if (el.getBoundingClientRect().top < window.innerHeight * 0.98) {
+            gsap.set(el, { opacity: 1, y: 0 });
+          }
+        });
+    };
+
+    if (prefersReducedMotion()) {
+      ensureVisible();
+      return;
+    }
+
+    const ctx = gsap.context(() => {
+      if (progressRef.current) {
+        gsap.to(progressRef.current, {
+          scaleX: 1,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: scope,
+            start: 'top top',
+            end: 'bottom bottom',
+            scrub: 0.25,
+          },
+        });
+      }
+
+      gsap.from('.hero-stagger', {
+        y: 20,
+        opacity: 0,
+        duration: 0.9,
+        stagger: 0.08,
+        ease: 'power2.out',
+        clearProps: 'all',
+      });
+
+      gsap.utils.toArray<HTMLElement>('.gsap-reveal').forEach((el) => {
+        gsap.from(el, {
+          y: 26,
+          opacity: 0,
+          duration: 0.95,
+          ease: 'power2.out',
+          clearProps: 'all',
+          scrollTrigger: {
+            trigger: el,
+            start: 'top 92%',
+            once: true,
+          },
+        });
+      });
+    }, scope);
+
+    const refresh = () => ScrollTrigger.refresh();
+    const rafId = window.requestAnimationFrame(refresh);
+    const onLoad = () => {
+      refresh();
+      ensureVisible();
+    };
+    window.addEventListener('load', onLoad);
+    document.fonts?.ready?.then(() => {
+      refresh();
+      ensureVisible();
+    });
+    const timer = window.setTimeout(ensureVisible, 1400);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timer);
+      window.removeEventListener('load', onLoad);
+      ctx.revert();
+    };
+  }, []);
+
+  return (
+    <div ref={rootRef}>
+      <div ref={progressRef} className="ed-scroll-progress" aria-hidden="true" />
+
+      {/* =====================================================================
+       * BAND 1 — SEAMLESS HERO VIDEO + PIXEL-ALIGNED REAL DESKTOP SCREENSHOT
+       * ===================================================================== */}
+      <section className="hm-hero" id="home">
+        <div className="hm-video-shell">
+          <div className="hm-video-stage">
+            <div className="hm-video-mask">
+              <video
+                ref={heroVideoRef}
+                className="hm-hero-video"
+                src="/assets/ghostbrain-hero.mp4"
+                poster="/assets/ghostbrain-hero-poster.jpg"
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="auto"
+                aria-hidden="true"
+                onEnded={(e) => {
+                  const el = e.currentTarget;
+                  el.currentTime = 0;
+                  el.muted = true;
+                  const p = el.play();
+                  if (p && typeof p.catch === 'function') p.catch(() => {});
+                }}
+              />
+              <div className="hm-video-bottom-fade" aria-hidden="true" />
             </div>
 
-            <button
-              onClick={onOpenConnectModal}
-              className="w-full py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-mono font-bold text-white transition cursor-pointer"
+            <div className="hm-hero-app-anchor">
+              <figure className="hm-hero-app-frame hero-stagger">
+                {heroShotFailed ? (
+                  <div className="hm-frame-fallback">
+                    <img
+                      src="/assets/logo.png"
+                      alt=""
+                      width={36}
+                      height={36}
+                      className="hm-fallback-glyph"
+                    />
+                    <p>
+                      Screenshot pending at <code>public/screenshots/desktop-assistant.png</code>
+                    </p>
+                  </div>
+                ) : (
+                  <img
+                    src="/screenshots/desktop-assistant.png"
+                    alt="GhostBrain Desktop Assistant workspace ready to search and answer from local files"
+                    className="hm-hero-app-img"
+                    width={2880}
+                    height={1800}
+                    fetchPriority="high"
+                    onError={() => setHeroShotFailed(true)}
+                  />
+                )}
+              </figure>
+            </div>
+          </div>
+        </div>
+
+        <div className="wrap hm-hero-copy">
+          <h1 className="hm-h1 hero-stagger">Answers from your own files.</h1>
+
+          <p className="hm-sub hero-stagger">
+            Ask questions across your contracts, spreadsheets, and PDFs on Windows — completely private, with zero cloud uploads.
+          </p>
+
+          <div className="hm-cta-row hero-stagger">
+            <MagneticDownloadLink className="ed-cream-btn">
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>Download for Windows — Free</span>
+            </MagneticDownloadLink>
+            <a
+              href="/how-it-works"
+              className="hm-secondary-link"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/how-it-works');
+              }}
             >
-              Contact Enterprise Sales
-            </button>
+              <span>See how it works</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </a>
+          </div>
+
+          <p className="hm-trust-line hero-stagger">
+            Windows 10 &amp; 11 · Free forever for 1 folder · No account required
+          </p>
+        </div>
+      </section>
+
+      {/* =====================================================================
+       * BAND 2 — 3 SIMPLE HUMAN VALUE PILLARS
+       * ===================================================================== */}
+      <section className="hm-pillars-band" aria-label="Why people choose GhostBrain">
+        <div className="wrap hm-pillars-grid gsap-reveal">
+          <div className="hm-pillar">
+            <FileText className="hm-pillar-ico" aria-hidden="true" />
+            <h2>Instant answers, with proof</h2>
+            <p>
+              Click any citation to jump straight to the exact sentence in your Word, Excel, or PDF file.
+            </p>
+          </div>
+
+          <div className="hm-pillar">
+            <Lock className="hm-pillar-ico" aria-hidden="true" />
+            <h2>Private on your computer</h2>
+            <p>
+              Your files never leave your drive. Works completely offline, even on a flight.
+            </p>
+          </div>
+
+          <div className="hm-pillar">
+            <Laptop className="hm-pillar-ico" aria-hidden="true" />
+            <h2>Runs smoothly on everyday laptops</h2>
+            <p>
+              Quietly indexes your chosen folders in the background without slowing down your work.
+            </p>
           </div>
         </div>
       </section>
 
-      {/* 6. DOWNLOAD CTA */}
-      <section className="p-8 sm:p-12 rounded-3xl bg-[#0d0d12] border border-white/[0.12] text-center space-y-6 shadow-2xl" id="download">
-        <h2 className="text-3xl sm:text-5xl font-sans font-bold text-white max-w-2xl mx-auto tracking-tight">
-          Take Back Your Cognitive Sovereignty.
-        </h2>
-        <p className="text-sm text-zinc-400 max-w-xl mx-auto leading-relaxed">
-          Download the GhostBrain desktop application. Index your private folders in minutes and experience zero-cloud intelligence.
-        </p>
+      {/* =====================================================================
+       * BAND 3 — TWO CLEAN REAL-APP HIGHLIGHTS (#F4F1EA WARM PAPER)
+       * ===================================================================== */}
+      <section className="ed-band-paper hm-highlights-band">
+        <div className="ed-paper-grain" aria-hidden="true" />
+        <div className="wrap ed-band-inner">
+          {/* Highlight A */}
+          <div className="hm-split gsap-reveal">
+            <div className="hm-split-copy">
+              <h2>Your documents, organized and safe.</h2>
+              <p>
+                Work with Word (<code>.docx</code>), Excel (<code>.xlsx</code>), PDFs, and notes right where they already live. Every edit automatically saves a <code>.bak</code> backup first.
+              </p>
+              <a
+                href="/use-cases"
+                className="hm-paper-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/use-cases');
+                }}
+              >
+                <span>Explore use cases</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </a>
+            </div>
+            <div className="hm-split-media">
+              <RealAppFrame
+                src="/screenshots/desktop-knowledge.png"
+                alt="GhostBrain Desktop Knowledge and Documents view showing watched local folders"
+                label="Knowledge & Documents"
+                tone="light"
+                onNavigate={onNavigate}
+              />
+            </div>
+          </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-          <button
-            onClick={() => alert("Downloading GhostBrain v0.0.1 for Windows (x64 Installer)...")}
-            className="px-6 py-3.5 rounded-xl bg-[#e5b364] hover:bg-[#d4a253] text-[#08080a] font-mono text-xs font-bold transition shadow-lg shadow-[#e5b364]/20 cursor-pointer flex items-center space-x-2"
-          >
-            <Download className="w-4 h-4" />
-            <span>Download for Windows (.exe)</span>
-          </button>
-          <button
-            onClick={() => alert("GhostBrain macOS Apple Silicon build coming shortly.")}
-            className="px-5 py-3.5 rounded-xl bg-white/[0.05] border border-white/[0.12] hover:border-[#e5b364]/40 text-zinc-400 hover:text-white font-mono text-xs font-semibold transition cursor-pointer"
-          >
-            macOS (Apple Silicon)
-          </button>
-          <button
-            onClick={() => alert("GhostBrain Linux AppImage build coming shortly.")}
-            className="px-5 py-3.5 rounded-xl bg-white/[0.05] border border-white/[0.12] hover:border-[#e5b364]/40 text-zinc-400 hover:text-white font-mono text-xs font-semibold transition cursor-pointer"
-          >
-            Linux (.AppImage)
-          </button>
+          {/* Highlight B */}
+          <div className="hm-split is-reversed gsap-reveal">
+            <div className="hm-split-copy">
+              <h2>Check your PC from your phone, only when you want.</h2>
+              <p>
+                &ldquo;Your computer stores and processes your knowledge. Your phone is a remote window into your desktop workspace. You control which device can connect.&rdquo;
+              </p>
+              <a
+                href="/security"
+                className="hm-paper-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/security');
+                }}
+              >
+                <span>Learn about privacy &amp; security</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </a>
+            </div>
+            <div className="hm-split-media">
+              <RealAppFrame
+                src="/screenshots/desktop-devices.png"
+                alt="GhostBrain Desktop Paired Devices view with approval and revoke controls"
+                label="Paired Devices"
+                tone="light"
+                onNavigate={onNavigate}
+              />
+            </div>
+          </div>
+
+          <p className="hm-formats-line gsap-reveal">
+            Word <code>.docx</code> · Excel <code>.xlsx</code> · PDF <code>.pdf</code> · Markdown <code>.md</code> · Text <code>.txt</code>
+          </p>
         </div>
       </section>
 
-      {/* 7. MINIMALIST LINEAR FOOTER */}
-      <footer className="pt-10 border-t border-white/[0.06] flex flex-col sm:flex-row items-center justify-between text-xs font-mono text-zinc-500 gap-4">
-        <div className="flex items-center space-x-2">
-          <Shield className="w-3.5 h-3.5 text-[#e5b364]" />
-          <span className="text-zinc-300 font-bold">GhostBrain</span>
-          <span>v0.0.1</span>
+      {/* =====================================================================
+       * BAND 4 — CLEAN PRICING (#pricing)
+       * ===================================================================== */}
+      <section className="hm-pricing-band" id="pricing">
+        <div className="wrap">
+          <div className="hm-pricing-head gsap-reveal">
+            <h2>Simple, honest pricing.</h2>
+            <p>
+              Start free forever on one folder. Upgrade only when you want more folders or phone access.
+            </p>
+          </div>
+
+          <div className="hm-plans-grid gsap-reveal">
+            {PRICING_CARDS.map((plan) => {
+              const checkoutUrl =
+                'checkoutKey' in plan ? CHECKOUT_URLS[plan.checkoutKey] : '';
+              const isFeatured = 'featured' in plan && plan.featured;
+
+              return (
+                <article
+                  key={plan.id}
+                  className={`hm-plan ${isFeatured ? 'is-featured' : ''}`}
+                >
+                  <span className="hm-plan-badge">{plan.badge}</span>
+                  <h3>{plan.name}</h3>
+                  <p className="hm-plan-tag">{plan.tagline}</p>
+
+                  <div className="hm-plan-price">
+                    <strong>{plan.price}</strong>
+                    <span>{plan.period}</span>
+                  </div>
+
+                  <ul className="hm-plan-list">
+                    {plan.features.map((feat) => (
+                      <li key={feat}>
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {plan.id === 'FREE_STARTER' ? (
+                    <a
+                      href={R2_INSTALLER_URL}
+                      download={R2_INSTALLER_FILENAME}
+                      className="hm-plan-btn"
+                    >
+                      <Download className="w-4 h-4" aria-hidden="true" />
+                      <span>{plan.ctaLabel}</span>
+                    </a>
+                  ) : checkoutUrl ? (
+                    <a
+                      href={checkoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`hm-plan-btn ${isFeatured ? 'is-primary' : ''}`}
+                    >
+                      <span>{plan.ctaLabel}</span>
+                      <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      className={`hm-plan-btn ${isFeatured ? 'is-primary' : ''}`}
+                      onClick={() => setCheckoutNotice(plan.name)}
+                    >
+                      <span>{plan.ctaLabel}</span>
+                    </button>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+
+          {checkoutNotice && (
+            <div role="status" className="ep-notice">
+              <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <p>
+                Direct checkout for <strong>{checkoutNotice}</strong> opens shortly. Download{' '}
+                <a href={R2_INSTALLER_URL} download={R2_INSTALLER_FILENAME}>
+                  Free Starter
+                </a>{' '}
+                today or{' '}
+                <a
+                  href="/claim"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/claim');
+                  }}
+                >
+                  claim an existing key &rarr;
+                </a>
+              </p>
+              <button
+                type="button"
+                aria-label="Dismiss notice"
+                className="ep-notice-close"
+                onClick={() => setCheckoutNotice(null)}
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          {/* Collapsible Feature Comparison Table */}
+          <details className="hm-compare-details gsap-reveal">
+            <summary>
+              <span>Compare all plan features</span>
+              <ChevronDown className="w-4 h-4 hm-chev" aria-hidden="true" />
+            </summary>
+            <div className="cmp-wrap sp-dark-table-wrap" role="region" aria-label="Plan feature comparison" tabIndex={0}>
+              <table className="sp-table hm-cmp-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Feature</th>
+                    <th scope="col">Free Starter</th>
+                    <th scope="col">Personal Pro</th>
+                    <th scope="col">Cloud+</th>
+                    <th scope="col">Clinic Air-Gap</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {COMPARISON_ROWS.map((row) => (
+                    <tr key={row.feature}>
+                      <th scope="row">{row.feature}</th>
+                      <td>{row.free}</td>
+                      <td>{row.personal}</td>
+                      <td>{row.cloudPlus}</td>
+                      <td>{row.clinic}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+
+          <p className="hm-pricing-foot">
+            14-day money-back guarantee · Works offline · Already purchased?{' '}
+            <a
+              href="/claim"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/claim');
+              }}
+            >
+              Claim key &rarr;
+            </a>
+          </p>
         </div>
-        <div>
-          <span>Zero Telemetry • Zero Cloud Storage • Local-First Architecture</span>
+      </section>
+
+      {/* =====================================================================
+       * BAND 5 — CALM CLOSING DOWNLOAD CTA
+       * ===================================================================== */}
+      <section className="hm-close-band">
+        <div className="wrap hm-close-inner gsap-reveal">
+          <h2>Take back your files.</h2>
+          <p>Download GhostBrain for Windows and ask your first private question in minutes.</p>
+          <MagneticDownloadLink className="ed-cream-btn">
+            <Download className="w-4 h-4" aria-hidden="true" />
+            <span>Download for Windows — Free</span>
+          </MagneticDownloadLink>
+          <a
+            href="/download"
+            className="hm-close-meta"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/download');
+            }}
+          >
+            v{R2_INSTALLER_VERSION} · {R2_INSTALLER_SIZE_MB} · Checksums &amp; macOS status &rarr;
+          </a>
         </div>
-      </footer>
+      </section>
     </div>
   );
 };

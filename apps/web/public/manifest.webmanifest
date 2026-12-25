@@ -1,0 +1,16 @@
+{
+  "name": "GhostBrain Mobile Remote",
+  "short_name": "GhostBrain",
+  "start_url": "/?remote=1",
+  "display": "standalone",
+  "background_color": "#090b10",
+  "theme_color": "#090b10",
+  "icons": [
+    {
+      "src": "/assets/logo.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
